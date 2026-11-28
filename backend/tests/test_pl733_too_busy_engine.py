@@ -234,8 +234,9 @@ def test_too_busy_fastapi_endpoints():
     tbe._NDX_LIVE_CACHE["is_live_source"] = False
     tbe._NDX_LIVE_CACHE["timestamp"] = 0.0
 
-    # Verify PL-734 contracts
+    # Verify PL-734 & PL-735 contracts
     assert "data_freshness" in d1
+    assert "market_news" in d1
     guide = d1["beginner_decision_guide"]
     assert "aggressive_dual_track" in guide["recommended_strategy"]
     assert "balanced_long_only_track" in guide["recommended_strategy"]
@@ -243,6 +244,10 @@ def test_too_busy_fastapi_endpoints():
     assert len(guide["execution_timeline_explainer"]["why_today_predicts_tomorrow"]) == 3
     assert len(guide["key_signals_checklist"]) == 4
     assert "headline_en" in guide["action_verdict"]
+    assert "proposal_rationale" in guide
+    assert len(guide["proposal_rationale"]["metric_drivers"]) == 4
+    assert len(guide["proposal_rationale"]["news_items"]) >= 1
+    assert "weekend_settlement_explainer_en" in guide["proposal_rationale"]
 
     etf_matrix = d1["equivalent_etf_matrix"]
     assert len(etf_matrix["families"]) == 5
@@ -286,3 +291,34 @@ def test_too_busy_fastapi_endpoints():
     r3 = client.get("/api/too-busy/backtest?horizon=16Y_POST_2010&strategy_mode=TOO_BUSY_LONG_ONLY&use_live=false")
     assert r3.status_code == 200
     assert "realistic_net_cagr_pct" in r3.json()
+
+
+def test_s3_golden_cross_shakeout_closing_settlement_buffer():
+    """Ensures Friday 12:50 EST (RSI_10=44.9) and 13:00 EST post-bell settlement (RSI_10=45.29, Ext_50=-7.87%) both hold +40% TQQQ."""
+    settled_features = {
+        "current_close": 26726.39,
+        "previous_close": 26046.90,
+        "day_change_pts": 679.49,
+        "sma_20": 27273.11,
+        "sma_50": 29009.79,
+        "sma_250": 27568.98,
+        "ext_50_pct": -7.87,
+        "ext_250_pct": -3.06,
+        "roc_1_pct": 2.61,
+        "roc_5_pct": 0.79,
+        "roc_10_pct": -5.52,
+        "roc_20_pct": -9.10,
+        "d_roc_5_pct": 7.05,
+        "z_bb_20": -0.60,
+        "rsi_5": 51.47,
+        "rsi_10": 45.29,
+        "is_above_250d": False,
+        "is_above_50d": False,
+        "is_above_20d": False,
+    }
+    eval_res = TooBusyEngine.evaluate_from_features(settled_features, strategy_mode="TOO_BUSY_DUAL", market="US")
+    assert eval_res["regime_code"] == "GOLDEN_CROSS_SHAKEOUT_REBOUND"
+    assert eval_res["target_long_pct"] == 40.0
+    assert eval_res["target_short_pct"] == 0.0
+    assert eval_res["target_cash_pct"] == 60.0
+

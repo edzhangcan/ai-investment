@@ -967,6 +967,40 @@ export interface TooBusyExecutionTimelineExplainer {
   honest_lag_note_zh?: string;
 }
 
+export interface TooBusyMarketNewsItem {
+  title: string;
+  publisher: string;
+  published_at_est: string;
+  sentiment: 'BULLISH' | 'CAUTION' | 'NEUTRAL' | string;
+  catalyst_en: string;
+  catalyst_zh: string;
+  link: string;
+}
+
+export interface TooBusyProposalMetricDriver {
+  id: string;
+  badge_en: string;
+  badge_zh: string;
+  title_en: string;
+  title_zh: string;
+  metric_value: string;
+  why_en: string;
+  why_zh: string;
+}
+
+export interface TooBusyProposalRationale {
+  headline_en: string;
+  headline_zh: string;
+  executive_summary_en: string;
+  executive_summary_zh: string;
+  weekend_settlement_explainer_en: string;
+  weekend_settlement_explainer_zh: string;
+  metric_drivers: TooBusyProposalMetricDriver[];
+  news_note_en: string;
+  news_note_zh: string;
+  news_items: TooBusyMarketNewsItem[];
+}
+
 export interface TooBusyBeginnerDecisionGuide {
   recommended_strategy?: {
     mode?: string;
@@ -1011,6 +1045,7 @@ export interface TooBusyBeginnerDecisionGuide {
     analogy_en: string;
     analogy_zh: string;
   };
+  proposal_rationale?: TooBusyProposalRationale;
   key_signals_checklist: TooBusyKeySignalItem[];
 }
 

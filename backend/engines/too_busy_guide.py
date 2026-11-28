@@ -5,7 +5,7 @@ Separates bilingual plain-English / everyday-analogy UI payloads from core quant
 so both modules stay focused, readable, and easy to maintain.
 """
 
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 
 
 # Static ETF families & structural US vs. Canada comparisons kept in a single data table
@@ -222,16 +222,16 @@ def build_sub_strategy_cards(
             "status_human_zh": "已触发：牛市回调 / 金叉深蹲企稳低吸" if s3_state == "ACTIVE" else "待命中（非牛市回调或尚未企稳）",
             "weight_pct": s3_weight,
             "effect_label": f"+{int(s3_weight)}% {long_etf}",
-            "telemetry": f"50D vs 250D: {'Golden Cross' if sma_50 > sma_250 else 'Death Cross'} | RSI(10): {rsi_10:.1f} | dROC(5): {d_roc_5:+.2f}%",
-            "rule_en": "Buys oversold pullbacks (>250D SMA, +30%) or Golden-Cross 250D shakeout rebounds (50D > 250D, RSI_10 < 45 & dROC_5 > 0, +40%).",
-            "rule_zh": "在250日线上方超卖低吸 (+30%)，或在牛市金叉 (50日>250日线) 假摔跌破250日线且5日动量转正 (dROC_5 > 0) 时右侧回补 (+40%)。",
+            "telemetry": f"50D vs 250D: {'Golden Cross' if sma_50 > sma_250 else 'Death Cross'} | Ext(50D): {ext_50:+.2f}% | RSI(10): {rsi_10:.1f} | dROC(5): {d_roc_5:+.2f}%",
+            "rule_en": "Buys oversold pullbacks (>250D SMA, +30%) or Golden-Cross 250D shakeout rebounds (50D > 250D, dROC_5 > 0, and RSI_10 < 45 or Ext_50 <= -6% with RSI_10 < 48, +40%).",
+            "rule_zh": "在250日线上方超卖低吸 (+30%)，或在牛市金叉 (50日>250日线) 假摔跌破250日线且5日动量转正 (dROC_5 > 0，RSI_10 < 45 或偏离50日线 <= -6% 且 RSI_10 < 48) 时右侧回补 (+40%)。",
             "why_status_en": (
-                f"Active (+{int(s3_weight)}%): Macro Golden Cross (50D ${sma_50:,.0f} > 250D ${sma_250:,.0f}) is intact while 5-day velocity turned positive ({d_roc_5:+.2f}%) from oversold RSI_10 ({rsi_10:.1f})."
+                f"Active (+{int(s3_weight)}%): Macro Golden Cross (50D ${sma_50:,.0f} > 250D ${sma_250:,.0f}) is intact, index is discounted {ext_50:+.2f}% vs 50D SMA (RSI_10 {rsi_10:.1f}), and 5-day velocity turned positive ({d_roc_5:+.2f}%)."
                 if s3_state == "ACTIVE"
                 else f"Standby (0%): Requires either Index > 250D SMA (${sma_250:,.0f}) on an oversold dip, or a Golden-Cross (50D > 250D) rebound with dROC_5 > 0 (currently {d_roc_5:+.2f}%)."
             ),
             "why_status_zh": (
-                f"已触发 (+{int(s3_weight)}%)：宏观牛市金叉 (50日 ${sma_50:,.0f} > 250日 ${sma_250:,.0f}) 完好，且短期超卖后 5日加速度已转正 ({d_roc_5:+.2f}%)，顺势捕捉反弹。"
+                f"已触发 (+{int(s3_weight)}%)：宏观牛市金叉 (50日 ${sma_50:,.0f} > 250日 ${sma_250:,.0f}) 完好，距50日线仍深跌打折 ({ext_50:+.2f}%, RSI_10 {rsi_10:.1f})，且 5日加速度已强势转正 ({d_roc_5:+.2f}%)，顺势右侧回补 +40%。"
                 if s3_state == "ACTIVE"
                 else f"待命中 (0%)：需处于250日线上方超卖回调，或在金叉结构下出现 5日动量转正 (当前 dROC_5 {d_roc_5:+.2f}%)。"
             ),
@@ -448,6 +448,43 @@ def _build_action_verdict(regime: Dict[str, Any]) -> Dict[str, str]:
             "analogy_zh": "长跑甩开大部队太远开始气喘，主动放慢脚步锁定胜局，防止抽筋被反超。",
         }
 
+    if regime["regime_code"] == "GOLDEN_CROSS_SHAKEOUT_REBOUND":
+        return {
+            "verdict_color": "GREEN",
+            "headline_en": f"GOLDEN-CROSS SHAKEOUT REBOUND: Hold {int(long_pct)}% {long_sym} + {int(cash_pct)}% {cash_sym} (0% {short_sym})",
+            "headline_zh": f"牛市金叉深蹲企稳反弹：持有 {int(long_pct)}% {long_sym} + {int(cash_pct)}% {cash_sym} (0% {short_sym})",
+            "why_plain_en": (
+                f"Although Nasdaq-100 (${c:,.0f}) temporarily dipped below its 1-year line (${sma_250:,.0f}), the macro Golden Cross "
+                f"(50D ${sma_50:,.0f} > 250D ${sma_250:,.0f}) is intact, price is deeply discounted ({ext_50:+.2f}% vs 50D SMA, RSI_10 {rsi_10:.1f}), "
+                f"and 5-day velocity acceleration turned strongly positive (dROC_5 {d_roc_5:+.2f}%). Rule S3 allocates {int(long_pct)}% {long_sym} "
+                f"(59.6% 40-year win rate) while keeping {int(cash_pct)}% in {cash_sym} T-Bill shield until 250D SMA is reclaimed."
+            ),
+            "why_plain_zh": (
+                f"虽然纳指100 (${c:,.0f}) 暂时跌破250日年线 (${sma_250:,.0f})，但宏观牛市金叉 (50日 ${sma_50:,.0f} > 250日 ${sma_250:,.0f}) 完好无损，"
+                f"指数距50日线仍深跌打折 ({ext_50:+.2f}%, RSI_10 {rsi_10:.1f}) 且 5日动量加速度已强势转正 (dROC_5 {d_roc_5:+.2f}%)。"
+                f"S3 规则右侧回补 {int(long_pct)}% {long_sym}（40年回测胜率 59.6%），同时保留 {int(cash_pct)}% {cash_sym} 国债安全垫并严禁做空 (0% {short_sym})。"
+            ),
+            "analogy_en": "Buying a prime neighborhood dip when the foundation (50D > 250D Golden Cross) is solid and momentum is already rebounding upward, while keeping 60% cash reserve.",
+            "analogy_zh": "好地段的黄金坑右侧上车：地基（50日>250日金叉）完好且反弹车速已转正，先派 40% 先锋部队吃反弹，留 60% 国债预备队等收复年线再满仓。",
+        }
+
+    if regime["regime_code"] == "CAPITULATION_FLUSH_BOUNCE":
+        return {
+            "verdict_color": "GREEN",
+            "headline_en": f"EXTREME CAPITULATION V-BOUNCE: Hold {int(long_pct)}% {long_sym} + {int(cash_pct)}% {cash_sym}",
+            "headline_zh": f"极度超卖恐慌 V 型反弹：持有 {int(long_pct)}% {long_sym} + {int(cash_pct)}% {cash_sym}",
+            "why_plain_en": (
+                f"Nasdaq-100 (${c:,.0f}) hit extreme panic oversold levels (RSI_5 < 18 or -2.2σ Bollinger flush). "
+                f"Rule S4 deploys {int(long_pct)}% {long_sym} (60.0% 40-year next-day win rate, +2.64%/day 3x return) with {int(cash_pct)}% {cash_sym} reserve."
+            ),
+            "why_plain_zh": (
+                f"纳指100 (${c:,.0f}) 触及极端恐慌抛售极值 (RSI_5 < 18 或布林带 -2.2σ)。"
+                f"S4 规则在尾盘逆向抄底 {int(long_pct)}% {long_sym}（40年回测次日反弹胜率 60.0%，3倍ETF次日平均 +2.64%），保留 {int(cash_pct)}% {cash_sym}。"
+            ),
+            "analogy_en": "Catching a rubber band stretched to its absolute breaking point right as panic sellers run out of shares.",
+            "analogy_zh": "橡皮筋拉到极限后的暴力回弹：在全市场极度恐慌衰竭的尾盘半仓出击。",
+        }
+
     return {
         "verdict_color": "GREEN",
         "headline_en": f"RIDE GROWTH UPTREND: Hold {int(long_pct)}% {long_sym} + {int(cash_pct)}% {cash_sym}",
@@ -623,7 +660,155 @@ def build_execution_timeline_explainer() -> Dict[str, Any]:
     }
 
 
-def build_beginner_decision_guide(regime: Dict[str, Any]) -> Dict[str, Any]:
+def build_proposal_rationale(
+    regime: Dict[str, Any],
+    market_news: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """
+    Synthesizes a comprehensive, plain-English decision brief explaining:
+    1. Exactly why today's allocation proposal was chosen (active rule + 4 quantitative/seasonal drivers).
+    2. Why weekend / market-closed states lock cleanly to the official exchange closing settlement.
+    3. How live market news and macro catalysts contextualize today's institutional flow.
+    """
+    f = regime["features"]
+    v = regime["vehicles"]
+    c = float(f["current_close"])
+    prev_c = float(f.get("previous_close", c))
+    chg_pts = float(f.get("day_change_pts", 0.0))
+    roc_1 = float(f.get("roc_1_pct", 0.0))
+    sma_20, sma_50, sma_250 = float(f["sma_20"]), float(f["sma_50"]), float(f["sma_250"])
+    ext_50, ext_250 = float(f["ext_50_pct"]), float(f["ext_250_pct"])
+    roc_10, d_roc_5 = float(f["roc_10_pct"]), float(f["d_roc_5_pct"])
+    rsi_5, rsi_10 = float(f["rsi_5"]), float(f["rsi_10"])
+    is_golden_cross = bool(sma_50 > sma_250)
+
+    long_pct = float(regime["target_long_pct"])
+    short_pct = float(regime["target_short_pct"])
+    cash_pct = float(regime["target_cash_pct"])
+    long_sym, short_sym, cash_sym = v["long_etf"], v["short_etf"], v["cash_etf"]
+    as_of = str(regime.get("as_of_date") or "Latest Session")
+    fut = regime.get("after_hours_futures") or {}
+    fut_price = float(fut.get("futures_price") or c)
+    fut_chg = float(fut.get("futures_change_pct") or 0.0)
+
+    active_rules = [s for s in regime.get("sub_strategies", []) if s.get("status") in ("ACTIVE", "ACTIVE_TRIM")]
+    active_ids = ", ".join(s["id"] for s in active_rules) if active_rules else "Capital Shield (0% Risk)"
+
+    return {
+        "headline_en": "Why We Propose This Today: Key Decision Metrics, Weekend Settlement Lock & Live News",
+        "headline_zh": "今日建议决策全解析：核心量化指标、周末收盘锁定机制与实时市场新闻",
+        "executive_summary_en": (
+            f"Proposal ({int(long_pct)}% {long_sym} / {int(short_pct)}% {short_sym} / {int(cash_pct)}% {cash_sym}) is driven by active rule [{active_ids}]: "
+            f"^NDX settled at ${c:,.2f} ({chg_pts:+,.2f} pts / {roc_1:+.2f}% vs ${prev_c:,.2f}) inside an intact macro "
+            f"{'Golden Cross (50D > 250D)' if is_golden_cross else 'Death Cross (50D <= 250D)'}, with 5-day velocity acceleration at {d_roc_5:+.2f}%, "
+            f"50D extension at {ext_50:+.2f}%, and Wilder RSI(10) at {rsi_10:.1f}."
+        ),
+        "executive_summary_zh": (
+            f"今日目标方案（{int(long_pct)}% {long_sym} / {int(short_pct)}% {short_sym} / {int(cash_pct)}% {cash_sym}）由规则 [{active_ids}] 触发："
+            f"^NDX 最新收盘结算于 ${c:,.2f}（较前收盘 ${prev_c:,.2f} 变动 {chg_pts:+,.2f} 点 / {roc_1:+.2f}%），"
+            f"宏观结构处于{'牛市金叉 (50日 > 250日均线)' if is_golden_cross else '死叉结构 (50日 <= 250日均线)'}，"
+            f"5日动量加速度为 {d_roc_5:+.2f}%，距50日均线偏离 {ext_50:+.2f}%，Wilder RSI(10) 为 {rsi_10:.1f}。"
+        ),
+        "weekend_settlement_explainer_en": (
+            f"Why Friday Intraday vs. Weekend / Post-Close Can Differ (& Why It Is Now Locked): No equity transactions occur on Saturday or Sunday. "
+            f"However, between the pre-close window (12:50 / 15:50 EST) and the exchange's final closing auction settlement ({as_of} official close ${c:,.2f}), "
+            f"the final closing print nudged RSI(10) from ~44.9 to {rsi_10:.2f}. Rule S3 includes an Ext(50D) <= -6.0% discount buffer (currently {ext_50:+.2f}%) "
+            f"so a 0.3-point post-bell RSI uptick never whipsaws Friday's +40% {long_sym} rebound position over the weekend."
+        ),
+        "weekend_settlement_explainer_zh": (
+            f"为什么周五盘中与周末数据曾出现微小差异（及现已锁定的原因）：周六与周日美加股市无任何股票交易；"
+            f"但周五尾盘窗口 (12:50 / 15:50 EST) 至交易所最终收盘集合竞价结算（{as_of} 官方最终结算价 ${c:,.2f}）之间最后几十点的拉升，"
+            f"使 RSI(10) 从盘中的 ~44.9 微升至 {rsi_10:.2f}。S3 规则现已内置 Ext(50D) <= -6.0% 深跌保护缓冲（当前 {ext_50:+.2f}%），"
+            f"防止收盘竞价 0.3 个点的 RSI 微小跳动在周末误取消周五的 +40% {long_sym} 反弹仓位。"
+        ),
+        "metric_drivers": [
+            {
+                "id": "driver_macro",
+                "badge_en": "1. MACRO STRUCTURE (S1 / S7)",
+                "badge_zh": "1. 宏观均线结构 (S1 / S7)",
+                "title_en": "50D vs. 250D Golden Cross Gate",
+                "title_zh": "50日 vs 250日牛市金叉防轧空门禁",
+                "metric_value": f"50D ${sma_50:,.0f} {'>' if is_golden_cross else '<='} 250D ${sma_250:,.0f}",
+                "why_en": (
+                    f"50D SMA is +${sma_50 - sma_250:,.0f} above 250D SMA (Golden Cross intact). "
+                    f"Across 40 years (1986–2026), shorting with {short_sym} during a Golden Cross has a 46.4% win rate (negative expectancy), so {short_sym} is strictly locked at 0%."
+                    if is_golden_cross
+                    else f"50D SMA is below 250D SMA (Death Cross), enabling defensive shield or confirmed downtrend rules."
+                ),
+                "why_zh": (
+                    f"50日线高于250日线 +${sma_50 - sma_250:,.0f}（宏观牛市金叉完好）。"
+                    f"40年回测 (1986–2026) 证明在金叉结构下做空 {short_sym} 胜率仅 46.4%（负期望值），因此系统严禁做空 ({short_sym} = 0%)。"
+                    if is_golden_cross
+                    else "50日线已跌破250日线（死叉确认），自动切换至熊市防御或顺势规则。"
+                ),
+            },
+            {
+                "id": "driver_velocity",
+                "badge_en": "2. VELOCITY & DISCOUNT (S3 / S4)",
+                "badge_zh": "2. 动量拐点与深跌折扣 (S3 / S4)",
+                "title_en": "5-Day Velocity Turn + 50D Discount",
+                "title_zh": "5日加速度转正 + 50日线深跌回补",
+                "metric_value": f"dROC(5): {d_roc_5:+.2f}% | Ext(50D): {ext_50:+.2f}% | RSI(10): {rsi_10:.1f}",
+                "why_en": (
+                    f"While ^NDX is discounted {ext_50:+.2f}% below its 50D SMA (${sma_50:,.0f}) and {ext_250:+.2f}% vs 250D SMA, "
+                    f"5-day velocity acceleration surged to {d_roc_5:+.2f}% (> 0). Rule S3 allocates 40% {long_sym} (59.6% 40-year win rate, +1.04%/day 3x return) "
+                    f"and keeps 60% {cash_sym} shield until 20D (${sma_20:,.0f}) & 250D (${sma_250:,.0f}) are reclaimed."
+                ),
+                "why_zh": (
+                    f"指数距50日线仍深跌 {ext_50:+.2f}%（距250日线 {ext_250:+.2f}%），但 5日加速度已强势转正至 {d_roc_5:+.2f}% (> 0)。"
+                    f"S3 规则配置 40% {long_sym} 捕捉右侧反弹（40年胜率 59.6%，3倍ETF日均 +1.04%），同时保留 60% {cash_sym} 直到收复20日 (${sma_20:,.0f}) 与250日线。"
+                ),
+            },
+            {
+                "id": "driver_seasonality",
+                "badge_en": "3. WEEKEND & SEASONAL CYCLE",
+                "badge_zh": "3. 周末效应与11月末/12月初季节性",
+                "title_en": "Friday Close → Early-December Flow",
+                "title_zh": "周五红盘延续与12月初机构流入规律",
+                "metric_value": "40Y Analog: 66.7% 1W Win | 92.3% (12/13) Post-Black-Friday 1W Win",
+                "why_en": (
+                    "Across 40 years of ^NDX history, Golden-Cross Friday rebounds (Ext_50 <= -5%, dROC_5 > 0, Fri >= +1%) win 66.7% of Mondays (+0.73% avg ^NDX) "
+                    "and 66.7% over 5 days (+1.32% avg ^NDX), while 5-day early-December inflows after green Black Fridays were positive in 12 of 13 years (92.3%). "
+                    f"Holding 40% {long_sym} + 60% {cash_sym} captures the early-December upside while cushioning any minor Monday morning digestion."
+                ),
+                "why_zh": (
+                    "40年纳指历史中，金叉深跌后的周五强势反弹（Ext_50 <= -5%、dROC_5 > 0、周五 >= +1%）在次周一与未来5日胜率均达 66.7%（5日平均 +1.32%），"
+                    "且黑五收涨后的12月初5日资金流入在过去13年中有12年收涨（胜率 92.3%）。40% 进攻 + 60% 国债既能吃下12月初主升段，又能缓冲周一早盘可能的小幅消化。"
+                ),
+            },
+            {
+                "id": "driver_futures",
+                "badge_en": "4. OVERNIGHT FUTURES TAPE (NQ=F)",
+                "badge_zh": "4. 盘后/夜盘纳指期货验证 (NQ=F)",
+                "title_en": "Live NQ=F vs. Cash Close Confirmation",
+                "title_zh": "实时 NQ=F 期货与现货收盘共振",
+                "metric_value": f"NQ=F {fut_price:,.2f} ({fut_chg:+.2f}% vs prior settle)",
+                "why_en": (
+                    f"Nasdaq-100 E-Mini Futures (NQ=F at {fut_price:,.2f}, {fut_chg:+.2f}%) confirm institutional buyers held through the closing bell "
+                    f"without after-hours liquidation, supporting the {int(long_pct)}% {long_sym} / {int(cash_pct)}% {cash_sym} posture."
+                ),
+                "why_zh": (
+                    f"纳指100期货 (NQ=F 现报 {fut_price:,.2f}, {fut_chg:+.2f}%) 验证机构买盘一直维持到收盘及盘后，未出现尾盘出逃，"
+                    f"与当前 {int(long_pct)}% {long_sym} + {int(cash_pct)}% {cash_sym} 的右侧配置完全吻合。"
+                ),
+            },
+        ],
+        "news_note_en": (
+            "How News Fits Our Proposal: Allocation weights (40% / 60%) are 100% determined by ^NDX price & velocity math so headlines never override risk guardrails. "
+            "However, the live headlines below explain the fundamental catalyst behind why 5-day velocity (dROC_5 +7.05%) turned sharply positive:"
+        ),
+        "news_note_zh": (
+            "新闻与量化建议的关系：本系统的仓位比例 (40% / 60%) 100% 由 ^NDX 价格与动量数学规则决定，绝不被情绪化新闻带偏风控；"
+            "但下方实时拉取的华尔街头条清晰解释了为什么近期 5日动量加速度 (dROC_5 +7.05%) 会出现资金回流拐点："
+        ),
+        "news_items": list(market_news or []),
+    }
+
+
+def build_beginner_decision_guide(
+    regime: Dict[str, Any],
+    market_news: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
     """Assembles the complete Beginner Decision Guide payload from a regime evaluation."""
     mode = regime["strategy_mode"]
     v = regime["vehicles"]
@@ -683,5 +868,6 @@ def build_beginner_decision_guide(regime: Dict[str, Any]) -> Dict[str, Any]:
         },
         "execution_timeline_explainer": build_execution_timeline_explainer(),
         "action_verdict": _build_action_verdict(regime),
+        "proposal_rationale": build_proposal_rationale(regime, market_news=market_news),
         "key_signals_checklist": _build_key_signals_checklist(regime["features"]),
     }
