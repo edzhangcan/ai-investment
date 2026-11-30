@@ -1126,6 +1126,12 @@ export interface TooBusySubStrategyItem {
   status_human_en?: string;
   status_human_zh?: string;
   weight_pct: number;
+  potential_weight_pct?: number;
+  target_vehicle?: string;
+  mode_badge_en?: string;
+  mode_badge_zh?: string;
+  next_trigger_en?: string;
+  next_trigger_zh?: string;
   effect_label: string;
   telemetry: string;
   rule_en: string;
@@ -1223,6 +1229,8 @@ export interface TooBusyRebalancePayload {
   current_cash_etf_shares: number;
   hysteresis_pct: number;
   opened_intraday_today: boolean;
+  override_target_long_pct?: number | null;
+  override_target_short_pct?: number | null;
   lang?: string;
   use_live?: boolean;
   force_refresh?: boolean;

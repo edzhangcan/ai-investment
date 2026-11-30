@@ -95,6 +95,8 @@ export const TooBusyView: React.FC = () => {
   const [usdCapInput, setUsdCapInput] = useState<string>('4000');
   const [cadCapInput, setCadCapInput] = useState<string>('4000');
   const [duetLoading, setDuetLoading] = useState<boolean>(false);
+  const [selectedSubId, setSelectedSubId] = useState<string>('S3');
+  const [simulatedSubId, setSimulatedSubId] = useState<string | null>(null);
 
   const buildPayload = useCallback(
     (forceRefresh = false): TooBusyRebalancePayload => ({
@@ -132,20 +134,24 @@ export const TooBusyView: React.FC = () => {
       }
 
       try {
-        const payload = buildPayload(forceRefresh);
+        // 1. Fetch /regime first and update top strategy + S1-S7 cards immediately
+        const reg = await fetchTooBusyRegimeApi(strategyMode, market, language, forceRefresh);
+        setRegimeData(reg);
+        setSimulatedSubId(null);
+
+        // 2. Reuse the warmed backend cache (force_refresh=false) for secondary panels so mode switches never stall
+        const payload = buildPayload(false);
         const usdVal = Math.max(0, parseFloat(usdCapInput) || 0);
         const cadVal = Math.max(0, parseFloat(cadCapInput) || 0);
 
-        const [reg, bt, tkt, duet] = await Promise.all([
-          fetchTooBusyRegimeApi(strategyMode, market, language, forceRefresh),
-          fetchTooBusyBacktestApi(horizon, strategyMode, payload.hysteresis_pct, language, forceRefresh),
+        const [btRes, tktRes, duetRes] = await Promise.allSettled([
+          fetchTooBusyBacktestApi(horizon, strategyMode, payload.hysteresis_pct, language, false),
           calculateTooBusyTicketApi(payload),
-          fetchTooBusyCrossBorderDuetApi(usdVal, cadVal, language, forceRefresh),
+          fetchTooBusyCrossBorderDuetApi(usdVal, cadVal, language, false),
         ]);
-        setRegimeData(reg);
-        setBacktestData(bt);
-        setTicketData(tkt);
-        setDuetData(duet);
+        if (btRes.status === 'fulfilled') setBacktestData(btRes.value);
+        if (tktRes.status === 'fulfilled') setTicketData(tktRes.value);
+        if (duetRes.status === 'fulfilled') setDuetData(duetRes.value);
       } catch (err) {
         console.error('TooBusyView load error:', err);
       } finally {
@@ -156,9 +162,42 @@ export const TooBusyView: React.FC = () => {
     [strategyMode, market, horizon, language, usdCapInput, cadCapInput, buildPayload]
   );
 
+  // Switch strategyMode / market / horizon / language using warm cache for instant (<50ms) UI response
   useEffect(() => {
-    loadAll(true);
+    loadAll(false);
   }, [strategyMode, market, horizon, language]);
+
+  const handleSimulateSubStrategy = async (subId: string, simLongPct: number, simShortPct: number) => {
+    setSelectedSubId(subId);
+    setSimulatedSubId(subId);
+    setCalcLoading(true);
+    try {
+      const payload: TooBusyRebalancePayload = {
+        ...buildPayload(false),
+        override_target_long_pct: simLongPct,
+        override_target_short_pct: simShortPct,
+      };
+      const tkt = await calculateTooBusyTicketApi(payload);
+      setTicketData(tkt);
+    } catch (err) {
+      console.error('Sub-strategy ticket simulation error:', err);
+    } finally {
+      setCalcLoading(false);
+    }
+  };
+
+  const handleResetSimulation = async () => {
+    setSimulatedSubId(null);
+    setCalcLoading(true);
+    try {
+      const tkt = await calculateTooBusyTicketApi(buildPayload(false));
+      setTicketData(tkt);
+    } catch (err) {
+      console.error('Reset simulation error:', err);
+    } finally {
+      setCalcLoading(false);
+    }
+  };
 
   // Keep live market data fresh every 60s and whenever the user focuses/returns to the tab (even across overnight sessions)
   useEffect(() => {
@@ -483,40 +522,146 @@ export const TooBusyView: React.FC = () => {
         </div>
       </div>
 
-      {/* Section 4: Sub-Strategies S1-S7 Breakdown */}
-      <div className="prism-card p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-          <div className="flex items-center gap-2">
-            <Layers className="w-5 h-5 text-violet-600" />
-            <h3 className="text-base font-extrabold text-content-primary">
-              {isZh ? '核心 7 大子规则逐条白话解析 (S1–S7)' : 'Sub-Strategy Attribution Breakdown (S1–S7)'}
-            </h3>
+      {/* Section 4: Sub-Strategies S1-S7 Breakdown (Interactive with Top Strategy & Rebalance Calculator) */}
+      <div className="prism-card p-6 space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-border-subtle">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Layers className="w-5 h-5 text-violet-600" />
+              <h3 className="text-base font-extrabold text-content-primary">
+                {isZh ? '核心 7 大子规则联动归因与沙盘推演 (S1–S7)' : 'Interactive Sub-Strategy Attribution Breakdown (S1–S7)'}
+              </h3>
+              <span className="px-2.5 py-0.5 rounded-md bg-violet-100 dark:bg-violet-950/60 text-violet-800 dark:text-violet-200 border border-violet-300 dark:border-violet-800 text-[11px] font-black font-mono">
+                {market} • {strategyMode === 'TOO_BUSY_DUAL'
+                  ? (isZh ? `激进双向 (${vehicles.leverage}x ${vehicles.long_etf}/${vehicles.short_etf})` : `Dual Attack (${vehicles.leverage}x ${vehicles.long_etf}/${vehicles.short_etf})`)
+                  : strategyMode === 'CORE_1X'
+                    ? (isZh ? `1倍无杠杆 (${vehicles.long_etf}/${vehicles.cash_etf})` : `1x Core (${vehicles.long_etf}/${vehicles.cash_etf})`)
+                    : (isZh ? `稳健长多护盾 (${vehicles.leverage}x ${vehicles.long_etf}/${vehicles.cash_etf})` : `Long-Only Shield (${vehicles.leverage}x ${vehicles.long_etf}/${vehicles.cash_etf})`)}
+              </span>
+            </div>
+            <p className="text-xs text-content-muted mt-1">
+              {isZh
+                ? '点击任意子规则卡片可查看距离明日触发还差多少点，或一键将该规则代入下方 <$10K 调仓计算器进行沙盘预演。'
+                : 'Click any S1–S7 card to inspect its exact next-session trigger distance or simulate its allocation in the <$10K Rebalance Calculator below.'}
+            </p>
           </div>
-          <span className="text-xs text-content-muted">
-            {isZh ? '清晰展示每条规则今日触发状态、真实原因与双工对比效果' : 'Shows why every rule fired or stood down today (including SQQQ S6/S7 preview)'}
-          </span>
+
+          {/* Live Attribution Formula Pill linking S1-S7 directly to the Top Strategy Target */}
+          <div className="p-3 rounded-xl bg-surface-subtle border border-border-subtle text-xs font-mono flex flex-wrap items-center gap-2">
+            <span className="font-black text-content-secondary">
+              {isZh ? '实时归因公式:' : 'Live Attribution:'}
+            </span>
+            <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 font-bold">
+              Long (S1+S2+S3+S4) = {regimeData.target_long_pct}% {vehicles.long_etf}
+            </span>
+            <span>+</span>
+            <span className="px-2 py-0.5 rounded bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 font-bold">
+              Short (S6+S7) = {regimeData.target_short_pct}% {vehicles.short_etf}
+            </span>
+            <span>→</span>
+            <span className="px-2 py-0.5 rounded bg-sky-600 text-white font-black">
+              Shield = {regimeData.target_cash_pct}% {vehicles.cash_etf}
+            </span>
+          </div>
         </div>
+
+        {/* Interactive Selected Rule Inspector & What-If Simulator Bar */}
+        {(() => {
+          const activeSub = regimeData.sub_strategies.find((s) => s.id === selectedSubId) || regimeData.sub_strategies[0];
+          if (!activeSub) return null;
+          const isShortRule = activeSub.id === 'S6' || activeSub.id === 'S7';
+          const simWeight = activeSub.potential_weight_pct || 40;
+          const simLong = isShortRule ? 0 : simWeight;
+          const simShort = isShortRule ? simWeight : 0;
+
+          return (
+            <div className="p-4 rounded-2xl bg-violet-50/70 dark:bg-violet-950/30 border border-violet-300 dark:border-violet-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-2 py-0.5 rounded bg-violet-600 text-white text-[10px] font-black font-mono">
+                    {isZh ? `当前选中规则: ${activeSub.id}` : `SELECTED RULE: ${activeSub.id}`}
+                  </span>
+                  <span className="text-xs font-black text-content-primary">
+                    {isZh ? activeSub.name_zh : activeSub.name_en}
+                  </span>
+                  {simulatedSubId === activeSub.id && (
+                    <span className="px-2 py-0.5 rounded bg-amber-500 text-white text-[10px] font-black">
+                      {isZh ? '下方调仓单正在预演此规则' : 'SIMULATING IN REBALANCE TICKET BELOW'}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs font-bold text-violet-900 dark:text-violet-200">
+                  {isZh ? (activeSub.next_trigger_zh || activeSub.why_status_zh) : (activeSub.next_trigger_en || activeSub.why_status_en)}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {isShortRule && strategyMode !== 'TOO_BUSY_DUAL' && (
+                  <button
+                    type="button"
+                    onClick={() => setStrategyMode('TOO_BUSY_DUAL')}
+                    className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold cursor-pointer transition-all"
+                  >
+                    {isZh ? '一键切换顶部至激进双工模式 (开启 SQQQ/HQD)' : 'Switch Top Strategy to Dual Mode'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleSimulateSubStrategy(activeSub.id, simLong, simShort)}
+                  className="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-extrabold cursor-pointer transition-all"
+                >
+                  {isZh
+                    ? `在下方调仓器预演 ${activeSub.id} (${isShortRule ? `${simShort}% ${vehicles.short_etf}` : `${simLong}% ${vehicles.long_etf}`})`
+                    : `Simulate ${activeSub.id} (${isShortRule ? `${simShort}% ${vehicles.short_etf}` : `${simLong}% ${vehicles.long_etf}`}) in Ticket`}
+                </button>
+                {simulatedSubId && (
+                  <button
+                    type="button"
+                    onClick={handleResetSimulation}
+                    className="px-3 py-1.5 rounded-xl bg-surface border border-border-subtle hover:border-violet-400 text-xs font-bold text-content-primary cursor-pointer transition-all"
+                  >
+                    {isZh ? `恢复今日真实信号 (${regimeData.target_cash_pct}% ${vehicles.cash_etf})` : `Reset to Live Signal (${regimeData.target_cash_pct}% ${vehicles.cash_etf})`}
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })()}
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
           {regimeData.sub_strategies.map((sub) => {
             const isActive = sub.status === 'ACTIVE' || sub.status === 'ACTIVE_TRIM';
             const isDormantDual = sub.status === 'DISABLED_IN_LONG_ONLY';
+            const isSelected = selectedSubId === sub.id;
             return (
               <div
                 key={sub.id}
-                className={`p-4 rounded-2xl border flex flex-col justify-between transition-all ${
-                  isActive
-                    ? 'bg-emerald-50/60 dark:bg-emerald-950/25 border-emerald-400 dark:border-emerald-700 shadow-sm'
-                    : isDormantDual
-                      ? 'bg-surface-subtle/60 border-dashed border-border-subtle opacity-90'
-                      : 'bg-surface-subtle border-border-subtle'
+                role="button"
+                tabIndex={0}
+                onClick={() => setSelectedSubId(sub.id)}
+                onKeyDown={(e) => e.key === 'Enter' && setSelectedSubId(sub.id)}
+                className={`p-4 rounded-2xl border flex flex-col justify-between transition-all cursor-pointer ${
+                  isSelected
+                    ? 'ring-2 ring-violet-500 border-violet-500 bg-violet-50/40 dark:bg-violet-950/25 shadow-sm'
+                    : isActive
+                      ? 'bg-emerald-50/60 dark:bg-emerald-950/25 border-emerald-400 dark:border-emerald-700 shadow-sm'
+                      : isDormantDual
+                        ? 'bg-surface-subtle/60 border-dashed border-border-subtle hover:border-violet-400'
+                        : 'bg-surface-subtle border-border-subtle hover:border-violet-400'
                 }`}
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-2">
-                    <span className="px-2 py-0.5 rounded-md text-[10px] font-black font-mono bg-surface border border-border-subtle text-content-primary">
-                      {sub.id}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-black font-mono bg-surface border border-border-subtle text-content-primary">
+                        {sub.id}
+                      </span>
+                      {(sub.mode_badge_en || sub.mode_badge_zh) && (
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-violet-100/80 dark:bg-violet-950/60 text-violet-800 dark:text-violet-300">
+                          {isZh ? sub.mode_badge_zh : sub.mode_badge_en}
+                        </span>
+                      )}
+                    </div>
                     <span
                       className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase flex items-center gap-1 ${
                         isActive
@@ -527,7 +672,7 @@ export const TooBusyView: React.FC = () => {
                       }`}
                     >
                       {isActive ? <CheckCircle2 className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
-                      <span>{sub.status}</span>
+                      <span>{sub.status === 'DISABLED_IN_LONG_ONLY' ? (isZh ? '未开启做空' : 'DUAL ONLY') : sub.status}</span>
                     </span>
                   </div>
                   <h4 className="text-xs font-extrabold text-content-primary mb-1">
@@ -547,6 +692,11 @@ export const TooBusyView: React.FC = () => {
                   <p className="text-[11px] text-content-secondary leading-relaxed mb-2">
                     {isZh ? (sub.why_status_zh || sub.rule_zh) : (sub.why_status_en || sub.rule_en)}
                   </p>
+                  {(sub.next_trigger_en || sub.next_trigger_zh) && (
+                    <div className="p-2 rounded-lg bg-violet-50/70 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800/70 text-[10px] font-semibold text-violet-900 dark:text-violet-200 mb-2 leading-relaxed">
+                      {isZh ? sub.next_trigger_zh : sub.next_trigger_en}
+                    </div>
+                  )}
                   {plainTalkOn && (sub.analogy_en || sub.analogy_zh) && (
                     <div className="p-2 rounded-lg bg-surface border border-border-subtle text-[10px] text-content-muted mb-2 leading-relaxed">
                       <strong className="text-content-primary">{isZh ? '比喻: ' : 'Analogy: '}</strong>
@@ -556,7 +706,12 @@ export const TooBusyView: React.FC = () => {
                 </div>
                 <div className="pt-2 border-t border-border-subtle space-y-1">
                   <div className="text-[10px] font-mono text-content-muted">{sub.telemetry}</div>
-                  <div className="text-xs font-black text-violet-600 dark:text-violet-400 font-mono">{sub.effect_label}</div>
+                  <div className="text-xs font-black text-violet-600 dark:text-violet-400 font-mono flex items-center justify-between">
+                    <span>{sub.effect_label}</span>
+                    <span className="text-[10px] underline">
+                      {isZh ? '点击推演 →' : 'Inspect / Sim →'}
+                    </span>
+                  </div>
                 </div>
               </div>
             );
