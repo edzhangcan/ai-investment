@@ -66,7 +66,9 @@ class TooBusyEngine:
         "HQU.TO": 24.80,
         "HQD.TO": 14.20,
         "HXQ.TO": 76.40,
+        "QQC.TO": 45.98,
         "CASH.TO": 50.08,
+        "CBIL.TO": 50.01,
     }
 
     # Historical approximate 3-Month T-Bill / Fed Funds annualized yields used both for

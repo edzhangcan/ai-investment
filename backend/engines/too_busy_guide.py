@@ -57,11 +57,11 @@ EQUIVALENT_ETF_FAMILIES: List[Dict[str, str]] = [
         "leverage": "1x Spot",
         "market": "US / CA",
         "currency": "USD / CAD",
-        "long_etf": "QQQ / QQQM (HXQ.TO)",
-        "short_etf": "SGOV / CASH.TO",
-        "cash_etf": "SGOV / CASH.TO",
-        "best_for_en": "Low-stress 1x foundation for sleepy accounts where leverage decay and swap financing must be zero.",
-        "best_for_zh": "零杠杆安心底仓：零融券成本与每日复利损耗，适合极低风险偏好的慢速复利账户。",
+        "long_etf": "QQQ / QQQM (CA: QQC.TO / HXQ.TO)",
+        "short_etf": "SGOV / CBIL.TO / CASH.TO",
+        "cash_etf": "SGOV / CBIL.TO / CASH.TO",
+        "best_for_en": "Low-stress 1x foundation (e.g., QQC.TO + CBIL.TO in CAD or QQQ + SGOV in USD) with zero leverage decay.",
+        "best_for_zh": "零杠杆安心底仓（如加元 QQC.TO + CBIL.TO 或美元 QQQ + SGOV）：零融券成本与每日复利损耗。",
     },
     {
         "family_id": "CA_TSX_2X",
@@ -70,9 +70,9 @@ EQUIVALENT_ETF_FAMILIES: List[Dict[str, str]] = [
         "leverage": "2x Daily (IIROC Cap)",
         "market": "CA",
         "currency": "CAD",
-        "long_etf": "HQU.TO (BetaPro 2x)",
-        "short_etf": "HQD.TO (-2x)",
-        "cash_etf": "CASH.TO / PSA.TO",
+        "long_etf": "QQU.TO / HQU.TO (BetaPro 2x)",
+        "short_etf": "QQD.TO / HQD.TO (-2x)",
+        "cash_etf": "CBIL.TO / CASH.TO / PSA.TO",
         "best_for_en": "Native CAD TFSA/RRSP pod: avoids 1.5% FX fees & IRS 15% US dividend withholding.",
         "best_for_zh": "原生加元 TFSA/RRSP 账户专属：免 1.5% 换汇损费及美股股息预扣税，原生 2倍加元护航。",
     },
@@ -228,12 +228,20 @@ def build_sub_strategy_cards(
             "why_status_en": (
                 f"Active (+{int(s3_weight)}%): Macro Golden Cross (50D ${sma_50:,.0f} > 250D ${sma_250:,.0f}) is intact, index is discounted {ext_50:+.2f}% vs 50D SMA (RSI_10 {rsi_10:.1f}), and 5-day velocity turned positive ({d_roc_5:+.2f}%)."
                 if s3_state == "ACTIVE"
-                else f"Standby (0%): Requires either Index > 250D SMA (${sma_250:,.0f}) on an oversold dip, or a Golden-Cross (50D > 250D) rebound with dROC_5 > 0 (currently {d_roc_5:+.2f}%)."
+                else (
+                    f"Profit-Target Reached / Standby (0%): Golden Cross rebound pushed RSI(10) to {rsi_10:.1f} (>= 48.0 profit-taking ceiling) right beneath 20D (${sma_20:,.0f}) & 250D (${sma_250:,.0f}) resistance. Next long entry triggers on a close > 250D SMA (${sma_250:,.0f}, S1+S4 = 60%) or an RSI(10) < 48 dip."
+                    if (sma_50 > sma_250 and c <= sma_250 and d_roc_5 > 0.0 and rsi_10 >= 48.0)
+                    else f"Standby (0%): Requires either Index > 250D SMA (${sma_250:,.0f}) on an oversold dip, or a Golden-Cross (50D > 250D) rebound with dROC_5 > 0 (currently {d_roc_5:+.2f}%)."
+                )
             ),
             "why_status_zh": (
                 f"已触发 (+{int(s3_weight)}%)：宏观牛市金叉 (50日 ${sma_50:,.0f} > 250日 ${sma_250:,.0f}) 完好，距50日线仍深跌打折 ({ext_50:+.2f}%, RSI_10 {rsi_10:.1f})，且 5日加速度已强势转正 ({d_roc_5:+.2f}%)，顺势右侧回补 +40%。"
                 if s3_state == "ACTIVE"
-                else f"待命中 (0%)：需处于250日线上方超卖回调，或在金叉结构下出现 5日动量转正 (当前 dROC_5 {d_roc_5:+.2f}%)。"
+                else (
+                    f"已达反弹止盈线 / 待命 (0%)：金叉反弹已将 RSI(10) 推升至 {rsi_10:.1f}（>= 48.0 止盈上限）并逼近 20日 (${sma_20:,.0f}) 与 250日 (${sma_250:,.0f}) 压力位。下一右侧加仓点为收盘站上 250日线 (${sma_250:,.0f}，触发 S1+S4 = 60% 多头) 或回踩 RSI(10) < 48。"
+                    if (sma_50 > sma_250 and c <= sma_250 and d_roc_5 > 0.0 and rsi_10 >= 48.0)
+                    else f"待命中 (0%)：需处于250日线上方超卖回调，或在金叉结构下出现 5日动量转正 (当前 dROC_5 {d_roc_5:+.2f}%)。"
+                )
             ),
             "analogy_en": "Black Friday sale in a great neighborhood: when the macro Golden Cross is intact and momentum turns back up, buy the rebound instead of panicking.",
             "analogy_zh": "好地段的黄金深蹲：只要50日线仍高于250日线（宏观金叉未破）且下杀动能转正回升，就是黄金坑右侧上车点。",
