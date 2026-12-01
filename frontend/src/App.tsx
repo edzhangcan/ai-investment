@@ -63,7 +63,6 @@ const RecommendedStocksGrid = lazy(() => import('./components/RecommendedStocksG
 const PricingChart = lazy(() => import('./components/PricingChart').then(m => ({ default: m.PricingChart })));
 const DebateArena = lazy(() => import('./components/DebateArena').then(m => ({ default: m.DebateArena })));
 const TooBusyView = lazy(() => import('./components/TooBusyView').then(m => ({ default: m.TooBusyView })));
-const TooBusyLaunchBanner = lazy(() => import('./components/TooBusyLaunchBanner').then(m => ({ default: m.TooBusyLaunchBanner })));
 
 export const App: React.FC = () => {
   const { t, language } = useLanguage();
@@ -390,14 +389,6 @@ export const App: React.FC = () => {
             </button>
           </nav>
         </header>
-
-        {/* App-Launch Daily Advice & Action Signal Banner */}
-        <Suspense fallback={null}>
-          <TooBusyLaunchBanner
-            isTooBusyTabActive={activeTab === 'toobusy'}
-            onOpenTooBusyTab={() => setActiveTab('toobusy')}
-          />
-        </Suspense>
 
         {/* TAB 1: MACRO DASHBOARD */}
         {activeTab === 'macro' && (
@@ -848,9 +839,9 @@ export const App: React.FC = () => {
           </Suspense>
         )}
         
-        {/* TAB 5: TOO BUSY — STANDALONE 10-MINUTE EOD SYSTEMATIC INDEX TOOL */}
+        {/* TAB 5: EOD KANBAN — STANDALONE 10-MINUTE EOD SYSTEMATIC INDEX TOOL */}
         {activeTab === 'toobusy' && (
-          <Suspense fallback={<div className="prism-card p-8 text-center text-sm text-content-muted">Loading Too Busy 10-Min EOD Engine...</div>}>
+          <Suspense fallback={<div className="prism-card p-8 text-center text-sm text-content-muted">Loading EOD Kanban 10-Min Engine...</div>}>
             <TooBusyView />
           </Suspense>
         )}

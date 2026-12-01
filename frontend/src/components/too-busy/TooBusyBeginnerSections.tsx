@@ -161,7 +161,7 @@ interface VerdictAndTimelineProps {
 }
 
 /**
- * Displays the #1 unmistakable action verdict hero and (when Plain-Talk is ON) the high-school
+ * Displays the #1 unmistakable action verdict hero and (when Plain-Talk is ON) the intuitive
  * visual timeline explaining why assessing TODAY's 15:50 EST close positions for TOMORROW's market.
  */
 export const TooBusyVerdictAndTimeline: React.FC<VerdictAndTimelineProps> = ({
@@ -350,7 +350,7 @@ export const TooBusyVerdictAndTimeline: React.FC<VerdictAndTimelineProps> = ({
               </h3>
             </div>
             <span className="text-xs font-mono text-content-muted">
-              {isZh ? '零隔日滞后 · 高中生级时间线原理' : 'High-School Intuition · Today Check → Tomorrow Ride'}
+              {isZh ? '零隔日滞后 · 直观时间线原理' : 'Intuitive Timeline · Today Check → Tomorrow Ride'}
             </span>
           </div>
 

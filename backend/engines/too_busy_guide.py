@@ -972,7 +972,7 @@ def _build_key_signals_checklist(features: Dict[str, Any]) -> List[Dict[str, str
 
 
 def build_execution_timeline_explainer() -> Dict[str, Any]:
-    """Explains at a high-school level why measuring TODAY at 15:50 EST positions capital for TOMORROW."""
+    """Explains in intuitive, plain language why measuring TODAY at 15:50 EST positions capital for TOMORROW."""
     return {
         "headline_en": "Why We Check TODAY's Live Market at 3:50 PM EST to Position for TOMORROW's Performance",
         "headline_zh": "为什么在今天下午 3:50 查看实时市场，却是在为“明天的收益”布局？",
@@ -1031,11 +1031,11 @@ def build_execution_timeline_explainer() -> Dict[str, Any]:
             },
         ],
         "honest_lag_note_en": (
-            "Honest High-School Catch: No indicator predicts surprise overnight shocks (like a sudden emergency Fed announcement). "
+            "Intuitive Plain-Talk Catch: No indicator predicts surprise overnight shocks (like a sudden emergency Fed announcement). "
             "On surprise V-turn days the model adjusts 1 day later at tomorrow's 3:50 PM close — trading a small 1-day turn lag to capture the big multi-month trends."
         ),
         "honest_lag_note_zh": (
-            "坦诚的高中生大白话提醒：策略并没有水晶球！如果明天早上突发黑天鹅或意外大逆转，它会慢一拍并在明天下午 3:50 才纠正仓位；"
+            "坦诚的直观大白话提醒：策略并没有水晶球！如果明天早上突发黑天鹅或意外大逆转，它会慢一拍并在明天下午 3:50 才纠正仓位；"
             "但在多年统计中，吃下大牛市中间最肥美的 80% 并躲过漫长熊冬，长期胜率远胜盲目猜明天。"
         ),
     }

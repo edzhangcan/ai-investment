@@ -910,7 +910,7 @@ export const TRANSLATIONS: Record<LanguageMode, Translations> = {
     sellOffBtn: "Sell Off",
     buyInBtn: "Buy In",
     daysUnit: "days",
-    tabTooBusy: "Too Busy (10-Min EOD)",
+    tabTooBusy: "EOD Kanban",
   },
 
   zh: {
@@ -922,7 +922,7 @@ export const TRANSLATIONS: Record<LanguageMode, Translations> = {
     tabNewsPortfolio: "资讯与持仓研判",
     tabPicks: "精选股票池",
     tabStock: "个股深度研报",
-    tabTooBusy: "Too Busy (10分钟尾盘)",
+    tabTooBusy: "尾盘看板",
     plainTalkOn: "通俗白话模式: 开",
     plainTalkOff: "专业机构模式",
     watchlistDrawerTitle: "自选股与价格提醒",
@@ -1371,7 +1371,7 @@ export const TRANSLATIONS: Record<LanguageMode, Translations> = {
     tabNewsPortfolio: "资讯与持仓研判 (News & Portfolio)",
     tabPicks: "精选股票池 (Stock Picks)",
     tabStock: "个股深度研报 (Stock Deep-Dive)",
-    tabTooBusy: "Too Busy (10分钟尾盘策略)",
+    tabTooBusy: "EOD Kanban (尾盘看板)",
     plainTalkOn: "通俗白话模式: 开",
     plainTalkOff: "专业机构模式 (Pro)",
     watchlistDrawerTitle: "自选股与价格提醒 (Watchlist & Price Alerts)",

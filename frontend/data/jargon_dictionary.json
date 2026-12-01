@@ -636,5 +636,49 @@
     "favor_direction": "cross_border_synergy",
     "favor_explanation_en": "Delivers ~2.5x blended bull leverage and -1.2x to -1.5x buffered bear protection with $0 currency conversion drag across USD and CAD accounts.",
     "favor_explanation_zh": "实现牛市约 +2.5倍综合进攻杠杆、熊市约 -1.2倍至 -1.5倍安全缓冲做空，且美加双币账户各自闭环运行、零换汇摩擦损耗。"
+  },
+  "NQ_Futures": {
+    "term_en": "NQ=F (Nasdaq-100 E-Mini Futures — Live Market Gauge)",
+    "term_zh": "NQ=F (纳斯达克100 E-Mini 期货 — 24小时先行晴雨表)",
+    "definition_en": "Continuously traded futures contract tracking the Nasdaq-100 Index overnight, in pre-market hours, and intraday. Helps surface overnight gap risk or pre-bell reversal pressure relative to yesterday's close before the 15:50 EST decision window.",
+    "definition_zh": "几乎全天候 24 小时交易的纳斯达克 100 指数期货合约。用于在美东 15:50 尾盘正式下单前，实时感知盘前与盘中的最新涨跌动能与潜在跳空幅度。",
+    "analogy_en": "A live highway traffic radar ahead of your evening commute: you still drive only at 3:50 PM, but NQ=F warns you whether today is running smoothly or bracing for a sudden storm.",
+    "analogy_zh": "就像下班出发前的实时路况雷达：虽然您只在 15:50 统一调仓，但 NQ=F 会提前告诉您今天市场情绪是晴空万里还是暗流涌动。",
+    "favor_direction": "aligned_momentum",
+    "favor_explanation_en": "Upward NQ=F alignment confirms cash-market buying strength into the closing bell; sharp spikes or dives warn against chasing intraday swings before 15:50 EST.",
+    "favor_explanation_zh": "当 NQ=F 与 ^NDX 现指同步温和走强时，顺势趋势延续性更高；若盘中出现剧烈脉冲波动，建议耐心等到 15:50 EST 再定夺。"
+  },
+  "EMA10_Trend": {
+    "term_en": "10-Day Exponential Moving Average (10D EMA — Fast Recovery Bridge)",
+    "term_zh": "10日指数移动平均线 (10D EMA — 快速企稳上车线)",
+    "definition_en": "A fast trend line weighting the most recent 10 trading days heavily so it responds rapidly after steep market sell-offs. When ^NDX reclaims its 10D EMA above zero 5-day acceleration (dROC > 0) during calm volatility, the S1_V1 / S3_V1 Rebound Bridge deploys a cautious 35% growth tranche instead of waiting weeks for the slow 50D SMA.",
+    "definition_zh": "对最近 10 个交易日赋予更高权重的快速均线，能在暴跌后的修复阶段快速反应。当指数重新站上 10D EMA 且动量加速度转正、波动率回落可控时，触发 35% 试探性反弹仓位。",
+    "analogy_en": "An early spring thaw indicator: instead of waiting for late-July heat (50D SMA) while your snowplow sits idle, 10D EMA lets you cautiously roll out in light gear once roads dry up.",
+    "analogy_zh": "就像早春气温回暖信号：不再死等盛夏（50日慢线）才出门，只要近10天温度稳定站上冰点且路面不滑，就可以先派 35% 轻装试探。",
+    "favor_direction": "price_above",
+    "favor_explanation_en": "Reclaiming 10D EMA with calm volatility captures early V-shaped recoveries that slow moving averages miss, while capping size at 35% prevents full bear-trap drawdowns.",
+    "favor_explanation_zh": "站稳 10D EMA 且波动降温时用 35% 仓位试水，既能及时吃下修复红利，又能防止陷入重仓假反弹陷阱。"
+  },
+  "RVol10_Gate": {
+    "term_en": "10-Day Realized Volatility Gate (RVol_10 <= 52% — Crash-Chop Filter)",
+    "term_zh": "10日已实现年化波动率门禁 (RVol_10 <= 52% — 防暴跌绞肉机过滤)",
+    "definition_en": "Measures how violently the Nasdaq-100 has swung over the past 10 trading days, annualized in percentage terms. High realized volatility (> 52%) signifies disorderly panic crashes where 3x ETFs suffer severe daily compounding decay and bull traps.",
+    "definition_zh": "衡量纳指过去 10 个交易日单日涨跌幅的剧烈程度（年化百分比）。当波动率超过 52% 时意味着市场仍处于失序恐慌剧震期，3倍杠杆 ETF 磨损与假突破风险极高。",
+    "analogy_en": "Checking wind-shear speed before flying a drone: even if the sky briefly clears between gusts, flying into 52+ mph turbulence flips the aircraft upside down.",
+    "analogy_zh": "就像放飞无人机前先测风速：哪怕暴雨刚停了半小时，如果高空乱流风速依然超过警戒线（>52%），贸然起飞照样容易炸机。",
+    "favor_direction": "lower_is_calmer",
+    "favor_explanation_en": "RVol_10 <= 52% unlocks the PL-737 Rebound Bridge when trend and momentum stabilize; RVol_10 > 52% enforces patience in SGOV T-Bills until panic settles.",
+    "favor_explanation_zh": "当 RVol_10 <= 52% 确认市场回归理性后，才允许开启反弹过渡仓位；高于 52% 时强制留在国债 SGOV 避险观望。"
+  },
+  "CalmarRatio": {
+    "term_en": "Calmar Ratio & Deflated Sharpe (Risk-Adjusted Compounding Efficiency)",
+    "term_zh": "卡玛比率 (Calmar) 与去偏夏普比率 (Deflated Sharpe)",
+    "definition_en": "Calmar Ratio divides Net CAGR by Maximum Drawdown, measuring how much annual return you earn per unit of worst historical peak-to-trough pain. Deflated Sharpe adjusts the classic return-to-volatility score for multiple backtest trials (M=350) so you don't fool yourself with data-mined luck.",
+    "definition_zh": "卡玛比率 = 真实年化收益率 ÷ 历史最大回撤幅度，直观衡量每承受 1% 账面腰斩痛感能换回多少年化汇报；去偏夏普则额外扣除了多策略回测过拟合偏差 (M=350)。",
+    "analogy_en": "Miles-per-gallon safety score on a mountain road: top speed matters far less than getting up the summit cleanly without skidding off the cliff.",
+    "analogy_zh": "就像山路越野赛的综合能效比：不光看极速有多快，更看重全程平顺爬坡、绝不冲出悬崖的综合性价比。",
+    "favor_direction": "higher",
+    "favor_explanation_en": "A higher Calmar Ratio (> 0.60) and positive Deflated Sharpe prove the EOD timing rules genuinely improve risk-adjusted survival rather than just taking blind leverage.",
+    "favor_explanation_zh": "更高的卡玛比率（> 0.60）和稳健的夏普表现，证明尾盘风控规则真正实现了“同等波动更高回报”，而非盲目加杠杆赌博。"
   }
 }

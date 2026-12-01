@@ -368,7 +368,7 @@ export const printInstitutionalMemo = (data: ExportMemoData): void => {
             <svg class="brand-logo-mark" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
               <polygon points="24,4 44,40 4,40" stroke="#161514" stroke-width="3.5" stroke-linejoin="round" fill="none" />
               <line x1="24" y1="4" x2="38" y2="40" stroke="#1E6B52" stroke-width="2.5" stroke-linecap="round" />
-              <line x1="24" y1="4" x2="16" y2="40" stroke="#C23B2B" stroke-width="2.5" stroke-linecap="round" />
+              <line x1="24" y1="4" x2="16" y2="40" stroke="#24211D" stroke-width="2.5" stroke-linecap="round" />
               <line x1="24" y1="4" x2="28" y2="40" stroke="#B57C14" stroke-width="2.5" stroke-linecap="round" />
             </svg>
             <span>PRISM LOOP • MULTI-SPECTRUM EQUITY INTELLIGENCE</span>
