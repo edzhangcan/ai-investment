@@ -322,3 +322,18 @@ def test_s3_golden_cross_shakeout_closing_settlement_buffer():
     assert eval_res["target_short_pct"] == 0.0
     assert eval_res["target_cash_pct"] == 60.0
 
+    # When RSI(10) >= 48.0 profit-taking ceiling (2026-11-30), S1 & S3 reflect SHIELD_ACTIVE / PROFIT_LOCKED -> 100% SGOV
+    profit_taken_features = dict(settled_features, current_close=27065.43, rsi_10=48.36, ext_50_pct=-6.54, d_roc_5_pct=18.57)
+    res_lo = TooBusyEngine.evaluate_from_features(profit_taken_features, strategy_mode="TOO_BUSY_LONG_ONLY", market="US")
+    assert res_lo["target_cash_pct"] == 100.0
+    sub_map_lo = {s["id"]: s for s in res_lo["sub_strategies"]}
+    assert sub_map_lo["S1"]["status"] == "SHIELD_ACTIVE"
+    assert sub_map_lo["S3"]["status"] == "PROFIT_LOCKED"
+    assert sub_map_lo["S7"]["status"] == "DISABLED_IN_LONG_ONLY"
+    assert all(s.get("status") != "STANDBY" and s.get("tag_label_en") for s in res_lo["sub_strategies"])
+
+    res_du = TooBusyEngine.evaluate_from_features(profit_taken_features, strategy_mode="TOO_BUSY_DUAL", market="US")
+    sub_map_du = {s["id"]: s for s in res_du["sub_strategies"]}
+    assert sub_map_du["S7"]["status"] == "GUARDRAIL_BLOCKED"
+
+

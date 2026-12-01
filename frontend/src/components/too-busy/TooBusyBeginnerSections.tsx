@@ -135,21 +135,21 @@ export const TooBusyTrackSelector: React.FC<TrackSelectorProps> = ({
         <div>
           <div className="flex items-center justify-between gap-2 mb-1.5">
             <span className="px-2 py-0.5 rounded-md bg-sky-600 text-white text-[10px] font-black uppercase">
-              {isZh ? '1倍无杠杆对照基准' : '1X UNLEVERAGED'}
+              {isZh ? (tracks.core_1x_track?.badge_zh || '1倍无杠杆对照基准') : (tracks.core_1x_track?.badge_en || '1X UNLEVERAGED')}
             </span>
             <Gauge className="w-4 h-4 text-sky-600" />
           </div>
           <div className="text-xs font-black text-content-primary">
-            {isZh ? '稳健 1倍: QQQ / HXQ.TO + 国债' : 'Sleep-Well 1x: QQQ / HXQ.TO + T-Bill'}
+            {isZh ? (tracks.core_1x_track?.title_zh || '稳健 1倍: QQQ / HXQ.TO + 国债') : (tracks.core_1x_track?.title_en || 'Sleep-Well 1x: QQQ / HXQ.TO + T-Bill')}
           </div>
           <p className="text-[11px] text-content-secondary mt-1">
             {isZh
-              ? '相同 5 个信号引擎，但零借贷融资损耗，适合不想承受每日 3倍净值波动的资金。'
-              : 'Same 5-rule trend timing with zero 3x leverage swap drag or daily volatility compounding decay.'}
+              ? (tracks.core_1x_track?.why_zh || '相同 5 个信号引擎，但零借贷融资损耗，适合不想承受每日 3倍净值波动的资金。')
+              : (tracks.core_1x_track?.why_en || 'Same 5-rule trend timing with zero 3x leverage swap drag or daily volatility compounding decay.')}
           </p>
         </div>
         <div className="mt-2.5 pt-2 border-t border-border-subtle text-xs font-mono font-black text-sky-700 dark:text-sky-300">
-          {isZh ? '点击切换至 1x 无杠杆模式' : 'Click to run 1x Unleveraged Mode'}
+          {isZh ? (tracks.core_1x_track?.today_target_zh || '点击切换至 1x 无杠杆模式') : (tracks.core_1x_track?.today_target_en || 'Click to run 1x Unleveraged Mode')}
         </div>
       </div>
     </div>

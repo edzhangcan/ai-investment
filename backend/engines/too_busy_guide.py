@@ -171,6 +171,19 @@ def build_sub_strategy_cards(
     pct_to_50 = ((sma_50 / c) - 1.0) * 100.0 if c > 0 else 0.0
     pts_to_20 = sma_20 - c
 
+    target_long = float(scores.get("target_long_pct", 0.0))
+    target_short = float(scores.get("target_short_pct", 0.0))
+    target_cash = float(scores.get("target_cash_pct", 100.0))
+    is_golden_cross = bool(sma_50 > sma_250)
+    is_cash_shield_active = bool(target_long == 0.0 and target_short == 0.0)
+    s3_profit_reached = bool(s3_state != "ACTIVE" and is_golden_cross and c <= sma_250 and d_roc_5 > 0.0 and rsi_10 >= 48.0)
+    is_full_bull = bool(c > sma_250 and c > sma_50)
+    s7_blocked_in_bear = bool(
+        c <= sma_250 and c <= sma_50 and (is_golden_cross or ext_50 < -9.0 or d_roc_5 >= 0.0 or rsi_10 < 35.0 or rsi_5 < 28.0)
+    )
+    shorts_off_en = "1X CORE (SHORTS OFF)" if is_1x else "LONG-ONLY (SHORTS OFF)"
+    shorts_off_zh = "1倍模式关闭做空" if is_1x else "长多护盾禁用做空"
+
     return [
         {
             "id": "S1",
@@ -179,15 +192,58 @@ def build_sub_strategy_cards(
             "name_en": "S1: Core 50D/250D Trend Long",
             "name_zh": "S1: 50日/250日核心趋势长线多头",
             "category": "TREND_LONG",
-            "status": s1_state,
-            "status_human_en": "Green Light: Trend Engine Active" if s1_state == "ACTIVE" else "Sleeping (Safety Off: Index Below Main Averages)",
-            "status_human_zh": "绿灯启动：顺势主引擎持仓中" if s1_state == "ACTIVE" else "休眠避险中（指数跌破主要均线）",
+            "status": (
+                "ACTIVE"
+                if s1_state == "ACTIVE"
+                else ("SHIELD_ACTIVE" if is_cash_shield_active else ("SHIELD_PARTIAL" if target_long > 0 else "TREND_OFF"))
+            ),
+            "tag_tone": "GREEN" if s1_state == "ACTIVE" else "SKY",
+            "tag_label_en": (
+                f"ACTIVE (+{int(s1_weight)}% {long_etf})"
+                if s1_state == "ACTIVE"
+                else (
+                    f"SHIELD ON → {int(target_cash)}% {cash_etf}"
+                    if is_cash_shield_active
+                    else (f"RESERVE → {int(target_cash)}% {cash_etf}" if target_long > 0 else f"TREND OFF (0% {long_etf})")
+                )
+            ),
+            "tag_label_zh": (
+                f"顺势多头 (+{int(s1_weight)}% {long_etf})"
+                if s1_state == "ACTIVE"
+                else (
+                    f"护盾生效 → {int(target_cash)}% {cash_etf}"
+                    if is_cash_shield_active
+                    else (f"预备队护航 → {int(target_cash)}% {cash_etf}" if target_long > 0 else f"趋势关闭 (0% {long_etf})")
+                )
+            ),
+            "status_human_en": (
+                "Green Light: Trend Engine Active"
+                if s1_state == "ACTIVE"
+                else (
+                    f"Active Safety Shield: Parking 100% in {cash_etf} (Below 50D & 250D SMAs)"
+                    if is_cash_shield_active
+                    else f"Safety Off: Core Trend Standing Down (Holding {int(target_cash)}% {cash_etf} Shield)"
+                )
+            ),
+            "status_human_zh": (
+                "绿灯启动：顺势主引擎持仓中"
+                if s1_state == "ACTIVE"
+                else (
+                    f"安全护盾生效：已避险转入 100% {cash_etf}（指数位于均线下方）"
+                    if is_cash_shield_active
+                    else f"防线收缩：主趋势待命，保留 {int(target_cash)}% {cash_etf} 避险护航"
+                )
+            ),
             "weight_pct": s1_weight,
             "potential_weight_pct": 70.0 if c > sma_250 else 30.0,
-            "target_vehicle": long_etf,
+            "target_vehicle": long_etf if s1_state == "ACTIVE" else cash_etf,
             "mode_badge_en": mode_tag_en,
             "mode_badge_zh": mode_tag_zh,
-            "effect_label": f"+{int(s1_weight)}% {long_etf} (Max +70% {long_etf})",
+            "effect_label": (
+                f"+{int(s1_weight)}% {long_etf} (Max +70% {long_etf})"
+                if s1_state == "ACTIVE"
+                else (f"+{int(target_cash)}% {cash_etf} Shield Active (0% {long_etf})" if is_cash_shield_active else f"+0% {long_etf} (Max +70% {long_etf})")
+            ),
             "telemetry": f"NDX ${c:,.0f} vs 50D ${sma_50:,.0f} & 250D ${sma_250:,.0f}",
             "next_trigger_en": (
                 f"Active now (+{int(s1_weight)}% {long_etf}). Scales to +70% above 50D SMA (${sma_50:,.0f})."
@@ -204,15 +260,15 @@ def build_sub_strategy_cards(
             "why_status_en": (
                 f"Active (+{int(s1_weight)}% {long_etf}) because Nasdaq-100 (${c:,.0f}) is holding above trend support."
                 if s1_state == "ACTIVE"
-                else f"Standby (0% {long_etf}) because Nasdaq-100 (${c:,.0f}) is below both its 50-day (${sma_50:,.0f}) and 250-day (${sma_250:,.0f}) lines."
+                else f"Safety Shield Enforced (0% {long_etf} -> {cash_etf}): Nasdaq-100 (${c:,.0f}) is still below both its 50D (${sma_50:,.0f}) and 250D (${sma_250:,.0f}) SMAs."
             ),
             "why_status_zh": (
                 f"已触发 (+{int(s1_weight)}% {long_etf})：纳指100 (${c:,.0f}) 位于核心趋势均线上方。"
                 if s1_state == "ACTIVE"
-                else f"未触发 (0% {long_etf})：纳指100 (${c:,.0f}) 目前同时低于 50日 (${sma_50:,.0f}) 与 250日 (${sma_250:,.0f}) 均线，不盲目建底仓。"
+                else f"安全护盾已启动 (0% {long_etf} -> 转入 {cash_etf})：纳指100 (${c:,.0f}) 仍低于 50日 (${sma_50:,.0f}) 与 250日 (${sma_250:,.0f}) 均线，稳健防守。"
             ),
-            "analogy_en": "Sailing with the wind at your back: hoist full sails only when the ocean current flows forward.",
-            "analogy_zh": "顺风扬帆：只有当大潮向前推进（站上均线）时才张开主帆，逆风时先收帆保船。",
+            "analogy_en": "Sailing with the wind at your back: hoist full sails only when the ocean current flows forward; anchor in harbor (SGOV) below the moving averages.",
+            "analogy_zh": "顺风扬帆、逆风收帆：大潮向上时张开主帆，低于主要均线时主动在避风港 (SGOV/CBIL) 生息。",
         },
         {
             "id": "S2",
@@ -221,9 +277,12 @@ def build_sub_strategy_cards(
             "name_en": "S2: Momentum Velocity Amplifier",
             "name_zh": "S2: 动量加速主升浪放大器",
             "category": "MOMENTUM_LONG",
-            "status": s2_state,
-            "status_human_en": "Green Light: Turbo Boost Active" if s2_state == "ACTIVE" else "Standby (Waiting for 50D Reclaim & Speed)",
-            "status_human_zh": "绿灯开启：动量涡轮加速中" if s2_state == "ACTIVE" else "待命中（需站上50日线且10日动量转正）",
+            "status": "ACTIVE" if s2_state == "ACTIVE" else "WAITING",
+            "tag_tone": "GREEN" if s2_state == "ACTIVE" else "MUTED",
+            "tag_label_en": f"ACTIVE (+{int(s2_weight)}% {long_etf})" if s2_state == "ACTIVE" else "WAITING (>50D & SPEED)",
+            "tag_label_zh": f"涡轮加速 (+{int(s2_weight)}% {long_etf})" if s2_state == "ACTIVE" else "等待站上50日线加速",
+            "status_human_en": "Green Light: Turbo Boost Active" if s2_state == "ACTIVE" else "Waiting (Needs 50D Reclaim & +1.5% Speed)",
+            "status_human_zh": "绿灯开启：动量涡轮加速中" if s2_state == "ACTIVE" else "等待确认（需站上50日线且10日动量 >= +1.5%）",
             "weight_pct": s2_weight,
             "potential_weight_pct": 30.0,
             "target_vehicle": long_etf,
@@ -246,12 +305,12 @@ def build_sub_strategy_cards(
             "why_status_en": (
                 f"Active (+{int(s2_weight)}% {long_etf}): 10-day speed is positive ({roc_10:+.2f}%) and pushing forward."
                 if s2_state == "ACTIVE"
-                else f"Standby (0% {long_etf}): 10-day momentum is {roc_10:+.2f}% (needs positive upside speed >= +1.5% above 50D SMA)."
+                else f"Waiting (0% {long_etf}): 10-day momentum is {roc_10:+.2f}% (needs positive upside speed >= +1.5% above 50D SMA)."
             ),
             "why_status_zh": (
                 f"已触发 (+{int(s2_weight)}% {long_etf})：10日涨速 {roc_10:+.2f}% 保持强劲向上。"
                 if s2_state == "ACTIVE"
-                else f"待命中 (0% {long_etf})：10日动量为 {roc_10:+.2f}%，尚未满足站上50日线且稳定加速的条件。"
+                else f"等待触发 (0% {long_etf})：10日动量为 {roc_10:+.2f}%，尚未满足站上50日线且稳定加速的条件。"
             ),
             "analogy_en": "Highway turbo boost: press the gas to 100% only after merging cleanly onto a fast, clear highway.",
             "analogy_zh": "高速涡轮增压：只有在车流顺畅的高速路上，才踩满油门到 100%。",
@@ -263,31 +322,58 @@ def build_sub_strategy_cards(
             "name_en": "S3: Bull-Market Pullback & Golden-Cross Shakeout Buyer",
             "name_zh": "S3: 牛市回调与金叉深蹲企稳低吸",
             "category": "MEAN_REVERSION_LONG",
-            "status": s3_state,
+            "status": (
+                "ACTIVE"
+                if s3_state == "ACTIVE"
+                else ("PROFIT_LOCKED" if s3_profit_reached else ("NOT_NEEDED" if is_full_bull else "WAITING"))
+            ),
+            "tag_tone": "GREEN" if s3_state == "ACTIVE" else ("SKY" if s3_profit_reached else "MUTED"),
+            "tag_label_en": (
+                f"ACTIVE (+{int(s3_weight)}% {long_etf})"
+                if s3_state == "ACTIVE"
+                else (
+                    f"PROFIT LOCKED → {cash_etf}"
+                    if s3_profit_reached
+                    else ("BULL TREND (NO DIP)" if is_full_bull else "WAITING FOR DIP/TURN")
+                )
+            ),
+            "tag_label_zh": (
+                f"低吸反弹 (+{int(s3_weight)}% {long_etf})"
+                if s3_state == "ACTIVE"
+                else (
+                    f"已止盈转 {cash_etf}"
+                    if s3_profit_reached
+                    else ("主升浪无需抄底" if is_full_bull else "等待超卖回踩拐点")
+                )
+            ),
             "status_human_en": (
                 "Active: Buying Bull Dip / Golden-Cross Rebound"
                 if s3_state == "ACTIVE"
                 else (
-                    "Profit-Target Reached (RSI_10 >= 48 Ceiling)"
-                    if (sma_50 > sma_250 and c <= sma_250 and d_roc_5 > 0.0 and rsi_10 >= 48.0)
-                    else "Standby (Not an Active Bull Dip)"
+                    f"Profit-Target Reached -> Banked Into {cash_etf} (RSI_10 >= 48 Ceiling)"
+                    if s3_profit_reached
+                    else ("Not Needed (Full Bull Uptrend Already Active)" if is_full_bull else "Waiting for Oversold Dip or Rebound Turn")
                 )
             ),
             "status_human_zh": (
                 "已触发：牛市回调 / 金叉深蹲企稳低吸"
                 if s3_state == "ACTIVE"
                 else (
-                    "已达反弹止盈线 (RSI_10 >= 48 锁利待命)"
-                    if (sma_50 > sma_250 and c <= sma_250 and d_roc_5 > 0.0 and rsi_10 >= 48.0)
-                    else "待命中（非牛市回调或尚未企稳）"
+                    f"反弹止盈达成 → 已落袋转入 {cash_etf}（RSI_10 达 48 上限）"
+                    if s3_profit_reached
+                    else ("当前主升浪已开启（无需回调低吸）" if is_full_bull else "等待回踩超卖或动能转正")
                 )
             ),
             "weight_pct": s3_weight,
             "potential_weight_pct": 40.0,
-            "target_vehicle": long_etf,
+            "target_vehicle": long_etf if s3_state == "ACTIVE" else cash_etf,
             "mode_badge_en": mode_tag_en,
             "mode_badge_zh": mode_tag_zh,
-            "effect_label": f"+{int(s3_weight)}% {long_etf} (Rebound +40% {long_etf})",
+            "effect_label": (
+                f"+{int(s3_weight)}% {long_etf} (Rebound +40% {long_etf})"
+                if s3_state == "ACTIVE"
+                else (f"Banked -> 100% {cash_etf} (Was +40% {long_etf})" if s3_profit_reached else f"+0% {long_etf} (Rebound +40% {long_etf})")
+            ),
             "telemetry": f"50D vs 250D: {'Golden Cross' if sma_50 > sma_250 else 'Death Cross'} | Ext(50D): {ext_50:+.2f}% | RSI(10): {rsi_10:.1f} | dROC(5): {d_roc_5:+.2f}%",
             "next_trigger_en": (
                 f"Active now (+{int(s3_weight)}% {long_etf}) until RSI(10) reaches 48.0 (currently {rsi_10:.1f})."
@@ -305,22 +391,22 @@ def build_sub_strategy_cards(
                 f"Active (+{int(s3_weight)}% {long_etf}): Macro Golden Cross (50D ${sma_50:,.0f} > 250D ${sma_250:,.0f}) is intact, index is discounted {ext_50:+.2f}% vs 50D SMA (RSI_10 {rsi_10:.1f}), and 5-day velocity turned positive ({d_roc_5:+.2f}%)."
                 if s3_state == "ACTIVE"
                 else (
-                    f"Profit-Target Reached / Standby (0% {long_etf}): Friday's +40% {long_etf} rebound pushed RSI(10) to {rsi_10:.1f} (>= 48.0 profit-taking ceiling) right beneath 20D (${sma_20:,.0f}) & 250D (${sma_250:,.0f}) resistance. Profits are locked into {cash_etf} until Close > 250D SMA (${sma_250:,.0f}, S1+S4 = 60% {long_etf}) or RSI(10) < 48."
-                    if (sma_50 > sma_250 and c <= sma_250 and d_roc_5 > 0.0 and rsi_10 >= 48.0)
-                    else f"Standby (0% {long_etf}): Requires either Index > 250D SMA (${sma_250:,.0f}) on an oversold dip, or a Golden-Cross (50D > 250D) rebound with dROC_5 > 0 (currently {d_roc_5:+.2f}%)."
+                    f"Profit-Target Reached -> Banked to {cash_etf} (0% {long_etf}): Friday's +40% {long_etf} rebound pushed RSI(10) to {rsi_10:.1f} (>= 48.0 ceiling) right beneath 20D (${sma_20:,.0f}) & 250D (${sma_250:,.0f}) resistance. Waiting for Close > 250D SMA (${sma_250:,.0f} -> S1+S4 60%) or RSI(10) < 48."
+                    if s3_profit_reached
+                    else f"Waiting (0% {long_etf}): Requires either Index > 250D SMA (${sma_250:,.0f}) on an oversold dip, or a Golden-Cross (50D > 250D) rebound with dROC_5 > 0 (currently {d_roc_5:+.2f}%)."
                 )
             ),
             "why_status_zh": (
                 f"已触发 (+{int(s3_weight)}% {long_etf})：宏观牛市金叉 (50日 ${sma_50:,.0f} > 250日 ${sma_250:,.0f}) 完好，距50日线仍深跌打折 ({ext_50:+.2f}%, RSI_10 {rsi_10:.1f})，且 5日加速度已强势转正 ({d_roc_5:+.2f}%)，顺势右侧回补 +40%。"
                 if s3_state == "ACTIVE"
                 else (
-                    f"已达反弹止盈线 / 锁利待命 (0% {long_etf})：上周五触发的 +40% {long_etf} 反弹已将 RSI(10) 推升至 {rsi_10:.1f}（>= 48.0 止盈上限）并逼近 20日 (${sma_20:,.0f}) 与 250日 (${sma_250:,.0f}) 均线天花板。现锁定反弹利润至 {cash_etf}，静待站上 250日线 (${sma_250:,.0f} -> S1+S4 = 60% {long_etf}) 或回踩 RSI(10) < 48。"
-                    if (sma_50 > sma_250 and c <= sma_250 and d_roc_5 > 0.0 and rsi_10 >= 48.0)
-                    else f"待命中 (0% {long_etf})：需处于250日线上方超卖回调，或在金叉结构下出现 5日动量转正 (当前 dROC_5 {d_roc_5:+.2f}%)。"
+                    f"已达止盈线并锁利转入 {cash_etf} (0% {long_etf})：上周五的 +40% {long_etf} 反弹将 RSI(10) 推升至 {rsi_10:.1f}（>= 48.0 止盈上限）并紧贴 20日 (${sma_20:,.0f}) 与 250日 (${sma_250:,.0f}) 压力位。等待站上 250日线 (${sma_250:,.0f} -> S1+S4 60%) 或回踩 RSI(10) < 48。"
+                    if s3_profit_reached
+                    else f"等待条件 (0% {long_etf})：需处于250日线上方超卖回调，或在金叉结构下出现 5日动量转正 (当前 dROC_5 {d_roc_5:+.2f}%)。"
                 )
             ),
-            "analogy_en": "Black Friday sale in a great neighborhood: buy the discounted rebound while RSI(10) < 48, and bank profits once it hits overhead resistance.",
-            "analogy_zh": "好地段的黄金深蹲：在 RSI(10) < 48 时低吸吃下反弹主段，冲到均线天花板 (RSI >= 48) 时先落袋为安。",
+            "analogy_en": "Black Friday sale in a great neighborhood: buy the discounted rebound while RSI(10) < 48, and bank profits into cash once it hits overhead resistance.",
+            "analogy_zh": "好地段的黄金深蹲：在 RSI(10) < 48 时低吸吃下反弹主段，冲到均线天花板 (RSI >= 48) 时先落袋进国债。",
         },
         {
             "id": "S4",
@@ -329,9 +415,20 @@ def build_sub_strategy_cards(
             "name_en": "S4: 20D Pivot Reclaim & Panic Capitulation V-Bounce",
             "name_zh": "S4: 20日线右侧收复与极端恐慌 V 型反弹",
             "category": "MEAN_REVERSION_LONG",
-            "status": s4_state,
-            "status_human_en": "Active: Capitulation / Pivot Bounce Open" if s4_state == "ACTIVE" else "Standby (Awaiting 250D+20D Reclaim or Panic Flush)",
-            "status_human_zh": "已触发：极值恐慌抄底 / 右侧拐点开启" if s4_state == "ACTIVE" else "待命中（静待站上250日+20日线或极端恐慌日）",
+            "status": "ACTIVE" if s4_state == "ACTIVE" else ("NOT_NEEDED" if is_full_bull else "WAITING"),
+            "tag_tone": "GREEN" if s4_state == "ACTIVE" else "MUTED",
+            "tag_label_en": (
+                f"ACTIVE (+{int(s4_weight)}% {long_etf})"
+                if s4_state == "ACTIVE"
+                else ("ABOVE ALL SMAS" if is_full_bull else "NEEDS >250D+20D OR PANIC")
+            ),
+            "tag_label_zh": (
+                f"拐点/抄底 (+{int(s4_weight)}% {long_etf})"
+                if s4_state == "ACTIVE"
+                else ("均线上方无需触发" if is_full_bull else "待破250+20日或恐慌极值")
+            ),
+            "status_human_en": "Active: Capitulation / Pivot Bounce Open" if s4_state == "ACTIVE" else "Waiting (Needs 250D+20D Reclaim or RSI_5 < 18 Panic)",
+            "status_human_zh": "已触发：极值恐慌抄底 / 右侧拐点开启" if s4_state == "ACTIVE" else "等待触发（静待站上250+20日线或极端恐慌日）",
             "weight_pct": s4_weight,
             "potential_weight_pct": 30.0 if c > sma_20 else 50.0,
             "target_vehicle": long_etf,
@@ -354,12 +451,12 @@ def build_sub_strategy_cards(
             "why_status_en": (
                 f"Active (+{int(s4_weight)}% {long_etf}): Extreme panic capitulation or 20D pivot reclaim triggered (RSI_5 {rsi_5:.1f}, Z_BB {z_bb_20:+.2f}σ)."
                 if s4_state == "ACTIVE"
-                else f"Standby (0% {long_etf}): Needs Close > 250D SMA (${sma_250:,.0f}) & > 20D SMA (${sma_20:,.0f}) for right-side +30% pivot, or RSI_5 < 18.0 (now {rsi_5:.1f}) for +50% panic bounce."
+                else f"Waiting (0% {long_etf}): Needs Close > 250D SMA (${sma_250:,.0f}) & > 20D SMA (${sma_20:,.0f}) for right-side +30% pivot, or RSI_5 < 18.0 (now {rsi_5:.1f}) for +50% panic bounce."
             ),
             "why_status_zh": (
                 f"已触发 (+{int(s4_weight)}% {long_etf})：满足极端恐慌抛售抄底或20日线收复条件 (RSI_5 {rsi_5:.1f}, Z_BB {z_bb_20:+.2f}σ)。"
                 if s4_state == "ACTIVE"
-                else f"待命中 (0% {long_etf})：右侧拐点加仓 (+30%) 需同时站上 250日线 (${sma_250:,.0f}) 与 20日线 (${sma_20:,.0f})；极值恐慌抄底 (+50%) 需 RSI_5 < 18.0（当前 {rsi_5:.1f}）。"
+                else f"等待触发 (0% {long_etf})：右侧拐点加仓 (+30%) 需同时站上 250日线 (${sma_250:,.0f}) 与 20日线 (${sma_20:,.0f})；极值恐慌抄底 (+50%) 需 RSI_5 < 18.0（当前 {rsi_5:.1f}）。"
             ),
             "analogy_en": "Rubber band pulled to breaking point (RSI_5 < 18) or reclaiming the 20D lane above the 250D highway.",
             "analogy_zh": "拉到极限的橡皮筋 (RSI_5 < 18 抄底 +50%)，或重新驶回250日与20日主车道 (+30% 右侧加仓)。",
@@ -371,9 +468,12 @@ def build_sub_strategy_cards(
             "name_en": "S5: Overextension Velocity Decel Trimmer",
             "name_zh": "S5: 超涨速率衰减自动降仓锁利器",
             "category": "VELOCITY_TRIM_SHIELD",
-            "status": s5_state,
-            "status_human_en": f"Alert Active: Locking Profit ({s5_effect})" if s5_state == "ACTIVE_TRIM" else "Standby (Not Overstretched Above Averages)",
-            "status_human_zh": f"已触发止盈：自动减仓锁利 ({s5_effect})" if s5_state == "ACTIVE_TRIM" else "待命中（当前未处于超涨过热状态）",
+            "status": "ACTIVE_TRIM" if s5_state == "ACTIVE_TRIM" else "CLEAR",
+            "tag_tone": "AMBER" if s5_state == "ACTIVE_TRIM" else "MUTED",
+            "tag_label_en": f"TRIMMING → {int(target_cash)}% {cash_etf}" if s5_state == "ACTIVE_TRIM" else "NO OVERHEAT (CLEAR)",
+            "tag_label_zh": f"超涨降仓 → {int(target_cash)}% {cash_etf}" if s5_state == "ACTIVE_TRIM" else "未过热（无需止盈）",
+            "status_human_en": f"Alert Active: Locking Profit ({s5_effect})" if s5_state == "ACTIVE_TRIM" else "Clear (Market Is Not Overstretched Above 50D SMA)",
+            "status_human_zh": f"已触发止盈：自动减仓锁利 ({s5_effect})" if s5_state == "ACTIVE_TRIM" else "安全绿区（当前未超涨偏离 50日线）",
             "weight_pct": s5_cap_pct if s5_cap_pct is not None else 0.0,
             "potential_weight_pct": 30.0,
             "target_vehicle": cash_etf,
@@ -388,12 +488,12 @@ def build_sub_strategy_cards(
             "why_status_en": (
                 f"Active Trim: Index stretched {ext_50:+.1f}% above 50D SMA while velocity slowed ({d_roc_5:+.2f}%), capping risk to lock gains."
                 if s5_state == "ACTIVE_TRIM"
-                else f"Standby: Index is {ext_50:+.2f}% vs 50D SMA (only trims when overheated > +10% above 50D SMA and slowing down)."
+                else f"No Trim Needed: Index is {ext_50:+.2f}% vs 50D SMA (S5 only trims when overheated > +10% above 50D SMA and decelerating)."
             ),
             "why_status_zh": (
                 f"已触发降仓：指数偏离 50日线达 {ext_50:+.1f}% 且速度放缓 ({d_roc_5:+.2f}%)，自动兑现部分利润进国债。"
                 if s5_state == "ACTIVE_TRIM"
-                else f"待命中：当前距 50日均线 {ext_50:+.2f}%（仅在高于50日线超 +10% 且开始减速时自动锁利）。"
+                else f"当前无需触发：指数距 50日均线仅 {ext_50:+.2f}%（S5 仅在超涨 > +10% 且开始减速时自动减仓锁利）。"
             ),
             "analogy_en": "Taking chips off the table when a hot streak starts cooling down, before giving gains back.",
             "analogy_zh": "连胜滚大之后见好就收：当冲刺速度明显放缓时，提前把七成筹码换回保险箱。",
@@ -405,14 +505,51 @@ def build_sub_strategy_cards(
             "name_en": "S6: Bear-Rally Exhaustion Short (Dual Mode)",
             "name_zh": "S6: 熊市超买反抽衰竭做空 (双工模式)",
             "category": "MEAN_REVERSION_SHORT",
-            "status": ("ACTIVE" if s6_weight > 0 else "STANDBY") if is_dual else "DISABLED_IN_LONG_ONLY",
+            "status": (
+                "ACTIVE"
+                if (is_dual and s6_weight > 0)
+                else (("GUARDRAIL_BLOCKED" if is_golden_cross else "WAITING") if is_dual else "DISABLED_IN_LONG_ONLY")
+            ),
+            "tag_tone": (
+                "ROSE"
+                if (is_dual and s6_weight > 0)
+                else ("AMBER" if (is_dual and is_golden_cross) or (not is_dual) else "MUTED")
+            ),
+            "tag_label_en": (
+                f"SHORTING (+{int(s6_weight)}% {short_etf})"
+                if (is_dual and s6_weight > 0)
+                else (
+                    f"BLOCKED (0% {short_etf} SAFE)"
+                    if (is_dual and is_golden_cross)
+                    else ("WAITING (NO BEAR RALLY)" if is_dual else shorts_off_en)
+                )
+            ),
+            "tag_label_zh": (
+                f"做空中 (+{int(s6_weight)}% {short_etf})"
+                if (is_dual and s6_weight > 0)
+                else (
+                    f"金叉拦截 (0% {short_etf})"
+                    if (is_dual and is_golden_cross)
+                    else ("待熊市超买反抽" if is_dual else shorts_off_zh)
+                )
+            ),
             "status_human_en": (
-                f"Active Short: Fading Weak Bear Bounce (+40% {short_etf})" if (is_dual and s6_weight > 0)
-                else ("Standby: Bear Bounce Not Exhausted / Golden Cross Intact" if is_dual else f"Disabled in {mode_tag_en} (Click to Switch to Dual)")
+                f"Active Short: Fading Weak Bear Bounce (+40% {short_etf})"
+                if (is_dual and s6_weight > 0)
+                else (
+                    "Blocked by Golden Cross (No Shorting Against 50D > 250D)"
+                    if (is_dual and is_golden_cross)
+                    else ("Waiting: Death Cross Rally Not Overbought" if is_dual else f"Disabled in {mode_tag_en} (Click to Switch to Dual)")
+                )
             ),
             "status_human_zh": (
-                f"双工做空启动：逢高做空衰竭反弹 (+40% {short_etf})" if (is_dual and s6_weight > 0)
-                else ("待命中：金叉未破或暂无超买衰竭反抽" if is_dual else f"当前 {mode_tag_zh} 已关闭做空（点击可切换双工模式）")
+                f"双工做空启动：逢高做空衰竭反弹 (+40% {short_etf})"
+                if (is_dual and s6_weight > 0)
+                else (
+                    "宏观金叉拦截做空：50日 > 250日均线时不反向做空"
+                    if (is_dual and is_golden_cross)
+                    else ("待命中：死叉结构下暂无反抽超买衰竭" if is_dual else f"当前 {mode_tag_zh} 已关闭做空（点击可切换双工模式）")
+                )
             ),
             "weight_pct": s6_weight if is_dual else 0.0,
             "potential_weight_pct": 40.0,
@@ -433,12 +570,12 @@ def build_sub_strategy_cards(
             "why_status_en": (
                 f"Shorting exhausted bounce above 20D SMA (RSI_5 {rsi_5:.1f} > 65) while primary trend remains down."
                 if (is_dual and s6_weight > 0)
-                else f"Standby (0% {short_etf}): Requires Death Cross (50D <= 250D) and NDX >= 20D SMA (${sma_20:,.0f}) with RSI_5 > 65 (currently Golden Cross & RSI_5 {rsi_5:.1f})."
+                else f"Blocked (0% Short): Requires Death Cross (50D <= 250D) and NDX >= 20D SMA (${sma_20:,.0f}) with RSI_5 > 65 (currently {'Golden Cross' if is_golden_cross else 'Death Cross'} & RSI_5 {rsi_5:.1f})."
             ),
             "why_status_zh": (
                 f"熊市弱反弹触及短期超买衰竭 (RSI_5 {rsi_5:.1f} > 65)，配置反向 ETF 博弈回落。"
                 if (is_dual and s6_weight > 0)
-                else f"待命中 (0% {short_etf})：需处于死叉结构 (50日<=250日线) 且反抽站上20日线 (${sma_20:,.0f}) 同时 RSI_5 > 65（当前为牛市金叉且 RSI_5 {rsi_5:.1f}）。"
+                else f"未开启做空 (0%)：需处于死叉结构 (50日<=250日线) 且反抽站上20日线 (${sma_20:,.0f}) 同时 RSI_5 > 65（当前{'牛市金叉' if is_golden_cross else '死叉'}且 RSI_5 {rsi_5:.1f}）。"
             ),
             "analogy_en": "Profiting when a weak dead-cat bounce runs out of breath under a heavy ceiling.",
             "analogy_zh": "熊市天花板下的“假动作”：等弱势反抽喘不过气时反向做空。",
@@ -450,19 +587,50 @@ def build_sub_strategy_cards(
             "name_en": "S7: Bear Breakdown Velocity Short (Dual Mode)",
             "name_zh": "S7: 熊市破位加速顺势做空 (双工模式)",
             "category": "MOMENTUM_SHORT",
-            "status": ("ACTIVE" if s7_weight > 0 else "STANDBY") if is_dual else "DISABLED_IN_LONG_ONLY",
-            "status_human_en": (
-                f"Active Bear Short: Riding Downtrend (+{int(s7_weight)}% {short_etf})" if (is_dual and s7_weight > 0)
+            "status": (
+                "ACTIVE"
+                if (is_dual and s7_weight > 0)
+                else (("GUARDRAIL_BLOCKED" if s7_blocked_in_bear else "WAITING") if is_dual else "DISABLED_IN_LONG_ONLY")
+            ),
+            "tag_tone": (
+                "ROSE"
+                if (is_dual and s7_weight > 0)
+                else ("AMBER" if (is_dual and s7_blocked_in_bear) or (not is_dual) else "MUTED")
+            ),
+            "tag_label_en": (
+                f"SHORTING (+{int(s7_weight)}% {short_etf})"
+                if (is_dual and s7_weight > 0)
                 else (
-                    "Anti-Squeeze Guardrail Active (0% Short)" if is_dual
-                    else f"Disabled in {mode_tag_en} (Click to Switch to Dual)"
+                    f"SAFE BLOCK → 0% {short_etf}"
+                    if (is_dual and s7_blocked_in_bear)
+                    else ("BULL TREND (NO SHORT)" if is_dual else shorts_off_en)
+                )
+            ),
+            "tag_label_zh": (
+                f"顺势做空 (+{int(s7_weight)}% {short_etf})"
+                if (is_dual and s7_weight > 0)
+                else (
+                    f"防轧空拦截 → 0% {short_etf}"
+                    if (is_dual and s7_blocked_in_bear)
+                    else ("牛市均线上不做空" if is_dual else shorts_off_zh)
+                )
+            ),
+            "status_human_en": (
+                f"Active Bear Short: Riding Downtrend (+{int(s7_weight)}% {short_etf})"
+                if (is_dual and s7_weight > 0)
+                else (
+                    f"Anti-Squeeze Guardrail Blocked {short_etf} -> Protecting in {cash_etf}"
+                    if (is_dual and s7_blocked_in_bear)
+                    else ("Bull Trend Active (Shorting Not Needed)" if is_dual else f"Disabled in {mode_tag_en} (Click to Switch to Dual)")
                 )
             ),
             "status_human_zh": (
-                f"双工引擎做空启动：顺势持有 +{int(s7_weight)}% {short_etf}" if (is_dual and s7_weight > 0)
+                f"双工引擎做空启动：顺势持有 +{int(s7_weight)}% {short_etf}"
+                if (is_dual and s7_weight > 0)
                 else (
-                    "防轧空护栏已拦截做空 (0% Short)" if is_dual
-                    else f"当前 {mode_tag_zh} 已关闭做空（点击可切换双工模式）"
+                    f"防轧空护栏已拦截 {short_etf} -> 资金转入 {cash_etf} 避险"
+                    if (is_dual and s7_blocked_in_bear)
+                    else ("牛市格局无需做空" if is_dual else f"当前 {mode_tag_zh} 已关闭做空（点击可切换双工模式）")
                 )
             ),
             "weight_pct": s7_weight if is_dual else 0.0,
@@ -808,8 +976,14 @@ def build_proposal_rationale(
     fut_chg = float(fut.get("futures_change_pct") or 0.0)
 
     active_rules = [s for s in regime.get("sub_strategies", []) if s.get("status") in ("ACTIVE", "ACTIVE_TRIM")]
-    active_ids = ", ".join(s["id"] for s in active_rules) if active_rules else f"100% {cash_sym} T-Bill Shield (S3 Profit Target Reached)"
+    shield_drivers = [s for s in regime.get("sub_strategies", []) if s.get("status") in ("SHIELD_ACTIVE", "PROFIT_LOCKED")]
     s3_profit_reached = bool(is_golden_cross and c <= sma_250 and d_roc_5 > 0.0 and rsi_10 >= 48.0 and long_pct == 0.0)
+    if active_rules:
+        active_ids = ", ".join(s["id"] for s in active_rules)
+    elif shield_drivers:
+        active_ids = " + ".join(s["id"] for s in shield_drivers) + f" → 100% {cash_sym} Shield"
+    else:
+        active_ids = f"100% {cash_sym} T-Bill Shield"
     alloc_str = (
         f"{int(long_pct)}% {long_sym} / {int(short_pct)}% {short_sym} / {int(cash_pct)}% {cash_sym}"
         if short_pct > 0
@@ -979,6 +1153,9 @@ def build_beginner_decision_guide(
     cash_pct = float(regime["target_cash_pct"])
     would_short = float(regime.get("would_allocate_short_pct", regime["target_short_pct"]))
     dual_cash_in_bear = max(0.0, 100.0 - would_short)
+    mkt = str(regime.get("market") or "US").upper()
+    etf_1x = "HXQ.TO / QQC.TO" if mkt == "CA" else "QQQ"
+    cash_1x = "CASH.TO / CBIL.TO" if mkt == "CA" else "SGOV"
 
     dual_today_en = (
         f"{int(would_short)}% {v['short_etf']} + {int(dual_cash_in_bear)}% {v['cash_etf']}"
@@ -986,6 +1163,7 @@ def build_beginner_decision_guide(
         else f"{int(long_pct)}% {v['long_etf']} + {int(cash_pct)}% {v['cash_etf']}"
     )
     long_only_today_en = f"{int(long_pct)}% {v['long_etf']} + {int(cash_pct)}% {v['cash_etf']}"
+    core_1x_today_en = f"{int(long_pct)}% {etf_1x} + {int(cash_pct)}% {cash_1x}"
 
     return {
         "recommended_strategy": {
@@ -1027,6 +1205,17 @@ def build_beginner_decision_guide(
                 "why_zh": "绝不做空！熊市全额躲进生息国债 SGOV，零轧空爆仓风险，省心度最高。",
                 "today_target_en": f"Today Target: {long_only_today_en}",
                 "today_target_zh": f"今日目标：{long_only_today_en}",
+            },
+            "core_1x_track": {
+                "mode": "CORE_1X",
+                "badge_en": "1X UNLEVERAGED",
+                "badge_zh": "1倍无杠杆对照基准",
+                "title_en": f"Sleep-Well 1x: {etf_1x} + {cash_1x}",
+                "title_zh": f"稳健 1倍: {etf_1x} + {cash_1x}",
+                "why_en": "Same 5-rule trend timing with zero 3x leverage swap drag or daily volatility compounding decay.",
+                "why_zh": "相同 5 个信号引擎，但零借贷融资损耗，适合不想承受每日 3倍净值波动的资金。",
+                "today_target_en": f"Today Target: {core_1x_today_en}",
+                "today_target_zh": f"今日目标：{core_1x_today_en}",
             },
         },
         "execution_timeline_explainer": build_execution_timeline_explainer(),

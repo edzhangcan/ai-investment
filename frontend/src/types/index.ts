@@ -1034,6 +1034,17 @@ export interface TooBusyBeginnerDecisionGuide {
       today_target_en?: string;
       today_target_zh?: string;
     };
+    core_1x_track?: {
+      mode?: string;
+      badge_en?: string;
+      badge_zh?: string;
+      title_en?: string;
+      title_zh?: string;
+      why_en?: string;
+      why_zh?: string;
+      today_target_en?: string;
+      today_target_zh?: string;
+    };
   };
   execution_timeline_explainer?: TooBusyExecutionTimelineExplainer;
   action_verdict: {
@@ -1122,7 +1133,10 @@ export interface TooBusySubStrategyItem {
   name_en: string;
   name_zh: string;
   category: string;
-  status: 'ACTIVE' | 'ACTIVE_TRIM' | 'STANDBY' | string;
+  status: string;
+  tag_tone?: 'GREEN' | 'SKY' | 'AMBER' | 'ROSE' | 'MUTED' | string;
+  tag_label_en?: string;
+  tag_label_zh?: string;
   status_human_en?: string;
   status_human_zh?: string;
   weight_pct: number;

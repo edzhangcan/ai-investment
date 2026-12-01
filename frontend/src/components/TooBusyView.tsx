@@ -7,6 +7,7 @@ import {
   BookOpen,
   CheckCircle2,
   XCircle,
+  PauseCircle,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { BilingualHoverCard } from './BilingualHoverCard';
@@ -552,12 +553,20 @@ export const TooBusyView: React.FC = () => {
               {isZh ? '实时归因公式:' : 'Live Attribution:'}
             </span>
             <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 font-bold">
-              Long (S1+S2+S3+S4) = {regimeData.target_long_pct}% {vehicles.long_etf}
+              Long (S1–S4) = {regimeData.target_long_pct}% {vehicles.long_etf}
             </span>
-            <span>+</span>
-            <span className="px-2 py-0.5 rounded bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 font-bold">
-              Short (S6+S7) = {regimeData.target_short_pct}% {vehicles.short_etf}
-            </span>
+            {strategyMode === 'TOO_BUSY_DUAL' ? (
+              <>
+                <span>+</span>
+                <span className="px-2 py-0.5 rounded bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 font-bold">
+                  Short (S6–S7) = {regimeData.target_short_pct}% {vehicles.short_etf}
+                </span>
+              </>
+            ) : (
+              <span className="px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800 font-bold">
+                {isZh ? '做空已关闭 (S6–S7 Off)' : 'Shorts Disabled (S6–S7 Off)'}
+              </span>
+            )}
             <span>→</span>
             <span className="px-2 py-0.5 rounded bg-sky-600 text-white font-black">
               Shield = {regimeData.target_cash_pct}% {vehicles.cash_etf}
@@ -630,9 +639,31 @@ export const TooBusyView: React.FC = () => {
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
           {regimeData.sub_strategies.map((sub) => {
-            const isActive = sub.status === 'ACTIVE' || sub.status === 'ACTIVE_TRIM';
-            const isDormantDual = sub.status === 'DISABLED_IN_LONG_ONLY';
+            const tone = sub.tag_tone || (sub.status === 'ACTIVE' ? 'GREEN' : sub.status === 'DISABLED_IN_LONG_ONLY' ? 'AMBER' : 'MUTED');
             const isSelected = selectedSubId === sub.id;
+            const cardToneClass: Record<string, string> = {
+              GREEN: 'bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-400 dark:border-emerald-700 shadow-sm',
+              ROSE: 'bg-rose-50/70 dark:bg-rose-950/25 border-rose-400 dark:border-rose-700 shadow-sm',
+              SKY: 'bg-sky-50/70 dark:bg-sky-950/25 border-sky-400 dark:border-sky-700 shadow-sm',
+              AMBER: 'bg-amber-50/40 dark:bg-amber-950/20 border-dashed border-amber-300 dark:border-amber-800 hover:border-violet-400',
+              MUTED: 'bg-surface-subtle border-border-subtle hover:border-violet-400',
+            };
+            const badgeToneClass: Record<string, string> = {
+              GREEN: 'bg-emerald-600 text-white',
+              ROSE: 'bg-rose-600 text-white',
+              SKY: 'bg-sky-600 text-white',
+              AMBER: 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800',
+              MUTED: 'bg-surface text-content-muted border border-border-subtle',
+            };
+            const badgeText = (isZh ? sub.tag_label_zh : sub.tag_label_en) || sub.status;
+            const BadgeIcon = tone === 'GREEN' || tone === 'ROSE'
+              ? CheckCircle2
+              : tone === 'SKY' || tone === 'AMBER'
+                ? ShieldCheck
+                : sub.status === 'DISABLED_IN_LONG_ONLY'
+                  ? XCircle
+                  : PauseCircle;
+
             return (
               <div
                 key={sub.id}
@@ -643,11 +674,7 @@ export const TooBusyView: React.FC = () => {
                 className={`p-4 rounded-2xl border flex flex-col justify-between transition-all cursor-pointer ${
                   isSelected
                     ? 'ring-2 ring-violet-500 border-violet-500 bg-violet-50/40 dark:bg-violet-950/25 shadow-sm'
-                    : isActive
-                      ? 'bg-emerald-50/60 dark:bg-emerald-950/25 border-emerald-400 dark:border-emerald-700 shadow-sm'
-                      : isDormantDual
-                        ? 'bg-surface-subtle/60 border-dashed border-border-subtle hover:border-violet-400'
-                        : 'bg-surface-subtle border-border-subtle hover:border-violet-400'
+                    : (cardToneClass[tone] || cardToneClass.MUTED)
                 }`}
               >
                 <div>
@@ -664,15 +691,11 @@ export const TooBusyView: React.FC = () => {
                     </div>
                     <span
                       className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase flex items-center gap-1 ${
-                        isActive
-                          ? 'bg-emerald-600 text-white'
-                          : isDormantDual
-                            ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
-                            : 'bg-surface text-content-muted border border-border-subtle'
+                        badgeToneClass[tone] || badgeToneClass.MUTED
                       }`}
                     >
-                      {isActive ? <CheckCircle2 className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
-                      <span>{sub.status === 'DISABLED_IN_LONG_ONLY' ? (isZh ? '未开启做空' : 'DUAL ONLY') : sub.status}</span>
+                      <BadgeIcon className="w-3 h-3 shrink-0" />
+                      <span>{badgeText}</span>
                     </span>
                   </div>
                   <h4 className="text-xs font-extrabold text-content-primary mb-1">
