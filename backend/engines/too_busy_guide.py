@@ -141,11 +141,16 @@ def build_sub_strategy_cards(
     z_bb_20 = float(features["z_bb_20"])
     rsi_5 = float(features["rsi_5"])
     rsi_10 = float(features["rsi_10"])
+    sma_20 = float(features["sma_20"])
+    ema_10 = float(features.get("ema_10", sma_20))
+    rvol_10 = float(features.get("rvol_10_pct", 0.0))
 
     s1_state, s1_weight = scores["s1_state"], scores["s1_weight"]
     s2_state, s2_weight = scores["s2_state"], scores["s2_weight"]
     s3_state, s3_weight = scores["s3_state"], scores["s3_weight"]
     s4_state, s4_weight = scores["s4_state"], scores["s4_weight"]
+    s4_bridge_tier = scores.get("s4_bridge_tier")
+    s4_vol_blocked = bool(scores.get("s4_vol_blocked", False))
     s5_state, s5_cap_pct, s5_effect = scores["s5_state"], scores["s5_cap_pct"], scores["s5_effect"]
     s6_weight, s7_weight = scores["s6_weight"], scores["s7_weight"]
 
@@ -412,54 +417,126 @@ def build_sub_strategy_cards(
             "id": "S4",
             "code": "MR_LONG_PIVOT_AND_FLUSH",
             "term_key": "Bollinger_Z",
-            "name_en": "S4: 20D Pivot Reclaim & Panic Capitulation V-Bounce",
-            "name_zh": "S4: 20日线右侧收复与极端恐慌 V 型反弹",
+            "name_en": "S4: 20D/10D-EMA Rebound Bridge & Panic V-Bounce",
+            "name_zh": "S4: 20日/10日均线右侧过渡桥与恐慌 V 型反弹",
             "category": "MEAN_REVERSION_LONG",
-            "status": "ACTIVE" if s4_state == "ACTIVE" else ("NOT_NEEDED" if is_full_bull else "WAITING"),
-            "tag_tone": "GREEN" if s4_state == "ACTIVE" else "MUTED",
-            "tag_label_en": (
-                f"ACTIVE (+{int(s4_weight)}% {long_etf})"
+            "status": (
+                "ACTIVE"
                 if s4_state == "ACTIVE"
-                else ("ABOVE ALL SMAS" if is_full_bull else "NEEDS >250D+20D OR PANIC")
+                else ("VOL_BLOCKED" if s4_vol_blocked else ("NOT_NEEDED" if is_full_bull else "WAITING"))
+            ),
+            "tag_tone": (
+                "GREEN"
+                if s4_state == "ACTIVE"
+                else ("AMBER" if s4_vol_blocked else "MUTED")
+            ),
+            "tag_label_en": (
+                f"BRIDGE ON → {int(s4_weight)}% {long_etf}"
+                if s4_bridge_tier is not None
+                else (
+                    f"ACTIVE (+{int(s4_weight)}% {long_etf})"
+                    if s4_state == "ACTIVE"
+                    else (
+                        "VOL BLOCK (>52% RVol)"
+                        if s4_vol_blocked
+                        else ("ABOVE ALL SMAS" if is_full_bull else "NEEDS 10D/20D BRIDGE OR PANIC")
+                    )
+                )
             ),
             "tag_label_zh": (
-                f"拐点/抄底 (+{int(s4_weight)}% {long_etf})"
-                if s4_state == "ACTIVE"
-                else ("均线上方无需触发" if is_full_bull else "待破250+20日或恐慌极值")
+                f"{'右侧过渡' if s4_bridge_tier == 'GC_20D_RECLAIM' else '动量续航'} → {int(s4_weight)}% {long_etf}"
+                if s4_bridge_tier is not None
+                else (
+                    f"拐点/抄底 (+{int(s4_weight)}% {long_etf})"
+                    if s4_state == "ACTIVE"
+                    else (
+                        "高波动拦截 (>52%)"
+                        if s4_vol_blocked
+                        else ("均线上方无需触发" if is_full_bull else "待10日/20日右侧桥或恐慌极值")
+                    )
+                )
             ),
-            "status_human_en": "Active: Capitulation / Pivot Bounce Open" if s4_state == "ACTIVE" else "Waiting (Needs 250D+20D Reclaim or RSI_5 < 18 Panic)",
-            "status_human_zh": "已触发：极值恐慌抄底 / 右侧拐点开启" if s4_state == "ACTIVE" else "等待触发（静待站上250+20日线或极端恐慌日）",
+            "status_human_en": (
+                f"Active: Golden-Cross Vol-Gated Bridge ({int(s4_weight)}% {long_etf}, RVol {rvol_10:.1f}%)"
+                if s4_bridge_tier is not None
+                else (
+                    "Active: Capitulation / Pivot Bounce Open"
+                    if s4_state == "ACTIVE"
+                    else (
+                        f"Blocked by Vol Gate: RVol_10 {rvol_10:.1f}% > 52.0% Ceiling (100% {cash_etf})"
+                        if s4_vol_blocked
+                        else "Waiting (Needs Golden-Cross 10D/20D Bridge with RVol<=52%, 250D+20D Reclaim, or RSI_5 < 18 Panic)"
+                    )
+                )
+            ),
+            "status_human_zh": (
+                f"已激活：金叉低波右侧过渡桥 ({int(s4_weight)}% {long_etf}，RVol {rvol_10:.1f}%)"
+                if s4_bridge_tier is not None
+                else (
+                    "已触发：极值恐慌抄底 / 右侧拐点开启"
+                    if s4_state == "ACTIVE"
+                    else (
+                        f"高波动门禁拦截：RVol_10 {rvol_10:.1f}% > 52.0% 上限（保持 100% {cash_etf}）"
+                        if s4_vol_blocked
+                        else "等待触发（静待金叉低波 10D/20D 过渡、站上250+20日线或极端恐慌日）"
+                    )
+                )
+            ),
             "weight_pct": s4_weight,
-            "potential_weight_pct": 30.0 if c > sma_20 else 50.0,
+            "potential_weight_pct": 40.0 if c > sma_20 else (30.0 if c > ema_10 else 50.0),
             "target_vehicle": long_etf,
             "mode_badge_en": mode_tag_en,
             "mode_badge_zh": mode_tag_zh,
-            "effect_label": f"+{int(s4_weight)}% {long_etf} (Pivot +30% / Flush +50% {long_etf})",
-            "telemetry": f"20D SMA: ${sma_20:,.0f} ({pts_to_20:+,.0f} pts) | RSI(5): {rsi_5:.1f} | Z_BB(20): {z_bb_20:+.2f}σ",
+            "effect_label": f"+{int(s4_weight)}% {long_etf} (Bridge +30%/+40% | Flush +50% {long_etf})",
+            "telemetry": f"10D EMA: ${ema_10:,.0f} | 20D SMA: ${sma_20:,.0f} ({pts_to_20:+,.0f} pts) | RVol_10: {rvol_10:.1f}% | RSI_5: {rsi_5:.1f}",
             "next_trigger_en": (
-                f"Active now (+{int(s4_weight)}% {long_etf})."
+                f"Active now (+{int(s4_weight)}% {long_etf}, RVol_10 {rvol_10:.1f}%)."
                 if s4_state == "ACTIVE"
-                else f"Next Trigger: Close > 250D SMA (${sma_250:,.0f}, {pts_to_250:+,.0f} pts) & > 20D SMA (${sma_20:,.0f}, {pts_to_20:+,.0f} pts) for +30% {long_etf} (total 60% with S1), or RSI(5) < 18 panic flush for +50% {long_etf}."
+                else (
+                    f"Blocked by Vol Gate: Price/momentum met bridge criteria, but RVol_10 ({rvol_10:.1f}%) exceeds the 52.0% guardrail; unlocks once RVol_10 <= 52.0% or Close > 250D SMA (${sma_250:,.0f})."
+                    if s4_vol_blocked
+                    else f"Next Trigger: Golden Cross + Close > 10D EMA (${ema_10:,.0f}) or 20D SMA (${sma_20:,.0f}) with RVol_10 <= 52% (+30%/+40% {long_etf}), Close > 250D+20D (+30%), or RSI(5) < 18 panic (+50%)."
+                )
             ),
             "next_trigger_zh": (
-                f"当前已激活 (+{int(s4_weight)}% {long_etf})。"
+                f"当前已激活 (+{int(s4_weight)}% {long_etf}，RVol_10 {rvol_10:.1f}%)。"
                 if s4_state == "ACTIVE"
-                else f"下一触发点：收盘站上 250日线 (${sma_250:,.0f}，差 {pts_to_250:+,.0f} 点) 与 20日线 (${sma_20:,.0f}，差 {pts_to_20:+,.0f} 点) 触发 +30% {long_etf}（与S1合计 60%），或 RSI(5) < 18 极度恐慌抄底 +50%。"
+                else (
+                    f"高波动拦截：价格与动量已达标，但 10日实现波动率 ({rvol_10:.1f}%) 超过 52.0% 防暴跌红线；待波动率降至 52% 以下或收复 250日线 (${sma_250:,.0f}) 自动解锁。"
+                    if s4_vol_blocked
+                    else f"下一触发点：金叉结构下站上 10日EMA (${ema_10:,.0f}) 或 20日线 (${sma_20:,.0f}) 且 RVol_10 <= 52% (+30%/+40%)，或站上 250+20日线 (+30%)，或 RSI(5) < 18 极度恐慌抄底 (+50%)。"
+                )
             ),
-            "rule_en": "Adds +30% when a bull pullback (>250D SMA) reclaims 20D SMA, or +50% immediately at 15:50 EST on extreme panic capitulation flushes (RSI_5 < 18).",
-            "rule_zh": "牛市回调 (>250日线) 重新站上20日线加仓 +30%（与S1合计60%）；或极端恐慌砸盘 (RSI_5 < 18) 当日尾盘抄底 +50%。",
+            "rule_en": "Adds +30%/+40% in Golden-Cross pullbacks when Close > 10D EMA or 20D SMA with RVol_10 <= 52%, +30% above 250D+20D SMAs, or +50% on extreme panic (RSI_5 < 18).",
+            "rule_zh": "金叉回调阶段若波动率受控 (RVol_10 <= 52%) 且站上 10日EMA (+30%) 或 20日线 (+40%) 自动开启右侧过渡桥；站稳 250+20日线 (+30%)；极端恐慌 (RSI_5 < 18) 当日抄底 +50%。",
             "why_status_en": (
-                f"Active (+{int(s4_weight)}% {long_etf}): Extreme panic capitulation or 20D pivot reclaim triggered (RSI_5 {rsi_5:.1f}, Z_BB {z_bb_20:+.2f}σ)."
-                if s4_state == "ACTIVE"
-                else f"Waiting (0% {long_etf}): Needs Close > 250D SMA (${sma_250:,.0f}) & > 20D SMA (${sma_20:,.0f}) for right-side +30% pivot, or RSI_5 < 18.0 (now {rsi_5:.1f}) for +50% panic bounce."
+                f"Active (+{int(s4_weight)}% {long_etf}): Golden Cross + Close > {'20D SMA' if s4_bridge_tier == 'GC_20D_RECLAIM' else '10D EMA'} + ROC_5 {roc_5:+.2f}% + dROC_5 {d_roc_5:+.2f}% with RVol_10 {rvol_10:.1f}% <= 52.0%."
+                if s4_bridge_tier is not None
+                else (
+                    f"Active (+{int(s4_weight)}% {long_etf}): Extreme panic capitulation or 20D pivot reclaim triggered (RSI_5 {rsi_5:.1f}, Z_BB {z_bb_20:+.2f}σ)."
+                    if s4_state == "ACTIVE"
+                    else (
+                        f"VOL BLOCK (0% {long_etf}): Bridge trend/velocity met, but RVol_10 ({rvol_10:.1f}% > 52.0%) flagged crash-whipsaw risk — keeping capital in 100% {cash_etf}."
+                        if s4_vol_blocked
+                        else f"Waiting (0% {long_etf}): Needs Golden-Cross 10D/20D bridge (RVol_10 <= 52%, now {rvol_10:.1f}%), Close > 250D+20D SMAs, or RSI_5 < 18.0 (now {rsi_5:.1f})."
+                    )
+                )
             ),
             "why_status_zh": (
-                f"已触发 (+{int(s4_weight)}% {long_etf})：满足极端恐慌抛售抄底或20日线收复条件 (RSI_5 {rsi_5:.1f}, Z_BB {z_bb_20:+.2f}σ)。"
-                if s4_state == "ACTIVE"
-                else f"等待触发 (0% {long_etf})：右侧拐点加仓 (+30%) 需同时站上 250日线 (${sma_250:,.0f}) 与 20日线 (${sma_20:,.0f})；极值恐慌抄底 (+50%) 需 RSI_5 < 18.0（当前 {rsi_5:.1f}）。"
+                f"已激活 (+{int(s4_weight)}% {long_etf})：满足金叉结构、收盘站上 {'20日均线' if s4_bridge_tier == 'GC_20D_RECLAIM' else '10日EMA'}、ROC_5 {roc_5:+.2f}%、dROC_5 {d_roc_5:+.2f}%，且 RVol_10 ({rvol_10:.1f}%) <= 52.0%。"
+                if s4_bridge_tier is not None
+                else (
+                    f"已触发 (+{int(s4_weight)}% {long_etf})：满足极端恐慌抛售抄底或20日线收复条件 (RSI_5 {rsi_5:.1f}, Z_BB {z_bb_20:+.2f}σ)。"
+                    if s4_state == "ACTIVE"
+                    else (
+                        f"高波动门禁拦截 (0% {long_etf})：均线与动量已转强，但 10日波动率 {rvol_10:.1f}% 超过 52.0% 红线，继续维持 100% {cash_etf} 避险。"
+                        if s4_vol_blocked
+                        else f"等待触发 (0% {long_etf})：需满足金叉低波 10D/20D 过渡 (当前 RVol_10 {rvol_10:.1f}%)、站上250+20日线或 RSI_5 < 18.0（当前 {rsi_5:.1f}）。"
+                    )
+                )
             ),
-            "analogy_en": "Rubber band pulled to breaking point (RSI_5 < 18) or reclaiming the 20D lane above the 250D highway.",
-            "analogy_zh": "拉到极限的橡皮筋 (RSI_5 < 18 抄底 +50%)，或重新驶回250日与20日主车道 (+30% 右侧加仓)。",
+            "analogy_en": "Bridge between calm waves: ride +30%–40% once choppy volatility cools (RVol <= 52%) and price climbs back over the 10D/20D rail, rather than waiting all the way to the 250D pier.",
+            "analogy_zh": "风浪收敛后的右侧栈桥：一旦 10日波动率回落至 52% 以内且重新站上 10日/20日短轨，先平滑接回 30%–40% 仓位吃反弹主段，无需傻等到 250日线才追。",
         },
         {
             "id": "S5",
@@ -752,6 +829,26 @@ def _build_action_verdict(regime: Dict[str, Any]) -> Dict[str, str]:
             "analogy_zh": "好地段的黄金坑右侧上车：地基（50日>250日金叉）完好且反弹车速已转正，先派 40% 先锋部队吃反弹，留 60% 国债预备队等收复年线再满仓。",
         }
 
+    if regime["regime_code"] == "GOLDEN_CROSS_REBOUND_BRIDGE":
+        ema_10 = float(f.get("ema_10", f["sma_20"]))
+        rvol_10 = float(f.get("rvol_10_pct", 0.0))
+        return {
+            "verdict_color": "GREEN",
+            "headline_en": f"VOL-GATED REBOUND BRIDGE: Hold {int(long_pct)}% {long_sym} + {int(cash_pct)}% {cash_sym} (0% {short_sym})",
+            "headline_zh": f"牛市金叉低波修复过渡：持有 {int(long_pct)}% {long_sym} + {int(cash_pct)}% {cash_sym} (0% {short_sym})",
+            "why_plain_en": (
+                f"Macro Golden Cross (50D ${sma_50:,.0f} > 250D ${sma_250:,.0f}) is intact, Nasdaq-100 (${c:,.0f}) reclaimed right-side momentum "
+                f"above 10D EMA (${ema_10:,.0f}) / 20D SMA with calm 10D realized volatility (RVol {rvol_10:.1f}% <= 52%). "
+                f"Rule S4 holds {int(long_pct)}% {long_sym} + {int(cash_pct)}% {cash_sym} across the 20D→250D air pocket."
+            ),
+            "why_plain_zh": (
+                f"宏观牛市金叉 (50日 ${sma_50:,.0f} > 250日 ${sma_250:,.0f}) 完好，纳指100 (${c:,.0f}) 在 10日实现波动率受控 (RVol {rvol_10:.1f}% <= 52%) 下"
+                f"强势收复 10日EMA (${ema_10:,.0f}) / 20日线。S4 过渡桥自动接回 {int(long_pct)}% {long_sym} + {int(cash_pct)}% {cash_sym}，避免在 20D→250D 真空区踏空。"
+            ),
+            "analogy_en": "Smooth right-side on-ramp: once storm volatility drops under 52% and short-term trend turns positive, step back in cleanly at 30%–40% rather than waiting at 0%.",
+            "analogy_zh": "风浪平息后的右侧匝道：当 10日波动率回落至 52% 安全线下且短均线转强，先按 30%–40% 分步登车接力反弹。",
+        }
+
     if regime["regime_code"] == "CAPITULATION_FLUSH_BOUNCE":
         return {
             "verdict_color": "GREEN",
@@ -961,6 +1058,8 @@ def build_proposal_rationale(
     chg_pts = float(f.get("day_change_pts", 0.0))
     roc_1 = float(f.get("roc_1_pct", 0.0))
     sma_20, sma_50, sma_250 = float(f["sma_20"]), float(f["sma_50"]), float(f["sma_250"])
+    ema_10 = float(f.get("ema_10", sma_20))
+    rvol_10 = float(f.get("rvol_10_pct", 0.0))
     ext_50, ext_250 = float(f["ext_50_pct"]), float(f["ext_250_pct"])
     roc_10, d_roc_5 = float(f["roc_10_pct"]), float(f["d_roc_5_pct"])
     rsi_5, rsi_10 = float(f["rsi_5"]), float(f["rsi_10"])
@@ -977,7 +1076,9 @@ def build_proposal_rationale(
 
     active_rules = [s for s in regime.get("sub_strategies", []) if s.get("status") in ("ACTIVE", "ACTIVE_TRIM")]
     shield_drivers = [s for s in regime.get("sub_strategies", []) if s.get("status") in ("SHIELD_ACTIVE", "PROFIT_LOCKED")]
-    s3_profit_reached = bool(is_golden_cross and c <= sma_250 and d_roc_5 > 0.0 and rsi_10 >= 48.0 and long_pct == 0.0)
+    vol_blocked = any(s.get("status") == "VOL_BLOCKED" for s in regime.get("sub_strategies", []))
+    is_rebound_bridge = bool(regime.get("regime_code") == "GOLDEN_CROSS_REBOUND_BRIDGE")
+    s3_profit_reached = bool(is_golden_cross and c <= sma_250 and d_roc_5 > 0.0 and rsi_10 >= 48.0 and long_pct == 0.0 and not is_rebound_bridge)
     if active_rules:
         active_ids = ", ".join(s["id"] for s in active_rules)
     elif shield_drivers:
@@ -1066,25 +1167,42 @@ def build_proposal_rationale(
                     if s3_profit_reached
                     else f"动量与折扣定位 -> {alloc_str}"
                 ),
-                "metric_value": f"dROC(5): {d_roc_5:+.2f}% | Ext(50D): {ext_50:+.2f}% | RSI(10): {rsi_10:.1f}",
+                "metric_value": f"dROC(5): {d_roc_5:+.2f}% | EMA(10): ${ema_10:,.0f} | RVol(10): {rvol_10:.1f}% | RSI(10): {rsi_10:.1f}",
                 "why_en": (
-                    f"S3 Profit-Taking Triggered ({alloc_str}): After a +8.14% 5-day surge (dROC_5 {d_roc_5:+.2f}%), Wilder RSI(10) reached {rsi_10:.1f} (>= 48.0 S3 ceiling) "
-                    f"just 0.52% below 20D SMA (${sma_20:,.0f}) and 1.85% below 250D SMA (${sma_250:,.0f}). The engine harvests S3 rebound gains into 100% {cash_sym} "
-                    f"and waits for a close > 250D SMA (${sma_250:,.0f} -> S1+S4 60% {long_sym}) or an RSI(10) < 48 dip."
-                    if s3_profit_reached
+                    f"S4 Vol-Gated Rebound Bridge Active ({alloc_str}): With Golden Cross intact, ^NDX (${c:,.2f}) reclaimed above 10D EMA (${ema_10:,.0f})"
+                    f"{' and 20D SMA ($' + f'{sma_20:,.0f})' if c > sma_20 else ''} while 10D realized volatility calmed to {rvol_10:.1f}% (<= 52.0% guardrail). "
+                    f"Instead of dropping to 0% {long_sym} in the 20D→250D air pocket, the bridge deploys {int(long_pct)}% {long_sym} + {int(cash_pct)}% {cash_sym}."
+                    if is_rebound_bridge
                     else (
-                        f"Active rules [{active_ids}] set {alloc_str}: ^NDX is {ext_50:+.2f}% vs 50D SMA (${sma_50:,.0f}) and {ext_250:+.2f}% vs 250D SMA (${sma_250:,.0f}) "
-                        f"with 5D velocity acceleration at {d_roc_5:+.2f}% and RSI(10) at {rsi_10:.1f}."
+                        f"Vol Guardrail Blocked Bridge ({alloc_str}): Price/momentum cleared 10D EMA (${ema_10:,.0f}), but 10D realized volatility is {rvol_10:.1f}% (> 52.0% crash ceiling), keeping 100% {cash_sym} safety."
+                        if vol_blocked
+                        else (
+                            f"S3 Profit-Taking Triggered ({alloc_str}): After a +8.14% 5-day surge (dROC_5 {d_roc_5:+.2f}%), Wilder RSI(10) reached {rsi_10:.1f} (>= 48.0 S3 ceiling) "
+                            f"just underneath 20D SMA (${sma_20:,.0f}) and 250D SMA (${sma_250:,.0f}). The engine harvests S3 gains into 100% {cash_sym}."
+                            if s3_profit_reached
+                            else (
+                                f"Active rules [{active_ids}] set {alloc_str}: ^NDX is {ext_50:+.2f}% vs 50D SMA (${sma_50:,.0f}) and {ext_250:+.2f}% vs 250D SMA (${sma_250:,.0f}) "
+                                f"with 5D velocity acceleration at {d_roc_5:+.2f}%, EMA_10 at ${ema_10:,.0f}, RVol_10 at {rvol_10:.1f}%, and RSI(10) at {rsi_10:.1f}."
+                            )
+                        )
                     )
                 ),
                 "why_zh": (
-                    f"S3 反弹止盈已触发 ({alloc_str})：经历 5日累计 +8.14% 强反弹后 (dROC_5 {d_roc_5:+.2f}%)，Wilder RSI(10) 升至 {rsi_10:.1f}（>= 48.0 止盈上限），"
-                    f"且指数紧贴 20日线 (${sma_20:,.0f}) 与 250日线 (${sma_250:,.0f}) 阻力位。系统自动将反弹利润锁定为 100% {cash_sym}，"
-                    f"等待收盘突破 250日线 (${sma_250:,.0f} -> S1+S4 60% {long_sym}) 或回踩 RSI(10) < 48 再重新出击。"
-                    if s3_profit_reached
+                    f"S4 金叉低波修复过渡桥激活 ({alloc_str})：宏观金叉下 ^NDX (${c:,.2f}) 站上 10日EMA (${ema_10:,.0f})"
+                    f"{' 与 20日线 ($' + f'{sma_20:,.0f})' if c > sma_20 else ''}，且 10日波动率回落至 {rvol_10:.1f}% (<= 52.0%)。平滑配置 {int(long_pct)}% {long_sym} + {int(cash_pct)}% {cash_sym} 避免踏空。"
+                    if is_rebound_bridge
                     else (
-                        f"当前规则 [{active_ids}] 设定目标为 {alloc_str}：指数距50日线 {ext_50:+.2f}%、距250日线 {ext_250:+.2f}%，"
-                        f"5日动量加速度 {d_roc_5:+.2f}%，RSI(10) 为 {rsi_10:.1f}。"
+                        f"高波动门禁拦截 ({alloc_str})：虽已站上 10日EMA (${ema_10:,.0f})，但 RVol_10 达 {rvol_10:.1f}% (> 52.0% 防暴跌上限)，维持 100% {cash_sym} 避险。"
+                        if vol_blocked
+                        else (
+                            f"S3 反弹止盈已触发 ({alloc_str})：经历强势反弹后 (dROC_5 {d_roc_5:+.2f}%)，Wilder RSI(10) 升至 {rsi_10:.1f}（>= 48.0 止盈上限），"
+                            f"紧贴 20日线 (${sma_20:,.0f}) 与 250日线 (${sma_250:,.0f})，先落袋 100% {cash_sym}。"
+                            if s3_profit_reached
+                            else (
+                                f"当前规则 [{active_ids}] 设定目标为 {alloc_str}：指数距50日线 {ext_50:+.2f}%、距250日线 {ext_250:+.2f}%，"
+                                f"10日EMA ${ema_10:,.0f}，10日波动率 {rvol_10:.1f}%，dROC_5 {d_roc_5:+.2f}%，RSI(10) 为 {rsi_10:.1f}。"
+                            )
+                        )
                     )
                 ),
             },

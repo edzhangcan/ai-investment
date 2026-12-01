@@ -507,7 +507,7 @@ export const TooBusyView: React.FC = () => {
                 {features.roc_10_pct >= 0 ? `+${features.roc_10_pct}%` : `${features.roc_10_pct}%`} / Δ {features.d_roc_5_pct >= 0 ? `+${features.d_roc_5_pct}%` : `${features.d_roc_5_pct}%`}
               </div>
             </div>
-            <div className="pt-2.5 flex items-center justify-between gap-2">
+            <div className="prism-ledger-row flex items-center justify-between gap-2">
               <div className="text-content-secondary font-medium">
                 <BilingualHoverCard termKey="Wilder_RSI"><span>Wilder RSI(5) / RSI(10)</span></BilingualHoverCard>
               </div>
@@ -515,6 +515,19 @@ export const TooBusyView: React.FC = () => {
                 {features.rsi_5.toFixed(1)} / {features.rsi_10.toFixed(1)}
               </div>
             </div>
+            {features.ema_10 !== undefined && features.rvol_10_pct !== undefined && (
+              <div className="pt-2.5 flex items-center justify-between gap-2">
+                <div className="text-content-secondary font-medium">
+                  <span>{isZh ? '10日均线 / 10日波动率 (<=52%门禁)' : '10D EMA / 10D Realized Vol (<=52% Gate)'}</span>
+                </div>
+                <div className="font-mono font-medium flex items-center gap-2">
+                  <span className="text-content-primary">${features.ema_10.toLocaleString()}</span>
+                  <span className={features.rvol_10_pct <= 52.0 ? 'prism-badge-positive' : 'prism-badge-warning'}>
+                    RVol {features.rvol_10_pct.toFixed(1)}%
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>

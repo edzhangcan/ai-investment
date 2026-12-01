@@ -363,13 +363,43 @@ class TooBusyEngine:
             out[idx] = _to_rsi(avg_gain, avg_loss)
         return out
 
+    @staticmethod
+    def _compute_ema_series(closes: List[float], period: int = 10) -> List[float]:
+        """Precomputes O(N) Exponential Moving Average series (seeded at bar 0)."""
+        n = len(closes)
+        if n == 0:
+            return []
+        k = 2.0 / float(max(1, period) + 1)
+        out = [float(closes[0])] * n
+        for idx in range(1, n):
+            out[idx] = float(closes[idx]) * k + out[idx - 1] * (1.0 - k)
+        return out
+
+    @staticmethod
+    def _compute_rvol_series(closes: List[float], period: int = 10) -> List[float]:
+        """Precomputes annualized N-day realized volatility (%) from simple daily returns."""
+        n = len(closes)
+        out = [0.0] * n
+        if n <= period:
+            return out
+        rets = [0.0] * n
+        for idx in range(1, n):
+            prev = float(closes[idx - 1])
+            rets[idx] = ((float(closes[idx]) / prev) - 1.0) if prev > 0.0 else 0.0
+        for idx in range(period, n):
+            win = rets[idx - period + 1 : idx + 1]
+            mu = sum(win) / float(period)
+            var = sum((r - mu) ** 2 for r in win) / float(period)
+            out[idx] = math.sqrt(max(0.0, var)) * math.sqrt(252.0) * 100.0
+        return out
+
     @classmethod
     def compute_index_features(
         cls,
         closes: List[float],
         live_price: Optional[float] = None,
     ) -> Dict[str, Any]:
-        """Computes today's trend, moving-average extension, velocity, Bollinger Z, and Wilder RSI features."""
+        """Computes today's trend, moving-average extension, velocity, Bollinger Z, Wilder RSI, EMA_10, and RVol_10."""
         series = list(closes) if closes else [20850.0] * 260
         if live_price is not None and float(live_price) > 0:
             series[-1] = float(live_price)
@@ -381,6 +411,10 @@ class TooBusyEngine:
         sma_20 = sum(series[-w20:]) / float(w20)
         sma_50 = sum(series[-w50:]) / float(w50)
         sma_250 = sum(series[-w250:]) / float(w250)
+        ema_10_series = cls._compute_ema_series(series, 10)
+        ema_10 = float(ema_10_series[-1]) if ema_10_series else curr
+        rvol_10_series = cls._compute_rvol_series(series, 10)
+        rvol_10 = float(rvol_10_series[-1]) if rvol_10_series else 0.0
 
         ext_50_pct = ((curr / sma_50) - 1.0) * 100.0 if sma_50 > 0 else 0.0
         ext_250_pct = ((curr / sma_250) - 1.0) * 100.0 if sma_250 > 0 else 0.0
@@ -402,6 +436,7 @@ class TooBusyEngine:
             "current_close": round(curr, 2),
             "previous_close": round(prev_close, 2),
             "day_change_pts": round(day_change_pts, 2),
+            "ema_10": round(ema_10, 2),
             "sma_20": round(sma_20, 2),
             "sma_50": round(sma_50, 2),
             "sma_250": round(sma_250, 2),
@@ -415,9 +450,11 @@ class TooBusyEngine:
             "z_bb_20": round(z_bb_20, 2),
             "rsi_5": cls._compute_wilder_rsi(series, 5),
             "rsi_10": cls._compute_wilder_rsi(series, 10),
+            "rvol_10_pct": round(rvol_10, 2),
             "is_above_250d": bool(curr > sma_250),
             "is_above_50d": bool(curr > sma_50),
             "is_above_20d": bool(curr > sma_20),
+            "is_above_ema_10": bool(curr > ema_10),
         }
 
     @staticmethod
@@ -440,6 +477,9 @@ class TooBusyEngine:
         z_bb_20 = float(features["z_bb_20"])
         rsi_5 = float(features["rsi_5"])
         rsi_10 = float(features["rsi_10"])
+        ema_10 = float(features.get("ema_10", sma_20))
+        # Fail closed above the 52% crash-vol ceiling if a legacy caller omits rvol_10_pct
+        rvol_10_pct = float(features.get("rvol_10_pct", 99.0))
 
         is_golden_cross = bool(sma_50 > sma_250)
 
@@ -466,14 +506,32 @@ class TooBusyEngine:
         else:
             s3_weight, s3_state = 0.0, "STANDBY"
 
-        # S4: Right-side 20D reclaim (+30%) or extreme panic capitulation V-bounce (+50% when RSI_5 < 18 or deep Z_BB flush)
+        # S4: Right-side 20D reclaim (+30%), extreme panic capitulation V-bounce (+50%),
+        # or Golden-Cross Vol-Gated Rebound Bridge (+30% EMA_10 continuation / +40% 20D reclaim when RVol_10 <= 52%)
         is_panic_flush = bool(
             rsi_5 < 18.0 or (rsi_10 < 24.5 and roc_5 <= -7.0 and z_bb_20 <= -2.2)
         )
+        is_vol_controlled = bool(rvol_10_pct <= 52.0)
+        s4_bridge_tier: Optional[str] = None
+        s4_vol_blocked = False
+
         if c > sma_250 and c <= sma_50 and c > sma_20 and roc_5 >= 1.0:
             s4_weight, s4_state = 30.0, "ACTIVE"
         elif c <= sma_250 and c <= sma_50 and is_panic_flush:
             s4_weight, s4_state = 50.0, "ACTIVE"
+        elif is_golden_cross and c <= sma_250 and c <= sma_50 and s3_weight == 0.0:
+            meets_20d_bridge = bool(c > sma_20 and roc_5 > 0.0 and d_roc_5 > 0.0)
+            meets_ema10_bridge = bool(c > ema_10 and roc_5 >= 2.0 and d_roc_5 > 0.0 and rsi_10 < 58.0)
+            if meets_20d_bridge or meets_ema10_bridge:
+                if is_vol_controlled:
+                    if meets_20d_bridge:
+                        s4_weight, s4_state, s4_bridge_tier = 40.0, "ACTIVE", "GC_20D_RECLAIM"
+                    else:
+                        s4_weight, s4_state, s4_bridge_tier = 30.0, "ACTIVE", "GC_EMA10_CONTINUATION"
+                else:
+                    s4_weight, s4_state, s4_vol_blocked = 0.0, "STANDBY", True
+            else:
+                s4_weight, s4_state = 0.0, "STANDBY"
         else:
             s4_weight, s4_state = 0.0, "STANDBY"
 
@@ -523,6 +581,7 @@ class TooBusyEngine:
             "s2_state": s2_state, "s2_weight": s2_weight,
             "s3_state": s3_state, "s3_weight": s3_weight,
             "s4_state": s4_state, "s4_weight": s4_weight,
+            "s4_bridge_tier": s4_bridge_tier, "s4_vol_blocked": s4_vol_blocked,
             "s5_state": s5_state, "s5_cap_pct": s5_cap_pct, "s5_effect": s5_effect,
             "s6_weight": s6_weight, "s7_weight": s7_weight,
             "would_allocate_short_pct": would_short_pct,
@@ -544,6 +603,13 @@ class TooBusyEngine:
             return ("BULL_PULLBACK_ACCUMULATION", "Bull Pullback Zone (Above 250D SMA, Dip Below 50D)", "牛市回调蓄势区（250日均线上方，回踩50日均线低吸）")
         if c <= sma_250 and c > sma_50:
             return ("RECOVERY_PIVOT", "Early Recovery Pivot (Reclaimed 50D Below 250D SMA)", "底部右侧复苏拐点（250日下方率先收复50日均线）")
+        if scores.get("s4_bridge_tier") is not None:
+            w_int = int(scores["s4_weight"])
+            return (
+                "GOLDEN_CROSS_REBOUND_BRIDGE",
+                f"Golden-Cross Right-Side Rebound Bridge (+{w_int}% Tactical Long, Vol Controlled)",
+                f"牛市金叉右侧修复过渡（波动率受控，回补 +{w_int}% 仓位）",
+            )
         if scores["s4_weight"] > 0:
             return ("CAPITULATION_FLUSH_BOUNCE", "Extreme Oversold Flush Bounce (RSI Capitulation)", "极度超卖恐慌急跌反弹（RSI 极值博弈右侧反抽）")
         if scores["s3_weight"] > 0:
@@ -1275,9 +1341,11 @@ class TooBusyEngine:
         lev = 1.0 if mode == "CORE_1X" else 3.0
         hyst = max(0.0, float(hysteresis_pct)) / 100.0
 
-        # Precompute exact Wilder RSI series in O(N) for fast zero-drift backtesting
+        # Precompute exact Wilder RSI, 10D EMA, and 10D RVol series in O(N) for zero-drift backtesting
         rsi5_series = cls._compute_wilder_rsi_series(closes, 5)
         rsi10_series = cls._compute_wilder_rsi_series(closes, 10)
+        ema10_series = cls._compute_ema_series(closes, 10)
+        rvol10_series = cls._compute_rvol_series(closes, 10)
 
         eq_real = eq_naive = eq_qqq = eq_tqqq_bh = float(initial_capital)
         peak_real = peak_qqq = peak_tqqq = float(initial_capital)
@@ -1308,6 +1376,7 @@ class TooBusyEngine:
             roc_5_prev = ((closes[idx - 5] / closes[idx - 10]) - 1.0) * 100.0
             day_features = {
                 "current_close": c,
+                "ema_10": ema10_series[idx],
                 "sma_20": sma_20,
                 "sma_50": sma_50,
                 "sma_250": sma_250,
@@ -1321,6 +1390,7 @@ class TooBusyEngine:
                 "z_bb_20": (c - sma_20) / std_20,
                 "rsi_5": rsi5_series[idx],
                 "rsi_10": rsi10_series[idx],
+                "rvol_10_pct": rvol10_series[idx],
             }
 
             scores = cls._score_sub_strategies(day_features, mode)
