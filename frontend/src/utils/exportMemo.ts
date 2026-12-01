@@ -225,10 +225,10 @@ export const printInstitutionalMemo = (data: ExportMemoData): void => {
     }
     .brand-title {
       font-size: 10px;
-      font-weight: 800;
+      font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.1em;
-      color: #0284c7;
+      color: #C23B2B;
       margin-bottom: 2px;
       display: flex;
       align-items: center;
@@ -310,31 +310,25 @@ export const printInstitutionalMemo = (data: ExportMemoData): void => {
       font-weight: 900;
       color: #0f172a;
     }
-    .text-positive { color: #047857; }
-    .text-warning { color: #b45309; }
-    .text-brand { color: #0284c7; }
-    .text-negative { color: #be123c; }
+    .text-positive { color: #1E6B52; }
+    .text-warning { color: #B57C14; }
+    .text-brand { color: #C23B2B; }
+    .text-negative { color: #C23B2B; }
     .bull-card {
-      background: #f0fdf4;
-      border-left: 4px solid #10b981;
-      border-top: 1px solid #bbf7d0;
-      border-right: 1px solid #bbf7d0;
-      border-bottom: 1px solid #bbf7d0;
+      background: #EDF5F1;
+      border: 1px solid #B7D8C8;
       border-radius: 6px;
       padding: 10px;
     }
     .bear-card {
-      background: #fff1f2;
-      border-left: 4px solid #f43f5e;
-      border-top: 1px solid #fecdd3;
-      border-right: 1px solid #fecdd3;
-      border-bottom: 1px solid #fecdd3;
+      background: #FAEEEE;
+      border: 1px solid #EBC1BC;
       border-radius: 6px;
       padding: 10px;
     }
     .cio-card {
-      background: #f8fafc;
-      border: 1px solid #94a3b8;
+      background: #F4F2EC;
+      border: 1px solid #161514;
       border-radius: 6px;
       padding: 10px;
       margin-top: 6px;
@@ -347,18 +341,18 @@ export const printInstitutionalMemo = (data: ExportMemoData): void => {
       margin-bottom: 2px;
     }
     .footer {
-      border-top: 1px solid #cbd5e1;
+      border-top: 1px solid #E5E1D8;
       padding-top: 8px;
       margin-top: 16px;
       font-size: 8.5px;
-      color: #64748b;
+      color: #6B655D;
       display: flex;
       justify-content: space-between;
       align-items: center;
     }
     .footer-auth {
       font-weight: 700;
-      color: #0284c7;
+      color: #C23B2B;
       text-decoration: none;
     }
   </style>
@@ -372,10 +366,10 @@ export const printInstitutionalMemo = (data: ExportMemoData): void => {
         <div>
           <div class="brand-title">
             <svg class="brand-logo-mark" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <polygon points="24,4 44,40 4,40" stroke="#0284c7" stroke-width="4" stroke-linejoin="round" fill="none" />
-              <line x1="24" y1="4" x2="38" y2="40" stroke="#10b981" stroke-width="2.5" stroke-linecap="round" />
-              <line x1="24" y1="4" x2="16" y2="40" stroke="#0ea5e9" stroke-width="2.5" stroke-linecap="round" />
-              <line x1="24" y1="4" x2="28" y2="40" stroke="#8b5cf6" stroke-width="2.5" stroke-linecap="round" />
+              <polygon points="24,4 44,40 4,40" stroke="#161514" stroke-width="3.5" stroke-linejoin="round" fill="none" />
+              <line x1="24" y1="4" x2="38" y2="40" stroke="#1E6B52" stroke-width="2.5" stroke-linecap="round" />
+              <line x1="24" y1="4" x2="16" y2="40" stroke="#C23B2B" stroke-width="2.5" stroke-linecap="round" />
+              <line x1="24" y1="4" x2="28" y2="40" stroke="#B57C14" stroke-width="2.5" stroke-linecap="round" />
             </svg>
             <span>PRISM LOOP • MULTI-SPECTRUM EQUITY INTELLIGENCE</span>
           </div>
@@ -419,7 +413,7 @@ export const printInstitutionalMemo = (data: ExportMemoData): void => {
     <div class="card">
       <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 6px;">
         <div><span class="card-label">${isZh ? '宏观周期阶段' : 'Macro Cycle Stage'}</span><div style="font-weight: 700; color: #b45309;">${macroStage}</div></div>
-        <div><span class="card-label">${isZh ? '美联储 NLP 态度' : 'Federal Reserve NLP Stance'}</span><div style="font-weight: 700; color: #0284c7;">${fedTone}</div></div>
+        <div><span class="card-label">${isZh ? '美联储 NLP 态度' : 'Federal Reserve NLP Stance'}</span><div style="font-weight: 700; color: #C23B2B;">${fedTone}</div></div>
         <div><span class="card-label">${isZh ? '加拿大央行 NLP 态度' : 'Bank of Canada NLP Stance'}</span><div style="font-weight: 700; color: #334155;">${bocTone}</div></div>
       </div>
       <div style="font-size: 9.5px; border-top: 1px solid #e2e8f0; padding-top: 4px; color: #475569;">
@@ -450,8 +444,8 @@ export const printInstitutionalMemo = (data: ExportMemoData): void => {
       <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #cbd5e1; padding-bottom: 4px; margin-bottom: 6px;">
         <div style="font-weight: 900; font-size: 11.5px; color: #b45309;">${isZh ? '首席投资官 (CIO) 最终裁决' : 'Chief Investment Officer (CIO) Verdict'}: ${cio.verdict || 'ACCUMULATE ON PULLBACKS'}</div>
         <div style="font-size: 9.5px; font-family: monospace; font-weight: 700;">
-          <span style="color: #0284c7;">${isZh ? '风险/回报' : 'Risk/Reward'}: ${typeof cio.risk_reward_ratio === 'number' ? cio.risk_reward_ratio.toFixed(1) : (cio.risk_reward_ratio ?? '2.1')}:1</span> • 
-          <span style="color: #047857;">${isZh ? '建议仓位' : 'Max Weight'}: ${cio.position_sizing_advice || '3.5%'}</span>
+          <span style="color: #C23B2B;">${isZh ? '风险/回报' : 'Risk/Reward'}: ${typeof cio.risk_reward_ratio === 'number' ? cio.risk_reward_ratio.toFixed(1) : (cio.risk_reward_ratio ?? '2.1')}:1</span> • 
+          <span style="color: #1E6B52;">${isZh ? '建议仓位' : 'Max Weight'}: ${cio.position_sizing_advice || '3.5%'}</span>
         </div>
       </div>
       <div style="font-size: 9.5px; color: #334155; line-height: 1.45;">${cio.judge_summary || 'Ground-truth audit confirms solid FCF conversion, wide economic moat, and resilient pricing power.'}</div>

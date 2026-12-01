@@ -86,23 +86,23 @@ export const SellOffHoldingModal: React.FC<SellOffHoldingModalProps> = ({
 
   return (
     <div 
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm animate-fade-in p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 animate-fade-in p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="sell-off-modal-title"
     >
-      <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-6 transition-all">
+      <div className="w-full max-w-md prism-modal-content p-6 transition-colors">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-border-subtle pb-3 mb-4">
+        <div className="flex items-center justify-between border-b-2 border-border-ink pb-3 mb-4">
           <div className="flex items-center gap-2">
-            <div className={`p-2 rounded-xl ${isPositive ? 'bg-positive/10 text-positive' : 'bg-negative/10 text-negative'}`}>
+            <div className={`p-2 rounded-[4px] ${isPositive ? 'bg-positive-bg text-positive' : 'bg-negative-bg text-negative'}`}>
               {isPositive ? <TrendingUp className="w-5 h-5" /> : <TrendingDown className="w-5 h-5" />}
             </div>
             <div>
-              <h3 id="sell-off-modal-title" className="text-base font-bold text-content-primary">
+              <h3 id="sell-off-modal-title" className="text-base font-semibold text-content-primary">
                 {t.sellHoldingTitle}
               </h3>
-              <p className="text-xs text-content-muted">
+              <p className="text-xs font-mono text-content-muted">
                 {symbol} • {companyName}
               </p>
             </div>
@@ -110,33 +110,33 @@ export const SellOffHoldingModal: React.FC<SellOffHoldingModalProps> = ({
           <button 
             type="button" 
             onClick={onClose} 
-            className="p-1 text-content-muted hover:text-content-primary rounded-lg"
+            className="p-1 text-content-muted hover:text-content-primary rounded-[4px] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Realized Return Metric Card */}
-        <div className="prism-surface-subtle p-3.5 rounded-xl border border-border-subtle mb-4 flex items-center justify-between">
+        <div className="prism-surface-subtle p-3.5 mb-4 flex items-center justify-between">
           <div>
-            <div className="text-[11px] text-content-muted font-medium">{t.realizedPnl}</div>
-            <div className={`text-xl font-black ${isPositive ? 'text-positive' : 'text-negative'}`}>
+            <div className="text-xs text-content-muted font-medium">{t.realizedPnl}</div>
+            <div className={`text-xl font-semibold font-mono ${isPositive ? 'text-positive' : 'text-negative'}`}>
               {isPositive ? '+' : ''}{realizedReturnPct.toFixed(2)}%
             </div>
-            <div className="text-[10px] text-content-muted">
+            <div className="text-xs font-mono text-content-muted">
               {t.buyInPrice}: ${buyInPrice.toFixed(2)} → {t.sellOffPrice}: ${parsedSellPrice.toFixed(2)}
             </div>
           </div>
           <div className="text-right">
-            <div className="text-[11px] text-content-muted font-medium flex items-center gap-1 justify-end">
+            <div className="text-xs text-content-muted font-medium flex items-center gap-1 justify-end">
               <Clock className="w-3.5 h-3.5 text-brand" />
               <span>{t.holdingDuration}</span>
             </div>
-            <div className="text-base font-bold text-content-primary">
+            <div className="text-base font-semibold font-mono text-content-primary">
               {holdingDays} {t.daysUnit}
             </div>
             {buyInDate && (
-              <div className="text-[10px] text-content-muted">
+              <div className="text-xs font-mono text-content-muted">
                 {buyInDate} ~ {sellDate}
               </div>
             )}
@@ -144,7 +144,7 @@ export const SellOffHoldingModal: React.FC<SellOffHoldingModalProps> = ({
         </div>
 
         {errorMsg && (
-          <div className="p-2.5 mb-4 rounded-xl bg-negative/10 border border-negative/20 text-negative text-xs font-semibold">
+          <div className="p-2.5 mb-4 rounded-[6px] bg-negative-bg border border-negative-border text-negative text-xs font-semibold">
             {errorMsg}
           </div>
         )}
@@ -152,7 +152,7 @@ export const SellOffHoldingModal: React.FC<SellOffHoldingModalProps> = ({
         {/* Form */}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-bold text-content-primary mb-1.5 flex items-center gap-1">
+            <label className="block text-xs font-semibold text-content-primary mb-1.5 flex items-center gap-1">
               <DollarSign className="w-3.5 h-3.5 text-brand" />
               <span>{t.sellOffPrice}</span>
             </label>
@@ -162,13 +162,13 @@ export const SellOffHoldingModal: React.FC<SellOffHoldingModalProps> = ({
               required
               value={sellPrice}
               onChange={(e) => setSellPrice(e.target.value)}
-              className="w-full bg-surface border border-border-subtle rounded-xl px-3 py-2 text-sm text-content-primary focus:outline-none focus:border-brand shadow-sm"
+              className="w-full bg-surface border border-border-subtle rounded-[4px] px-3 py-2 text-sm font-mono text-content-primary focus:outline-none focus:border-brand"
               placeholder="0.00"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-content-primary mb-1.5 flex items-center gap-1">
+            <label className="block text-xs font-semibold text-content-primary mb-1.5 flex items-center gap-1">
               <Calendar className="w-3.5 h-3.5 text-brand" />
               <span>{t.sellOffDate}</span>
             </label>
@@ -177,20 +177,20 @@ export const SellOffHoldingModal: React.FC<SellOffHoldingModalProps> = ({
               required
               value={sellDate}
               onChange={(e) => setSellDate(e.target.value)}
-              className="w-full bg-surface border border-border-subtle rounded-xl px-3 py-2 text-sm text-content-primary focus:outline-none focus:border-brand shadow-sm"
+              className="w-full bg-surface border border-border-subtle rounded-[4px] px-3 py-2 text-sm font-mono text-content-primary focus:outline-none focus:border-brand"
             />
           </div>
 
           {/* Destination Selector */}
           <div>
-            <label className="block text-xs font-bold text-content-primary mb-1.5">
+            <label className="block text-xs font-semibold text-content-primary mb-1.5">
               {t.postSellDestination}
             </label>
             <div className="grid grid-cols-2 gap-2">
               <label 
-                className={`p-2.5 rounded-xl border text-xs cursor-pointer transition-all flex items-center gap-2 ${
+                className={`p-2.5 rounded-[4px] border text-xs cursor-pointer transition-colors flex items-center gap-2 ${
                   postBucket === 'REGULAR' 
-                    ? 'border-brand bg-brand/10 font-bold text-brand' 
+                    ? 'border-brand bg-brand-bg font-semibold text-brand' 
                     : 'border-border-subtle bg-surface text-content-secondary'
                 }`}
               >
@@ -207,9 +207,9 @@ export const SellOffHoldingModal: React.FC<SellOffHoldingModalProps> = ({
               </label>
 
               <label 
-                className={`p-2.5 rounded-xl border text-xs cursor-pointer transition-all flex items-center gap-2 ${
+                className={`p-2.5 rounded-[4px] border text-xs cursor-pointer transition-colors flex items-center gap-2 ${
                   postBucket === 'WATCHLIST' 
-                    ? 'border-brand bg-brand/10 font-bold text-brand' 
+                    ? 'border-brand bg-brand-bg font-semibold text-brand' 
                     : 'border-border-subtle bg-surface text-content-secondary'
                 }`}
               >
@@ -236,7 +236,7 @@ export const SellOffHoldingModal: React.FC<SellOffHoldingModalProps> = ({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="e.g. Profit target reached / 200D SMA breach stop-loss"
-              className="w-full bg-surface border border-border-subtle rounded-xl px-3 py-1.5 text-xs text-content-primary focus:outline-none focus:border-brand shadow-sm"
+              className="w-full bg-surface border border-border-subtle rounded-[4px] px-3 py-1.5 text-xs text-content-primary focus:outline-none focus:border-brand"
             />
           </div>
 
@@ -244,14 +244,14 @@ export const SellOffHoldingModal: React.FC<SellOffHoldingModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-bold text-content-muted hover:text-content-primary rounded-xl"
+              className="px-4 py-2 text-xs font-semibold text-content-muted hover:text-content-primary rounded-[4px] cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-5 py-2 text-xs font-bold bg-negative text-white hover:bg-negative/90 rounded-xl flex items-center gap-1.5 shadow-sm disabled:opacity-50 cursor-pointer"
+              className="px-5 py-2 text-xs font-semibold bg-negative text-white hover:bg-negative/90 rounded-[4px] flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
               <span>{isSubmitting ? "Processing..." : t.sellOffBtn}</span>

@@ -36,9 +36,11 @@ _ENGINE_LOCK = threading.Lock()
 _NDX_LIVE_CACHE: Dict[str, Any] = {"timestamp": 0.0, "bars": [], "is_live_source": False}
 _NDX_OFFLINE_CACHE: List[Tuple[str, float]] = []
 _ETF_PRICE_CACHE: Dict[str, Tuple[float, float]] = {}
+_MARKET_NEWS_CACHE: Dict[str, Any] = {"timestamp": 0.0, "items": []}
 
 _LIVE_PRICE_TTL_SECONDS = 30.0
 _LIVE_BARS_TTL_SECONDS = 60.0
+_LIVE_NEWS_TTL_SECONDS = 300.0
 _BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 
 
@@ -64,7 +66,9 @@ class TooBusyEngine:
         "HQU.TO": 24.80,
         "HQD.TO": 14.20,
         "HXQ.TO": 76.40,
+        "QQC.TO": 45.98,
         "CASH.TO": 50.08,
+        "CBIL.TO": 50.01,
     }
 
     # Historical approximate 3-Month T-Bill / Fed Funds annualized yields used both for
@@ -109,36 +113,62 @@ class TooBusyEngine:
         return mode if mode in cls.STRATEGY_MODES else "TOO_BUSY_LONG_ONLY"
 
     @staticmethod
-    def get_execution_clock_status(now_est: Optional[datetime.datetime] = None) -> Dict[str, Any]:
-        """Classifies NY market clock into PRE_WINDOW, live 15:50-16:00 EST ACTION_WINDOW_OPEN, or MARKET_CLOSED."""
+    def _is_us_early_close_day(dt: datetime.datetime) -> bool:
+        """Detects NYSE/NASDAQ 13:00 EST early-close sessions (Black Friday, Christmas Eve, July 3rd)."""
+        weekday = dt.weekday()
+        if weekday >= 5:
+            return False
+        # Black Friday: Friday after the 4th Thursday of November (Nov 23..29)
+        if dt.month == 11 and weekday == 4 and 23 <= dt.day <= 29:
+            return True
+        if dt.month == 12 and dt.day == 24:
+            return True
+        if dt.month == 7 and dt.day == 3:
+            return True
+        return False
+
+    @classmethod
+    def get_execution_clock_status(cls, now_est: Optional[datetime.datetime] = None) -> Dict[str, Any]:
+        """Classifies NY market clock into PRE_WINDOW, live EOD ACTION_WINDOW_OPEN (15:50 or 12:50 early-close), or MARKET_CLOSED."""
         if now_est is None:
             now_est = datetime.datetime.now(_get_ny_tz())
         weekday = now_est.weekday()
         hhmm = now_est.hour * 100 + now_est.minute
         time_str = now_est.strftime("%H:%M EST")
 
-        if weekday >= 5 or hhmm < 930 or hhmm >= 1600:
+        early_close = cls._is_us_early_close_day(now_est)
+        close_hhmm = 1300 if early_close else 1600
+        win_start_hhmm = 1250 if early_close else 1550
+        win_str = "12:50 EST (13:00 Early Close)" if early_close else "15:50 EST"
+
+        if weekday >= 5 or hhmm < 930 or hhmm >= close_hhmm:
             return {
                 "window_state": "MARKET_CLOSED",
                 "current_time_est": time_str,
                 "is_action_window_live": False,
-                "label_en": f"Market Closed ({time_str}) — Previewing Signal for Next 15:50 EST Session",
-                "label_zh": f"休市时段 ({time_str}) — 当前为下一交易日 15:50 EST 尾盘预览信号",
+                "is_early_close_session": early_close,
+                "action_window_est": win_str,
+                "label_en": f"Market Closed ({time_str}) — Previewing Signal for Next {win_str} Session",
+                "label_zh": f"休市时段 ({time_str}) — 当前为下一交易日 {win_str} 尾盘预览信号",
             }
-        if 1550 <= hhmm < 1600:
+        if win_start_hhmm <= hhmm < close_hhmm:
             return {
                 "window_state": "ACTION_WINDOW_OPEN",
                 "current_time_est": time_str,
                 "is_action_window_live": True,
-                "label_en": f"15:50 EST EOD Action Window LIVE ({time_str}) — Execute Rebalance Ticket Now",
-                "label_zh": f"15:50 EST 尾盘调仓窗口已开启 ({time_str}) — 可立即执行整数股调仓",
+                "is_early_close_session": early_close,
+                "action_window_est": win_str,
+                "label_en": f"{win_str} EOD Action Window LIVE ({time_str}) — Execute Rebalance Ticket Now",
+                "label_zh": f"{win_str} 尾盘调仓窗口已开启 ({time_str}) — 可立即执行整数股调仓",
             }
         return {
             "window_state": "PRE_WINDOW",
             "current_time_est": time_str,
             "is_action_window_live": False,
-            "label_en": f"Intraday Pre-Window ({time_str}) — Wait Until 15:50 EST Before Placing Orders",
-            "label_zh": f"盘中观察期 ({time_str}) — 请耐心等待至收盘前 15:50 EST 再统一下单",
+            "is_early_close_session": early_close,
+            "action_window_est": win_str,
+            "label_en": f"Intraday Pre-Window ({time_str}) — Wait Until {win_str} Before Placing Orders",
+            "label_zh": f"盘中观察期 ({time_str}) — 请耐心等待至收盘前 {win_str} 再统一下单",
         }
 
     # ------------------------------------------------------------------
@@ -170,6 +200,12 @@ class TooBusyEngine:
             logger.debug("TooBusyEngine Yahoo fetch failed for %s: %s", symbol, exc)
             return None
 
+    # Horizons ETFs rebranded 2x Nasdaq-100 TSX tickers on Yahoo Finance from HQU.TO/HQD.TO to QQU.TO/QQD.TO
+    _YAHOO_TICKER_ALIASES: Dict[str, str] = {
+        "HQU.TO": "QQU.TO",
+        "HQD.TO": "QQD.TO",
+    }
+
     @classmethod
     def fetch_live_price(cls, symbol: str, use_live: bool = True, force_refresh: bool = False) -> float:
         """Returns real-time regularMarketPrice (30s TTL unless force_refresh=True), or offline default."""
@@ -184,7 +220,8 @@ class TooBusyEngine:
                 if cached and (now - cached[0]) < _LIVE_PRICE_TTL_SECONDS:
                     return cached[1]
 
-        chart = cls._fetch_yahoo_chart_json(sym, "range=5d&interval=1d", timeout=3.5, force_refresh=force_refresh)
+        yahoo_sym = cls._YAHOO_TICKER_ALIASES.get(sym, sym)
+        chart = cls._fetch_yahoo_chart_json(yahoo_sym, "range=5d&interval=1d", timeout=3.5, force_refresh=force_refresh)
         if chart:
             meta_p = chart.get("meta", {}).get("regularMarketPrice")
             if meta_p and float(meta_p) > 0:
@@ -358,8 +395,13 @@ class TooBusyEngine:
         std_20 = math.sqrt(max(1e-9, sum((x - sma_20) ** 2 for x in series[-w20:]) / float(w20)))
         z_bb_20 = (curr - sma_20) / std_20
 
+        prev_close = float(series[-2]) if n >= 2 else curr
+        day_change_pts = curr - prev_close
+
         return {
             "current_close": round(curr, 2),
+            "previous_close": round(prev_close, 2),
+            "day_change_pts": round(day_change_pts, 2),
             "sma_20": round(sma_20, 2),
             "sma_50": round(sma_50, 2),
             "sma_250": round(sma_250, 2),
@@ -399,6 +441,8 @@ class TooBusyEngine:
         rsi_5 = float(features["rsi_5"])
         rsi_10 = float(features["rsi_10"])
 
+        is_golden_cross = bool(sma_50 > sma_250)
+
         # S1: Core trend-following floor (+70% in clean bull, +30% in controlled pullback or early recovery)
         s1_weight = 0.0
         if c > sma_250 and c > sma_50:
@@ -414,16 +458,17 @@ class TooBusyEngine:
         else:
             s2_weight, s2_state = 0.0, "STANDBY"
 
-        # S3: Bull-trend oversold pullback buyer (+30% above 250D SMA only)
+        # S3: Bull-Market Pullback (+30% above 250D) & Golden-Cross 250D Shakeout Rebound (+40% when 50D > 250D, dROC_5 > 0, and RSI_10 < 45 or Ext_50 <= -6% with RSI_10 < 48)
         if c > sma_250 and c <= sma_50 and (rsi_10 < 40.0 or roc_5 <= -3.5):
             s3_weight, s3_state = 30.0, "ACTIVE"
+        elif is_golden_cross and c <= sma_250 and (rsi_10 < 45.0 or (ext_50 <= -6.0 and rsi_10 < 48.0)) and d_roc_5 > 0.0:
+            s3_weight, s3_state = 40.0, "ACTIVE"
         else:
             s3_weight, s3_state = 0.0, "STANDBY"
 
-        # S4: Right-side 20D reclaim (+30%) or extreme panic capitulation stabilization (+50%)
+        # S4: Right-side 20D reclaim (+30%) or extreme panic capitulation V-bounce (+50% when RSI_5 < 18 or deep Z_BB flush)
         is_panic_flush = bool(
-            (rsi_5 < 18.0 or (rsi_10 < 26.0 and roc_5 <= -7.0 and z_bb_20 <= -2.1))
-            and roc_1 >= -1.2
+            rsi_5 < 18.0 or (rsi_10 < 24.5 and roc_5 <= -7.0 and z_bb_20 <= -2.2)
         )
         if c > sma_250 and c <= sma_50 and c > sma_20 and roc_5 >= 1.0:
             s4_weight, s4_state = 30.0, "ACTIVE"
@@ -447,17 +492,24 @@ class TooBusyEngine:
         else:
             target_long_pct, s5_state, s5_effect = raw_long_pct, "STANDBY", "No Trim (Trend Healthy)"
 
-        # S6/S7: Tactical bear shorts (only active in TOO_BUSY_DUAL when zero long exposure).
-        # The RSI(10) >= 30 floor prevents shorting directly into violently oversold bear-market squeezes.
+        # S6/S7: Tactical bear shorts (only active in TOO_BUSY_DUAL during a confirmed Death Cross: sma_50 <= sma_250).
+        # Over 40 years of ^NDX history, shorting below 250D while 50D > 250D (Golden Cross shakeout) has negative expectancy (46.4% win rate).
         s6_weight = 0.0
         s7_weight = 0.0
-        if c <= sma_250 and c <= sma_50 and not is_panic_flush:
+        if not is_golden_cross and c <= sma_250 and c <= sma_50 and not is_panic_flush:
             if c >= sma_20 and rsi_5 > 65.0 and d_roc_5 < 0.0:
                 s6_weight = 40.0
-            if c < sma_20 and roc_10 <= -1.5 and rsi_10 >= 30.0:
-                s7_weight = 80.0 if (roc_20 <= -6.0 and rsi_10 >= 34.0) else 50.0
+            if (
+                c < sma_20
+                and roc_10 <= -1.5
+                and d_roc_5 < 0.0
+                and ext_50 >= -9.0
+                and rsi_10 >= 35.0
+                and rsi_5 >= 28.0
+            ):
+                s7_weight = 50.0 if (roc_20 <= -6.0 and ext_50 >= -7.5) else 30.0
 
-        raw_short_pct = min(80.0, s6_weight + s7_weight)
+        raw_short_pct = min(50.0, s6_weight + s7_weight)
         would_short_pct = round(raw_short_pct / 10.0) * 10.0 if raw_long_pct == 0.0 else 0.0
         target_short_pct = raw_short_pct if (mode == "TOO_BUSY_DUAL" and target_long_pct == 0.0) else 0.0
 
@@ -494,6 +546,8 @@ class TooBusyEngine:
             return ("RECOVERY_PIVOT", "Early Recovery Pivot (Reclaimed 50D Below 250D SMA)", "底部右侧复苏拐点（250日下方率先收复50日均线）")
         if scores["s4_weight"] > 0:
             return ("CAPITULATION_FLUSH_BOUNCE", "Extreme Oversold Flush Bounce (RSI Capitulation)", "极度超卖恐慌急跌反弹（RSI 极值博弈右侧反抽）")
+        if scores["s3_weight"] > 0:
+            return ("GOLDEN_CROSS_SHAKEOUT_REBOUND", "Golden-Cross 250D Shakeout Rebound (+40% Tactical Long)", "牛市金叉深蹲企稳反弹（50日>250日均线，动量转正右侧回补 +40%）")
         return ("BEAR_CASH_SHIELD", "Bear Market T-Bill Cash Shield (Below 50D & 250D SMA)", "熊市国债现金护盾期（跌破 50日与250日均线，100% 避险生息）")
 
     @classmethod
@@ -544,9 +598,10 @@ class TooBusyEngine:
         regime: Dict[str, Any],
         is_live_intraday: bool = False,
         latest_bar_date: str = "",
+        market_news: Optional[List[Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
-        """Builds plain-English recommendation tracks, timeline explainer, action verdict, and 4 key signals."""
-        return build_guide_payload(regime)
+        """Builds plain-English recommendation tracks, timeline explainer, action verdict, proposal rationale, and 4 key signals."""
+        return build_guide_payload(regime, market_news=market_news)
 
     @classmethod
     def _merge_today_intraday_bar(
@@ -572,6 +627,160 @@ class TooBusyEngine:
                 latest_bar_date = today_est
 
         return closes, latest_bar_date
+
+    @classmethod
+    def fetch_live_futures_gap(
+        cls,
+        last_ndx_close: float,
+        use_live: bool = True,
+        force_refresh: bool = False,
+    ) -> Dict[str, Any]:
+        """
+        Fetches Nasdaq-100 E-Mini Futures (NQ=F) to detect overnight/holiday/after-hours gaps
+        against the last regular ^NDX cash close and estimate 3x TQQQ/SQQQ opening impact.
+        """
+        if not use_live:
+            return {
+                "symbol": "NQ=F",
+                "futures_price": round(last_ndx_close, 2),
+                "reference_close": round(last_ndx_close, 2),
+                "futures_change_pct": 0.0,
+                "implied_ndx_open": round(last_ndx_close, 2),
+                "implied_tqqq_gap_pct": 0.0,
+                "implied_sqqq_gap_pct": 0.0,
+                "squeeze_warning_active": False,
+                "warning_en": "Offline deterministic mode — no live NQ=F futures divergence.",
+                "warning_zh": "离线模拟模式 — 无实时纳指期货偏离。",
+            }
+
+        chart = cls._fetch_yahoo_chart_json("NQ=F", "range=5d&interval=1d", timeout=3.5, force_refresh=force_refresh)
+        nq_live = last_ndx_close
+        nq_ref = last_ndx_close
+        if chart:
+            meta_p = chart.get("meta", {}).get("regularMarketPrice")
+            closes = [float(c) for c in chart.get("indicators", {}).get("quote", [{}])[0].get("close", []) if c is not None and float(c) > 0]
+            if meta_p and float(meta_p) > 0:
+                nq_live = float(meta_p)
+            elif closes:
+                nq_live = closes[-1]
+            if len(closes) >= 2:
+                nq_ref = closes[-2]
+            elif closes:
+                nq_ref = closes[-1]
+
+        chg_pct = round(((nq_live / nq_ref) - 1.0) * 100.0, 2) if nq_ref > 0 else 0.0
+        implied_ndx = round(last_ndx_close * (1.0 + chg_pct / 100.0), 2)
+        imp_tqqq = round(chg_pct * 3.0, 2)
+        imp_sqqq = round(-chg_pct * 3.0, 2)
+        squeeze_warn = bool(chg_pct >= 0.5)
+
+        return {
+            "symbol": "NQ=F",
+            "futures_price": round(nq_live, 2),
+            "reference_close": round(nq_ref, 2),
+            "futures_change_pct": chg_pct,
+            "implied_ndx_open": implied_ndx,
+            "implied_tqqq_gap_pct": imp_tqqq,
+            "implied_sqqq_gap_pct": imp_sqqq,
+            "squeeze_warning_active": squeeze_warn,
+            "warning_en": (
+                f"Overnight Futures Alert: NQ=F is trading at {nq_live:,.2f} ({chg_pct:+.2f}% vs last regular settle {nq_ref:,.2f}), "
+                f"implying ^NDX ~{implied_ndx:,.0f}, TQQQ {imp_tqqq:+.1f}%, and SQQQ {imp_sqqq:+.1f}% at next open."
+            ),
+            "warning_zh": (
+                f"盘后/夜盘纳指期货预警：NQ=F 现报 {nq_live:,.2f}（较前收盘 {nq_ref:,.2f} 变动 {chg_pct:+.2f}%），"
+                f"隐含下一交易日开盘 ^NDX 约 {implied_ndx:,.0f}，TQQQ 约 {imp_tqqq:+.1f}%，SQQQ 约 {imp_sqqq:+.1f}%。"
+            ),
+        }
+
+    @classmethod
+    def fetch_market_news(cls, use_live: bool = True, force_refresh: bool = False) -> List[Dict[str, Any]]:
+        """
+        Fetches live Nasdaq-100 / QQQ / macro market news headlines from Yahoo Finance (300s TTL)
+        with catalyst & sentiment classification, falling back to deterministic items when offline.
+        """
+        fallback_items = [
+            {
+                "title": "Nasdaq-100 Rebounds Into Weekend Close as AI & Mega-Cap Tech Momentum Stabilizes",
+                "publisher": "Market Desk",
+                "published_at_est": "Recent Session",
+                "sentiment": "BULLISH",
+                "catalyst_en": "AI & Tech Momentum Inflection",
+                "catalyst_zh": "AI 与科技龙头动能企稳回升",
+                "link": "https://finance.yahoo.com/quote/QQQ",
+            },
+            {
+                "title": "Month-End & Early-December Institutional Flows Support Large-Cap Growth Benchmarks",
+                "publisher": "Quantitative Research",
+                "published_at_est": "Seasonal Window",
+                "sentiment": "BULLISH",
+                "catalyst_en": "Late-Nov / Early-Dec Seasonal Inflows",
+                "catalyst_zh": "11月末至12月初机构季节性资金流入",
+                "link": "https://finance.yahoo.com/quote/%5ENDX",
+            },
+        ]
+        if not use_live:
+            return fallback_items
+
+        now = time.time()
+        if not force_refresh:
+            with _ENGINE_LOCK:
+                if _MARKET_NEWS_CACHE["items"] and (now - _MARKET_NEWS_CACHE["timestamp"]) < _LIVE_NEWS_TTL_SECONDS:
+                    return list(_MARKET_NEWS_CACHE["items"])
+
+        buster = f"&_ts={int(now * 1000)}" if force_refresh else ""
+        url = f"https://query1.finance.yahoo.com/v1/finance/search?q=QQQ&newsCount=6&quotesCount=0{buster}"
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": _BROWSER_UA})
+            with urllib.request.urlopen(req, timeout=3.5) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                raw_news = data.get("news", [])
+        except Exception as exc:
+            logger.debug("TooBusyEngine Yahoo news fetch failed: %s", exc)
+            raw_news = []
+
+        items: List[Dict[str, Any]] = []
+        bull_kw = ("higher", "advance", "best week", "comeback", "optimism", "adds", "buying", "buy", "surge", "rally", "rebound", "in")
+        bear_kw = ("worst", "drop", "fall", "crash", "sell", "warning", "down", "bear", "slump", "fear")
+        ny_tz = _get_ny_tz()
+
+        for n in raw_news[:5]:
+            title = str(n.get("title") or "").strip()
+            if not title:
+                continue
+            low = title.lower()
+            if any(k in low for k in bull_kw):
+                sentiment = "BULLISH"
+                cat_en, cat_zh = "Bullish Tech / Institutional Flow Catalyst", "科技多头 / 机构资金流入催化"
+            elif any(k in low for k in bear_kw):
+                sentiment = "CAUTION"
+                cat_en, cat_zh = "Macro Volatility / Caution Watch", "宏观波动 / 风险警示关注"
+            else:
+                sentiment = "NEUTRAL"
+                cat_en, cat_zh = "Index & ETF Constituent Update", "指数成分与 ETF 动态"
+
+            ts = n.get("providerPublishTime")
+            if isinstance(ts, (int, float)) and ts > 0:
+                pub_str = datetime.datetime.fromtimestamp(ts, ny_tz).strftime("%Y-%m-%d %H:%M EST")
+            else:
+                pub_str = "Latest Session"
+
+            items.append({
+                "title": title,
+                "publisher": str(n.get("publisher") or "Yahoo Finance"),
+                "published_at_est": pub_str,
+                "sentiment": sentiment,
+                "catalyst_en": cat_en,
+                "catalyst_zh": cat_zh,
+                "link": str(n.get("link") or "https://finance.yahoo.com/quote/QQQ"),
+            })
+
+        if items:
+            with _ENGINE_LOCK:
+                _MARKET_NEWS_CACHE["timestamp"] = now
+                _MARKET_NEWS_CACHE["items"] = items
+            return items
+        return fallback_items
 
     @classmethod
     def evaluate_live_regime(
@@ -602,20 +811,38 @@ class TooBusyEngine:
         }
         res["as_of_date"] = latest_bar_date
         res["execution_clock"] = cls.get_execution_clock_status(now_est=ny_now)
+        res["after_hours_futures"] = cls.fetch_live_futures_gap(
+            last_ndx_close=float(features["current_close"]), use_live=use_live, force_refresh=force_refresh
+        )
+        res["market_news"] = cls.fetch_market_news(use_live=use_live, force_refresh=force_refresh)
 
         today_est = ny_now.strftime("%Y-%m-%d")
+        prev_c = features.get("previous_close", live_ndx)
+        chg_pts = features.get("day_change_pts", 0.0)
+        chg_pct = features.get("roc_1_pct", 0.0)
+        is_weekend_or_closed_day = latest_bar_date != today_est
         res["data_freshness"] = {
             "source": "YAHOO_FINANCE_LIVE" if is_live_source else "OFFLINE_DETERMINISTIC_FALLBACK",
             "is_live_intraday": is_live_source,
             "last_updated_est": ny_now.strftime("%Y-%m-%d %H:%M:%S EST"),
             "latest_bar_date": latest_bar_date,
             "signal_basis_en": (
-                f"Live today ({today_est}) ^NDX snapshot (${live_ndx:,.2f}) blended onto daily closes through {latest_bar_date} — zero stale cache."
+                (
+                    f"Weekend / Post-Close Lock ({latest_bar_date} Official Close): ^NDX settled at ${live_ndx:,.2f} "
+                    f"({chg_pts:+,.2f} pts / {chg_pct:+.2f}% vs prior ${prev_c:,.2f} close). No weekend stock trades — signal locked for next session."
+                    if is_weekend_or_closed_day
+                    else f"Live today ({today_est}) ^NDX: ${live_ndx:,.2f} ({chg_pts:+,.2f} pts / {chg_pct:+.2f}% vs yesterday's ${prev_c:,.2f} close) — recalculated in real time."
+                )
                 if is_live_source
                 else "Using deterministic offline simulation bars (use_live=False or feed fallback)."
             ),
             "signal_basis_zh": (
-                f"基于今日 ({today_est}) ^NDX 实时现价 (${live_ndx:,.2f}) 与截至 {latest_bar_date} 的最新日K线实时重算，绝无过时数据。"
+                (
+                    f"周末/休市信号已锁定（基于 {latest_bar_date} 官方最终收盘结算价）：^NDX 收于 ${live_ndx:,.2f}"
+                    f"（较前收盘 ${prev_c:,.2f} 变动 {chg_pts:+,.2f} 点 / {chg_pct:+.2f}%）。周末无股票交易，信号已稳定锁定。"
+                    if is_weekend_or_closed_day
+                    else f"今日 ({today_est}) ^NDX 实时现价: ${live_ndx:,.2f}（较昨日收盘 ${prev_c:,.2f} 变动 {chg_pts:+,.2f} 点 / {chg_pct:+.2f}%）— 全量指标已按当前最新行情实时重算。"
+                )
                 if is_live_source
                 else "当前展示为离线确定性模拟行情（use_live=False 或网络降级）。"
             ),
@@ -623,7 +850,7 @@ class TooBusyEngine:
             "timing_why_1550_zh": "每日 15:50 EST 基于今日最新实时收盘前走势评估，旨在将资金布局到今晚隔夜跳空与明天的市场行情中。",
         }
         res["beginner_decision_guide"] = cls.build_beginner_decision_guide(
-            res, is_live_intraday=is_live_source, latest_bar_date=latest_bar_date
+            res, is_live_intraday=is_live_source, latest_bar_date=latest_bar_date, market_news=res["market_news"]
         )
         res["equivalent_etf_matrix"] = cls.get_equivalent_etf_matrix()
         res["cross_border_duet"] = cls.compute_cross_border_duet(

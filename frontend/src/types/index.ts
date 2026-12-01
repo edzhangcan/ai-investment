@@ -967,6 +967,40 @@ export interface TooBusyExecutionTimelineExplainer {
   honest_lag_note_zh?: string;
 }
 
+export interface TooBusyMarketNewsItem {
+  title: string;
+  publisher: string;
+  published_at_est: string;
+  sentiment: 'BULLISH' | 'CAUTION' | 'NEUTRAL' | string;
+  catalyst_en: string;
+  catalyst_zh: string;
+  link: string;
+}
+
+export interface TooBusyProposalMetricDriver {
+  id: string;
+  badge_en: string;
+  badge_zh: string;
+  title_en: string;
+  title_zh: string;
+  metric_value: string;
+  why_en: string;
+  why_zh: string;
+}
+
+export interface TooBusyProposalRationale {
+  headline_en: string;
+  headline_zh: string;
+  executive_summary_en: string;
+  executive_summary_zh: string;
+  weekend_settlement_explainer_en: string;
+  weekend_settlement_explainer_zh: string;
+  metric_drivers: TooBusyProposalMetricDriver[];
+  news_note_en: string;
+  news_note_zh: string;
+  news_items: TooBusyMarketNewsItem[];
+}
+
 export interface TooBusyBeginnerDecisionGuide {
   recommended_strategy?: {
     mode?: string;
@@ -1000,6 +1034,17 @@ export interface TooBusyBeginnerDecisionGuide {
       today_target_en?: string;
       today_target_zh?: string;
     };
+    core_1x_track?: {
+      mode?: string;
+      badge_en?: string;
+      badge_zh?: string;
+      title_en?: string;
+      title_zh?: string;
+      why_en?: string;
+      why_zh?: string;
+      today_target_en?: string;
+      today_target_zh?: string;
+    };
   };
   execution_timeline_explainer?: TooBusyExecutionTimelineExplainer;
   action_verdict: {
@@ -1011,6 +1056,7 @@ export interface TooBusyBeginnerDecisionGuide {
     analogy_en: string;
     analogy_zh: string;
   };
+  proposal_rationale?: TooBusyProposalRationale;
   key_signals_checklist: TooBusyKeySignalItem[];
 }
 
@@ -1087,10 +1133,19 @@ export interface TooBusySubStrategyItem {
   name_en: string;
   name_zh: string;
   category: string;
-  status: 'ACTIVE' | 'ACTIVE_TRIM' | 'STANDBY' | string;
+  status: string;
+  tag_tone?: 'GREEN' | 'SKY' | 'AMBER' | 'ROSE' | 'MUTED' | string;
+  tag_label_en?: string;
+  tag_label_zh?: string;
   status_human_en?: string;
   status_human_zh?: string;
   weight_pct: number;
+  potential_weight_pct?: number;
+  target_vehicle?: string;
+  mode_badge_en?: string;
+  mode_badge_zh?: string;
+  next_trigger_en?: string;
+  next_trigger_zh?: string;
   effect_label: string;
   telemetry: string;
   rule_en: string;
@@ -1121,6 +1176,8 @@ export interface TooBusyRegimeResponse {
   };
   features: {
     current_close: number;
+    previous_close?: number;
+    day_change_pts?: number;
     sma_20: number;
     sma_50: number;
     sma_250: number;
@@ -1146,6 +1203,18 @@ export interface TooBusyRegimeResponse {
   pdt_exemption_note_en: string;
   pdt_exemption_note_zh: string;
   data_freshness?: TooBusyDataFreshness;
+  after_hours_futures?: {
+    symbol: string;
+    futures_price: number;
+    reference_close: number;
+    futures_change_pct: number;
+    implied_ndx_open: number;
+    implied_tqqq_gap_pct: number;
+    implied_sqqq_gap_pct: number;
+    squeeze_warning_active: boolean;
+    warning_en: string;
+    warning_zh: string;
+  };
   beginner_decision_guide?: TooBusyBeginnerDecisionGuide;
   equivalent_etf_matrix?: TooBusyEquivalentEtfMatrix;
   cross_border_duet?: TooBusyCrossBorderDuet;
@@ -1174,6 +1243,8 @@ export interface TooBusyRebalancePayload {
   current_cash_etf_shares: number;
   hysteresis_pct: number;
   opened_intraday_today: boolean;
+  override_target_long_pct?: number | null;
+  override_target_short_pct?: number | null;
   lang?: string;
   use_live?: boolean;
   force_refresh?: boolean;
@@ -1256,6 +1327,18 @@ export interface TooBusyDailyAdviceResponse {
   total_equity: number;
   pdt_status: string;
   data_freshness?: TooBusyDataFreshness;
+  after_hours_futures?: {
+    symbol: string;
+    futures_price: number;
+    reference_close: number;
+    futures_change_pct: number;
+    implied_ndx_open: number;
+    implied_tqqq_gap_pct: number;
+    implied_sqqq_gap_pct: number;
+    squeeze_warning_active: boolean;
+    warning_en: string;
+    warning_zh: string;
+  };
   beginner_decision_guide?: TooBusyBeginnerDecisionGuide;
 }
 

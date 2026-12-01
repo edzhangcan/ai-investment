@@ -25,11 +25,11 @@ export const ProvenanceBadge: React.FC<ProvenanceBadgeProps> = ({
     return (
       <span
         title={`Live feed verified via ${provider}${provenance.fetched_at ? ` as of ${provenance.fetched_at}` : ''}`}
-        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition-colors bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800 ${className}`}
+        className={`prism-badge-positive inline-flex items-center gap-1.5 text-xs ${className}`}
       >
-        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-        <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
-        <span>{compact ? 'LIVE' : `LIVE • ${provider}`}</span>
+        <span aria-hidden="true">●</span>
+        <CheckCircle2 className="w-3 h-3 shrink-0" />
+        <span>{compact ? 'LIVE' : `LIVE · ${provider}`}</span>
       </span>
     );
   }
@@ -41,10 +41,10 @@ export const ProvenanceBadge: React.FC<ProvenanceBadgeProps> = ({
     return (
       <span
         title={`Cached data from ${provider}${staleness ? ` (${staleness})` : ''}`}
-        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition-colors bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-800 ${className}`}
+        className={`prism-badge-warning inline-flex items-center gap-1.5 text-xs ${className}`}
       >
-        <Clock className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
-        <span>{compact ? 'CACHED' : `CACHED • ${provider}${staleness ? ` (${staleness})` : ''}`}</span>
+        <Clock className="w-3 h-3 shrink-0" />
+        <span>{compact ? 'CACHED' : `CACHED · ${provider}${staleness ? ` (${staleness})` : ''}`}</span>
       </span>
     );
   }
@@ -53,9 +53,9 @@ export const ProvenanceBadge: React.FC<ProvenanceBadgeProps> = ({
   return (
     <span
       title={warning || 'Simulated synthetic fallback data. Ground-truth filing verification recommended.'}
-      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition-colors bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/40 dark:text-rose-400 dark:border-rose-800 cursor-help ${className}`}
+      className={`prism-badge-brand inline-flex items-center gap-1.5 text-xs cursor-help ${className}`}
     >
-      <AlertTriangle className="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0" />
+      <AlertTriangle className="w-3 h-3 shrink-0" />
       <span>{compact ? 'FALLBACK' : 'SIMULATED FALLBACK'}</span>
     </span>
   );

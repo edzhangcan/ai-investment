@@ -48,14 +48,14 @@ export class ErrorBoundary extends Component<Props, State> {
             </div>
 
             {this.state.error && (
-              <div className="prism-surface-subtle p-3.5 text-left font-mono text-[11px] text-negative overflow-x-auto max-h-32">
+              <div className="prism-surface-subtle p-3.5 text-left font-mono text-xs text-negative overflow-x-auto max-h-32">
                 {this.state.error.message}
               </div>
             )}
 
             <button
               onClick={this.handleReset}
-              className="w-full py-3 bg-brand hover:opacity-90 text-white font-extrabold rounded-2xl text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+              className="w-full py-3 bg-brand hover:bg-brand-hover text-white font-semibold rounded-[4px] text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <RefreshCw className="w-4 h-4" />
               <span>Reload Application</span>

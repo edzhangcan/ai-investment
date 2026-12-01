@@ -19,17 +19,17 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({ className = '', showLa
       type="button"
       aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
       title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-      className={`h-8 relative inline-flex items-center justify-center gap-2 px-3 rounded-xl border text-xs font-bold transition-all duration-200 cursor-pointer active:scale-95 shrink-0 bg-surface border-border-subtle hover:border-brand text-content-primary hover:text-brand shadow-sm ${className}`}
+      className={`h-8 relative inline-flex items-center justify-center gap-2 px-3 rounded border text-xs font-medium transition-colors cursor-pointer shrink-0 bg-surface border-border-subtle hover:border-border-strong text-content-primary ${className}`}
     >
-      <div className="relative w-4 h-4 flex items-center justify-center shrink-0">
+      <div className="relative w-3.5 h-3.5 flex items-center justify-center shrink-0">
         {isDark ? (
-          <Sun className="w-4 h-4 text-amber-400 transition-transform duration-300 rotate-0 hover:rotate-45" />
+          <Sun className="w-3.5 h-3.5 text-brand" />
         ) : (
-          <Moon className="w-4 h-4 text-brand transition-transform duration-300 -rotate-12 hover:rotate-0" />
+          <Moon className="w-3.5 h-3.5 text-content-secondary" />
         )}
       </div>
       {showLabel && (
-        <span className="hidden sm:inline font-semibold">
+        <span className="hidden sm:inline">
           {isDark ? t.themeDark : t.themeLight}
         </span>
       )}

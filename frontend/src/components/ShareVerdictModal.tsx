@@ -120,22 +120,22 @@ ${bear.downside_risk ? `> **${t.keyDownsideRisk}:** ${bear.downside_risk}\n` : '
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-fade-in">
       {/* Solid Opaque Container */}
       <div 
-        className="relative w-full max-w-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 md:p-8 shadow-2xl overflow-hidden max-h-[90vh] overflow-y-auto z-10 transition-colors duration-150"
+        className="relative w-full max-w-3xl prism-modal-content p-6 md:p-8 overflow-hidden max-h-[90vh] overflow-y-auto z-10 transition-colors duration-150"
         role="dialog"
         aria-modal="true"
         aria-labelledby="share-verdict-title"
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 pb-4 border-b border-border-subtle mb-5">
+        <div className="flex items-start justify-between gap-4 pb-4 border-b-2 border-border-ink mb-5">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800 rounded-2xl text-brand shrink-0">
+            <div className="p-2.5 prism-badge-brand rounded-[6px] shrink-0">
               <Scale className="w-6 h-6" />
             </div>
             <div>
-              <h2 id="share-verdict-title" className="text-lg md:text-xl font-black text-content-primary tracking-tight">
+              <h2 id="share-verdict-title" className="text-lg md:text-xl font-semibold text-content-primary tracking-tight font-editorial">
                 {t.shareVerdictModalTitle}
               </h2>
               <p className="text-xs text-content-muted mt-0.5 font-medium">
@@ -145,7 +145,7 @@ ${bear.downside_risk ? `> **${t.keyDownsideRisk}:** ${bear.downside_risk}\n` : '
           </div>
           <button
             onClick={onClose}
-            className="p-2 text-content-muted hover:text-content-primary rounded-xl hover:bg-surface-subtle transition-colors cursor-pointer"
+            className="p-2 text-content-muted hover:text-content-primary rounded-[4px] hover:bg-surface-subtle transition-colors cursor-pointer"
             aria-label="Close dialog"
           >
             <X className="w-5 h-5" />
@@ -156,9 +156,9 @@ ${bear.downside_risk ? `> **${t.keyDownsideRisk}:** ${bear.downside_risk}\n` : '
         <div className="flex items-center gap-2 mb-4">
           <button
             onClick={() => setActiveTab('preview')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-[4px] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
               activeTab === 'preview'
-                ? 'bg-brand text-white shadow-sm'
+                ? 'bg-brand text-white'
                 : 'bg-surface hover:bg-surface-subtle text-content-secondary border border-border-subtle'
             }`}
           >
@@ -167,9 +167,9 @@ ${bear.downside_risk ? `> **${t.keyDownsideRisk}:** ${bear.downside_risk}\n` : '
           </button>
           <button
             onClick={() => setActiveTab('markdown')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-[4px] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
               activeTab === 'markdown'
-                ? 'bg-brand text-white shadow-sm'
+                ? 'bg-brand text-white'
                 : 'bg-surface hover:bg-surface-subtle text-content-secondary border border-border-subtle'
             }`}
           >
@@ -182,12 +182,12 @@ ${bear.downside_risk ? `> **${t.keyDownsideRisk}:** ${bear.downside_risk}\n` : '
         {activeTab === 'preview' ? (
           <div className="space-y-4 text-content-primary">
             {/* Overview Strip */}
-            <div className="p-3.5 bg-surface-subtle border border-border-subtle rounded-2xl flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="p-3.5 prism-surface-subtle flex flex-wrap items-center justify-between gap-3 text-xs">
               <div className="flex items-center gap-2.5">
-                <span className="font-mono font-bold text-sm text-brand px-2.5 py-0.5 bg-brand-subtle rounded-lg">
+                <span className="font-mono font-semibold text-sm text-brand px-2.5 py-0.5 bg-brand-bg rounded-[4px]">
                   {symbol}
                 </span>
-                <span className="font-bold text-content-primary">
+                <span className="font-semibold text-content-primary">
                   {companyName}
                 </span>
               </div>
@@ -205,24 +205,24 @@ ${bear.downside_risk ? `> **${t.keyDownsideRisk}:** ${bear.downside_risk}\n` : '
             {/* Bull vs Bear Debate Cards */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Bull Case */}
-              <div className="prism-surface-subtle p-4 border-l-4 border-l-positive shadow-sm flex flex-col justify-between">
+              <div className="prism-card p-4 border-positive-border flex flex-col justify-between">
                 <div>
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-positive mb-2.5 pb-2 border-b border-border-subtle">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-positive mb-2.5 pb-2 border-b border-border-subtle">
                     <Award className="w-4 h-4" />
                     <span>{t.shareVerdictHeaderBull}</span>
                   </div>
-                  <ul className="space-y-2 text-xs text-content-secondary mb-3">
+                  <ul className="space-y-2 text-xs text-content-secondary mb-3 font-editorial">
                     {(bull.key_points || ["High Free Cash Flow conversion", "Dominant market leadership position"]).map((pt: string, idx: number) => (
                       <li key={idx} className="flex items-start gap-2">
-                        <span className="text-positive font-bold">•</span>
+                        <span className="text-positive font-semibold">•</span>
                         <span>{pt}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
                 {bull.upside_catalyst && (
-                  <div className="prism-badge-positive p-2.5 rounded-lg text-xs mt-2">
-                    <span className="font-bold block mb-0.5 flex items-center gap-1">
+                  <div className="prism-badge-positive p-2.5 rounded-[4px] text-xs mt-2">
+                    <span className="font-semibold block mb-0.5 flex items-center gap-1">
                       <ArrowUpRight className="w-3.5 h-3.5" /> {t.keyUpsideCatalyst}:
                     </span>
                     <span className="font-medium text-content-primary">{bull.upside_catalyst}</span>
@@ -231,24 +231,24 @@ ${bear.downside_risk ? `> **${t.keyDownsideRisk}:** ${bear.downside_risk}\n` : '
               </div>
 
               {/* Bear Case */}
-              <div className="prism-surface-subtle p-4 border-l-4 border-l-negative shadow-sm flex flex-col justify-between">
+              <div className="prism-card p-4 border-brand-border flex flex-col justify-between">
                 <div>
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-negative mb-2.5 pb-2 border-b border-border-subtle">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-negative mb-2.5 pb-2 border-b border-border-subtle">
                     <ShieldAlert className="w-4 h-4" />
                     <span>{t.shareVerdictHeaderBear}</span>
                   </div>
-                  <ul className="space-y-2 text-xs text-content-secondary mb-3">
+                  <ul className="space-y-2 text-xs text-content-secondary mb-3 font-editorial">
                     {(bear.key_points || ["Macro headwinds & interest rate sensitivity", "Competitive margin compression risks"]).map((pt: string, idx: number) => (
                       <li key={idx} className="flex items-start gap-2">
-                        <span className="text-negative font-bold">•</span>
+                        <span className="text-negative font-semibold">•</span>
                         <span>{pt}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
                 {bear.downside_risk && (
-                  <div className="prism-badge-negative p-2.5 rounded-lg text-xs mt-2">
-                    <span className="font-bold block mb-0.5 flex items-center gap-1">
+                  <div className="prism-badge-negative p-2.5 rounded-[4px] text-xs mt-2">
+                    <span className="font-semibold block mb-0.5 flex items-center gap-1">
                       <ShieldAlert className="w-3.5 h-3.5" /> {t.keyDownsideRisk}:
                     </span>
                     <span className="font-medium text-content-primary">{bear.downside_risk}</span>
@@ -258,38 +258,38 @@ ${bear.downside_risk ? `> **${t.keyDownsideRisk}:** ${bear.downside_risk}\n` : '
             </div>
 
             {/* CIO Final Verdict Banner */}
-            <div className="prism-surface-subtle p-4 border-l-4 border-l-brand shadow-sm">
-              <div className="flex items-center justify-between mb-2">
+            <div className="prism-card p-4 border-border-ink">
+              <div className="flex items-center justify-between mb-2 pb-2 border-b-2 border-border-ink">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-content-primary flex items-center gap-1.5">
+                  <span className="text-xs font-semibold text-content-primary flex items-center gap-1.5 font-editorial">
                     <Award className="w-4 h-4 text-brand" />
                     <span>{t.shareVerdictHeaderCIO}:</span>
                   </span>
-                  <span className="text-xs font-extrabold text-positive">{cio.verdict || "ACCUMULATE ON PULLBACKS"}</span>
+                  <span className="text-xs font-semibold text-positive">{cio.verdict || "ACCUMULATE ON PULLBACKS"}</span>
                 </div>
-                <span className="text-xs font-bold text-content-secondary">
+                <span className="text-xs font-semibold text-content-secondary">
                   {t.riskReward}: <span className="text-brand font-mono">{typeof cio.risk_reward_ratio === 'number' ? cio.risk_reward_ratio.toFixed(1) : (cio.risk_reward_ratio ?? '2.1')}:1</span>
                 </span>
               </div>
 
-              <p className="text-xs text-content-primary leading-relaxed font-medium mb-3">
+              <p className="text-xs text-content-primary leading-relaxed font-normal font-editorial mb-3">
                 {cio.judge_summary || "Ground-truth audit confirms solid FCF conversion and wide economic moat, supporting disciplined DCA allocation."}
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs border-t border-border-subtle pt-2.5">
                 <div className="text-content-secondary">
                   <span className="text-content-muted">{t.recommendedBuyBracket}:</span>
-                  <span className="font-bold text-warning"> {buyRange}</span>
+                  <span className="font-semibold font-mono text-warning"> {buyRange}</span>
                 </div>
                 <div className="text-content-secondary">
                   <span className="text-content-muted">{t.positionSizing}:</span>
-                  <span className="font-semibold text-positive"> {cio.position_sizing_advice || "3.5% Portfolio Max Weight"}</span>
+                  <span className="font-semibold font-mono text-positive"> {cio.position_sizing_advice || "3.5% Portfolio Max Weight"}</span>
                 </div>
               </div>
             </div>
 
             {/* Attribution Footnote */}
-            <div className="p-3 bg-sky-50/50 dark:bg-sky-950/20 border border-sky-200/60 dark:border-sky-800/60 rounded-xl text-xs text-content-muted flex items-center justify-between">
+            <div className="p-3 bg-brand-bg border border-brand-border rounded-[6px] text-xs text-content-muted flex items-center justify-between">
               <span className="flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-brand" />
                 <span>{t.shareVerdictAttribution}</span>
@@ -311,7 +311,7 @@ ${bear.downside_risk ? `> **${t.keyDownsideRisk}:** ${bear.downside_risk}\n` : '
             <textarea
               readOnly
               value={markdownText}
-              className="w-full h-80 font-mono text-xs p-4 bg-slate-900 dark:bg-slate-950 text-slate-100 rounded-2xl border border-border-subtle leading-relaxed resize-none focus:outline-none focus:ring-1 focus:ring-brand select-all"
+              className="w-full h-80 font-mono text-xs p-4 bg-[#161514] text-[#EFEEE8] rounded-[6px] border border-border-subtle leading-relaxed resize-none focus:outline-none focus:ring-1 focus:ring-brand select-all"
             />
           </div>
         )}

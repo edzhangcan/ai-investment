@@ -223,61 +223,59 @@ export const MacroDashboard: React.FC<MacroDashboardProps> = ({
 
   return (
     <div className="prism-card p-6 md:p-8 mb-8">
-      {/* Header Bar with Market Switcher */}
-      <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 mb-6 pb-6 border-b border-border-subtle">
+      {/* Editorial Masthead Bar with Market Switcher */}
+      <div className="prism-section-head flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2.5 mb-1.5">
-            <span className="p-2 prism-badge-positive rounded-xl">
-              <Globe className="w-5 h-5" />
-            </span>
-            <h2 className="text-xl md:text-2xl font-black text-content-primary">
+          <div className="flex items-center gap-2.5 mb-1">
+            <Globe className="w-5 h-5 text-brand shrink-0" />
+            <h2 className="text-xl md:text-2xl font-semibold text-content-primary">
               {t.macroTitle}
             </h2>
-            <span className="text-xl">{isCA ? '🇨🇦' : '🇺🇸'}</span>
+            <span className="prism-badge-neutral text-xs">{isCA ? 'CA' : 'US'}</span>
           </div>
-          <p className="text-xs text-content-muted">
+          <p className="text-xs md:text-sm text-content-secondary">
             {isCA ? t.caMarketDesc : t.usMarketDesc}
           </p>
         </div>
 
         {/* Market Switcher & Refresh Controls */}
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           {/* Segmented Country Selector */}
-          <div className="flex items-center p-1 bg-surface-subtle border border-border-subtle rounded-xl shadow-2xs">
+          <div className="flex items-center p-1 bg-surface-subtle border border-border-subtle rounded text-xs">
             <button
               type="button"
               onClick={() => handleCountrySwitch('US')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded font-medium transition-colors cursor-pointer flex items-center gap-1.5 ${
                 !isCA
-                  ? 'bg-brand text-white shadow-sm'
+                  ? 'bg-brand text-white'
                   : 'text-content-secondary hover:text-content-primary hover:bg-surface'
               }`}
             >
-              <span>🇺🇸</span>
+              <span className="font-mono">US</span>
               <span>{t.macroMarketUS}</span>
             </button>
             <button
               type="button"
               onClick={() => handleCountrySwitch('CA')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded font-medium transition-colors cursor-pointer flex items-center gap-1.5 ${
                 isCA
-                  ? 'bg-brand text-white shadow-sm'
+                  ? 'bg-brand text-white'
                   : 'text-content-secondary hover:text-content-primary hover:bg-surface'
               }`}
             >
-              <span>🇨🇦</span>
+              <span className="font-mono">CA</span>
               <span>{t.macroMarketCA}</span>
             </button>
           </div>
 
           {/* Cycle Stage Badge */}
-          <span className="prism-badge-brand text-xs flex items-center gap-1.5 shadow-sm">
+          <span className="prism-badge-brand text-xs flex items-center gap-1.5">
             <TrendingUp className="w-3.5 h-3.5" />
             <span>{macroData.cycle_stage}</span>
           </span>
 
           {/* Central Bank Sentiment Badge */}
-          <span className="prism-badge-neutral text-xs flex items-center gap-1.5 shadow-sm">
+          <span className="prism-badge-neutral text-xs flex items-center gap-1.5">
             <Building2 className="w-3.5 h-3.5 text-brand" />
             <span>{isCA ? 'BoC' : 'Fed'}: {activeSentiment.tone}</span>
           </span>
@@ -286,55 +284,53 @@ export const MacroDashboard: React.FC<MacroDashboardProps> = ({
           <button
             type="button"
             onClick={() => setShowSpeechStreamer(!showSpeechStreamer)}
-            className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+            className={`px-3 py-1.5 rounded text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 border ${
               showSpeechStreamer
-                ? 'bg-brand/10 border border-brand/30 text-brand shadow-sm'
-                : 'prism-surface-subtle border border-border-subtle text-content-muted hover:text-content-primary'
+                ? 'bg-brand-bg border-brand-border text-brand-text'
+                : 'bg-surface-subtle border-border-subtle text-content-secondary hover:text-content-primary'
             }`}
           >
-            <Radio className={`w-3.5 h-3.5 ${showSpeechStreamer ? 'animate-pulse text-brand' : ''}`} />
+            <Radio className={`w-3.5 h-3.5 ${showSpeechStreamer ? 'text-brand' : ''}`} />
             <span>{isZh ? (showSpeechStreamer ? '收起发言评估' : '央行发言按需评估') : language === 'hybrid' ? (showSpeechStreamer ? '收起评估 (Hide NLP)' : '按需评估 (Speech NLP)') : (showSpeechStreamer ? 'Hide Speech NLP' : 'On-Demand Speech NLP')}</span>
           </button>
         </div>
       </div>
 
       {/* Cycle Stage Plain Explanation Banner */}
-      <div className="p-4 rounded-2xl mb-6 border text-xs leading-relaxed font-medium transition-all prism-surface-subtle text-content-secondary">
-        <div className="flex items-center gap-2 font-bold mb-1 text-content-primary">
-          <CheckCircle2 className="w-4 h-4 text-positive" />
+      <div className="p-4 rounded mb-6 border border-border-subtle bg-surface-subtle">
+        <div className="flex items-center gap-2 text-sm font-semibold mb-1.5 text-content-primary">
+          <CheckCircle2 className="w-4 h-4 text-positive shrink-0" />
           <span>
             <BilingualHoverCard termKey="MacroCycle">
               {t.cycleStage}
-            </BilingualHoverCard>: <span className="text-positive font-bold">{macroData.cycle_stage}</span> ({isCA ? 'Canada' : 'United States'})
+            </BilingualHoverCard>: <span className="text-positive">{macroData.cycle_stage}</span> ({isCA ? 'Canada' : 'United States'})
           </span>
         </div>
-        <p className="text-content-secondary">{macroData.plain_explanation}</p>
+        <p className="text-sm text-content-secondary leading-relaxed">{macroData.plain_explanation}</p>
       </div>
 
       {/* On-Demand Central Bank Policy Speech NLP Assessment Add-On (PL-732.2) */}
       {!showSpeechStreamer ? (
         <div
           data-testid="cb-speech-on-demand-card"
-          className="mb-6 prism-surface-subtle border border-border-subtle hover:border-brand/40 rounded-2xl px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all"
+          className="mb-6 bg-surface border border-border-subtle hover:border-border-strong rounded px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors"
         >
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-xl bg-brand/10 border border-brand/20 text-brand shrink-0">
-              <Radio className="w-4 h-4" />
-            </div>
+          <div className="flex items-start gap-3">
+            <Radio className="w-4 h-4 text-brand mt-1 shrink-0" />
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-xs font-extrabold text-content-primary">
+                <h3 className="text-sm font-semibold text-content-primary">
                   {isZh
                     ? '央行政策声明按需 NLP 评估服务 (Fed & BoC)'
                     : 'Central Bank Policy Speech NLP Assessment'}
-                </span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider prism-badge-brand">
+                </h3>
+                <span className="prism-badge-brand text-xs">
                   {isZh
-                    ? '按需服务 • 季度/议息周期'
-                    : 'On-Demand Add-On • Quarterly / FOMC / BoC Cycle'}
+                    ? '按需服务 · 季度/议息周期'
+                    : 'On-Demand · Quarterly / FOMC / BoC'}
                 </span>
               </div>
-              <p className="text-[11px] text-content-muted mt-0.5 leading-relaxed">
+              <p className="text-xs md:text-sm text-content-secondary mt-1 leading-relaxed">
                 {isZh
                   ? '货币政策声明按季度或议息周期更新；点击右侧按钮按需拉取最新美联储与加拿大央行逐句鹰鸽评分及资产定调。'
                   : 'Policy statements update on a quarterly / FOMC / BoC cadence. Click to run on-demand hawkish/dovish NLP sentence scoring and latest market impact assessment.'}
@@ -345,7 +341,7 @@ export const MacroDashboard: React.FC<MacroDashboardProps> = ({
             type="button"
             data-testid="launch-cb-speech-assessment-btn"
             onClick={() => setShowSpeechStreamer(true)}
-            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-brand/10 hover:bg-brand/20 text-brand border border-brand/30 transition-all flex items-center gap-2 shrink-0 self-start sm:self-center cursor-pointer"
+            className="px-3.5 py-2 rounded text-xs font-medium bg-brand hover:bg-brand-hover text-white transition-colors flex items-center gap-2 shrink-0 self-start sm:self-center cursor-pointer"
           >
             <Radio className="w-3.5 h-3.5" />
             <span>{isZh ? '获取最新央行评估' : 'Get Latest Speech Assessment'}</span>
@@ -354,7 +350,7 @@ export const MacroDashboard: React.FC<MacroDashboardProps> = ({
       ) : (
         <Suspense
           fallback={
-            <div className="mb-6 prism-surface-subtle border border-brand/25 rounded-2xl p-6 text-center text-xs text-content-muted animate-pulse">
+            <div className="mb-6 bg-surface-subtle border border-border-subtle rounded p-6 text-center text-xs text-content-muted">
               {isZh ? '正在按需加载央行发言 NLP 评估服务...' : 'Loading On-Demand Central Bank Speech NLP Service...'}
             </div>
           }
@@ -363,7 +359,7 @@ export const MacroDashboard: React.FC<MacroDashboardProps> = ({
             <button
               type="button"
               onClick={() => setShowSpeechStreamer(false)}
-              className="text-[11px] font-bold text-content-muted hover:text-content-primary cursor-pointer underline decoration-dotted underline-offset-2"
+              className="text-xs font-medium text-content-muted hover:text-content-primary cursor-pointer underline decoration-dotted underline-offset-2"
             >
               {isZh ? '收起央行语音流服务' : 'Collapse Speech Assessment Service'}
             </button>
@@ -372,50 +368,45 @@ export const MacroDashboard: React.FC<MacroDashboardProps> = ({
         </Suspense>
       )}
 
-
       {/* Big Picture Macro & 4-Layer Gold Board */}
       <div className="mb-8">
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <span className="p-1.5 prism-badge-brand rounded-lg">
-              <Compass className="w-4 h-4 text-brand" />
-            </span>
-            <div>
-              <h3 className="text-sm font-extrabold text-content-primary">
-                {isCA
-                  ? (language === 'zh'
-                      ? '加股大局观与黄金商品看板 (Canadian Macro & Resource Gold Board)'
-                      : 'Canadian Macro & Resource Gold Board')
-                  : (language === 'zh'
-                      ? '美股大局观与黄金拓扑看板 (Big Picture Macro & 4-Layer Gold Board)'
-                      : 'Big Picture Macro & 4-Layer Gold Board')}
-              </h3>
-              <p className="text-[11px] text-content-muted">
-                {isCA
-                  ? (language === 'zh'
-                      ? '宏观水位：多伦多TSX综指修正估值、全社会股票配置权重 (AIAE)、加股股权风险溢价 (ERP) 与加元对冲'
-                      : 'TSX modified valuation, Canadian household equity allocation, TSX equity risk premium, and CAD debasement hedge')
-                  : (language === 'zh'
-                      ? '宏观水位：央行资产负债表扩张修正、全社会股票配置权重 (AIAE)、股权风险溢价 (ERP) 与财政主导黄金脱钩'
-                      : 'Macro liquidity, household asset allocation, equity risk premium, and fiscal dominance sovereign gold dynamics')}
-              </p>
-            </div>
+        <div className="prism-section-head flex items-start gap-2.5">
+          <Compass className="w-4 h-4 text-brand mt-1 shrink-0" />
+          <div>
+            <h3 className="text-base font-semibold text-content-primary">
+              {isCA
+                ? (language === 'zh'
+                    ? '加股大局观与黄金商品看板 (Canadian Macro & Resource Gold Board)'
+                    : 'Canadian Macro & Resource Gold Board')
+                : (language === 'zh'
+                    ? '美股大局观与黄金拓扑看板 (Big Picture Macro & 4-Layer Gold Board)'
+                    : 'Big Picture Macro & 4-Layer Gold Board')}
+            </h3>
+            <p className="text-xs md:text-sm text-content-secondary mt-0.5">
+              {isCA
+                ? (language === 'zh'
+                    ? '宏观水位：多伦多TSX综指修正估值、全社会股票配置权重 (AIAE)、加股股权风险溢价 (ERP) 与加元对冲'
+                    : 'TSX modified valuation, Canadian household equity allocation, TSX equity risk premium, and CAD debasement hedge')
+                : (language === 'zh'
+                    ? '宏观水位：央行资产负债表扩张修正、全社会股票配置权重 (AIAE)、股权风险溢价 (ERP) 与财政主导黄金脱钩'
+                    : 'Macro liquidity, household asset allocation, equity risk premium, and fiscal dominance sovereign gold dynamics')}
+            </p>
           </div>
         </div>
 
         {/* 3 Valuation & Allocation Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
           {/* Card 1: Modified Buffett Indicator */}
-          <div className="prism-surface-subtle p-4 rounded-2xl border border-border-subtle flex flex-col justify-between shadow-sm">
+          <div className="bg-surface p-4 rounded border border-border-subtle flex flex-col justify-between">
             <div>
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-bold text-content-secondary flex items-center gap-1.5">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <span className="text-xs font-medium text-content-secondary flex items-center gap-1.5">
                   <Scale className="w-3.5 h-3.5 text-brand" />
                   {isCA
                     ? (language === 'zh' ? 'TSX 修正巴菲特指标' : 'TSX Modified Buffett Ratio')
                     : (language === 'zh' ? '修正巴菲特指标' : 'Modified Buffett Indicator')}
                 </span>
-                <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                <span className={`text-xs ${
                   bigPicture.modified_buffett_ratio > 1.8
                     ? 'prism-badge-negative'
                     : bigPicture.modified_buffett_ratio > 1.5
@@ -434,20 +425,20 @@ export const MacroDashboard: React.FC<MacroDashboardProps> = ({
                 </span>
               </div>
               <div className="flex items-baseline gap-2 mb-1">
-                <span className="text-2xl font-black text-content-primary">
+                <span className="text-2xl font-semibold font-mono text-content-primary">
                   {bigPicture.modified_buffett_ratio.toFixed(2)}×
                 </span>
-                <span className="text-xs text-content-muted">
+                <span className="text-xs font-mono text-content-muted">
                   ({bigPicture.modified_buffett_pct.toFixed(1)}%)
                 </span>
               </div>
-              <p className="text-[10px] text-content-muted font-mono mb-2">
+              <p className="text-xs text-content-muted font-mono mb-2.5">
                 {isCA
                   ? `TSX TMC / (GDP + BoC Assets $${bigPicture.boc_assets_billion_cad || 312.4}B CAD)`
                   : `TMC / (GDP + Fed WALCL $${bigPicture.fed_walcl_trillion || 7.12}T)`}
               </p>
             </div>
-            <p className="text-[11px] text-content-secondary leading-relaxed border-t border-border-subtle pt-2">
+            <p className="text-xs md:text-sm text-content-secondary leading-relaxed border-t border-border-subtle pt-2.5">
               {isCA
                 ? (language === 'zh'
                     ? '引入加拿大央行资产负债表 ($312.4B CAD) 与名义 GDP ($3.05T CAD)。多伦多 TSX 综指估值倍数仅 1.15x，显著低于美股，具备深厚安全边际。'
@@ -459,16 +450,16 @@ export const MacroDashboard: React.FC<MacroDashboardProps> = ({
           </div>
 
           {/* Card 2: AIAE Allocation */}
-          <div className="prism-surface-subtle p-4 rounded-2xl border border-border-subtle flex flex-col justify-between shadow-sm">
+          <div className="bg-surface p-4 rounded border border-border-subtle flex flex-col justify-between">
             <div>
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-bold text-content-secondary flex items-center gap-1.5">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <span className="text-xs font-medium text-content-secondary flex items-center gap-1.5">
                   <Layers className="w-3.5 h-3.5 text-brand" />
                   {isCA
                     ? (language === 'zh' ? '加国股票配置权重 (AIAE)' : 'Canadian Equity Ratio (AIAE)')
                     : (language === 'zh' ? '全社会股票配置权重 (AIAE)' : 'Aggregate Equity Ratio (AIAE)')}
                 </span>
-                <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                <span className={`text-xs ${
                   bigPicture.aiae_allocation_pct > 60
                     ? 'prism-badge-negative'
                     : bigPicture.aiae_allocation_pct > 50
@@ -483,20 +474,20 @@ export const MacroDashboard: React.FC<MacroDashboardProps> = ({
                 </span>
               </div>
               <div className="flex items-baseline gap-2 mb-1">
-                <span className="text-2xl font-black text-content-primary">
+                <span className="text-2xl font-semibold font-mono text-content-primary">
                   {bigPicture.aiae_allocation_pct.toFixed(1)}%
                 </span>
                 <span className="text-xs text-content-muted">
                   {language === 'zh' ? '家庭及机构持仓' : 'of Total Financial Assets'}
                 </span>
               </div>
-              <p className="text-[10px] text-content-muted font-mono mb-2">
+              <p className="text-xs text-content-muted font-mono mb-2.5">
                 {isCA
                   ? `Public Debt: $${bigPicture.ca_debt_trillion_cad || 2.25}T · MMF: $${bigPicture.money_market_trillion_cad || 0.38}T CAD`
                   : `Debt: $${bigPicture.us_debt_trillion || 35.46}T · Cash MMF: $${bigPicture.money_market_trillion || 6.42}T`}
               </p>
             </div>
-            <p className="text-[11px] text-content-secondary leading-relaxed border-t border-border-subtle pt-2">
+            <p className="text-xs md:text-sm text-content-secondary leading-relaxed border-t border-border-subtle pt-2.5">
               {isCA
                 ? (language === 'zh'
                     ? '加拿大全社会权益资产权重，搭配高居民杠杆比率 (178.5%)，反映抵押贷款重定价周期对内需板块的制约与资源出口驱动的再平衡。'
@@ -508,16 +499,16 @@ export const MacroDashboard: React.FC<MacroDashboardProps> = ({
           </div>
 
           {/* Card 3: Equity Risk Premium */}
-          <div className="prism-surface-subtle p-4 rounded-2xl border border-border-subtle flex flex-col justify-between shadow-sm">
+          <div className="bg-surface p-4 rounded border border-border-subtle flex flex-col justify-between">
             <div>
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-bold text-content-secondary flex items-center gap-1.5">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <span className="text-xs font-medium text-content-secondary flex items-center gap-1.5">
                   <AlertTriangle className="w-3.5 h-3.5 text-brand" />
                   {isCA
                     ? (language === 'zh' ? 'TSX 股权风险溢价 (ERP)' : 'TSX Equity Risk Premium')
                     : (language === 'zh' ? '股权风险溢价 (ERP)' : 'Equity Risk Premium (ERP)')}
                 </span>
-                <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                <span className={`text-xs ${
                   bigPicture.equity_risk_premium_pct < 0
                     ? 'prism-badge-negative'
                     : bigPicture.equity_risk_premium_pct < 1.5
@@ -530,24 +521,24 @@ export const MacroDashboard: React.FC<MacroDashboardProps> = ({
                 </span>
               </div>
               <div className="flex items-baseline gap-2 mb-1">
-                <span className={`text-2xl font-black ${
+                <span className={`text-2xl font-semibold font-mono ${
                   bigPicture.equity_risk_premium_pct < 0 ? 'text-negative' : 'text-positive'
                 }`}>
                   {bigPicture.equity_risk_premium_pct > 0 ? '+' : ''}{bigPicture.equity_risk_premium_pct.toFixed(2)}%
                 </span>
-                <span className="text-xs text-content-muted">
+                <span className="text-xs font-mono text-content-muted">
                   {isCA
                     ? `vs GoC 10Y ${bigPicture.goc_10y_yield_pct || 3.35}%`
                     : `vs 10Y UST ${bigPicture.dgs10_yield_pct || 4.25}%`}
                 </span>
               </div>
-              <p className="text-[10px] text-content-muted font-mono mb-2">
+              <p className="text-xs text-content-muted font-mono mb-2.5">
                 {isCA
                   ? 'Spread = TSX Earnings Yield (100/15.2) - GoC 10Y Yield'
                   : 'Spread = S&P 500 Yield (100/PE) - 10Y Yield'}
               </p>
             </div>
-            <p className="text-[11px] text-content-secondary leading-relaxed border-t border-border-subtle pt-2">
+            <p className="text-xs md:text-sm text-content-secondary leading-relaxed border-t border-border-subtle pt-2.5">
               {isCA
                 ? (language === 'zh'
                     ? 'TSX 综指市盈率仅 15.2x，提供 6.58% 的盈利收益率，对比加拿大10年期国债 3.35%，具备逾 3% 的稳健正向股权风险溢价缓冲。'
@@ -560,19 +551,17 @@ export const MacroDashboard: React.FC<MacroDashboardProps> = ({
         </div>
 
         {/* Gold & Commodity Board Topology */}
-        <div className="prism-surface-subtle p-5 rounded-2xl border border-amber-500/30 dark:border-amber-500/20 shadow-sm relative overflow-hidden">
+        <div className="bg-surface-subtle p-5 rounded border border-border-strong">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-border-subtle">
-            <div className="flex items-center gap-2">
-              <span className="p-1.5 bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 rounded-lg">
-                <Coins className="w-4 h-4" />
-              </span>
+            <div className="flex items-start gap-2.5">
+              <Coins className="w-4 h-4 text-brand mt-0.5 shrink-0" />
               <div>
-                <h4 className="text-xs font-extrabold text-content-primary">
+                <h4 className="text-sm font-semibold text-content-primary">
                   {isCA
                     ? (language === 'zh' ? '加元黄金与大宗商品拓扑看板 (CAD Gold & Commodity Board)' : 'CAD Gold & Commodity Topology')
                     : (language === 'zh' ? '黄金拓扑四层看板 (4-Layer Gold Board Topology)' : '4-Layer Gold Board Topology')}
                 </h4>
-                <p className="text-[10px] text-content-muted">
+                <p className="text-xs text-content-muted mt-0.5">
                   {isCA
                     ? (language === 'zh' ? '本币汇率对冲、加国实际利率锚、能源矿业大宗商品超级周期与地缘凸性' : 'CAD currency hedge, GoC real return yield, TSX resource alpha, and geopolitical tail risk')
                     : (language === 'zh' ? '法币信用稀释、实际利率锚、央行储备去美元化与地缘凸性' : 'Fiat debasement, real rates, central bank de-dollarization, and geopolitical tail risk')}
@@ -580,12 +569,11 @@ export const MacroDashboard: React.FC<MacroDashboardProps> = ({
               </div>
             </div>
 
-            <span className={`text-[11px] font-extrabold px-3 py-1 rounded-xl flex items-center gap-1.5 shadow-sm ${
+            <span className={`text-xs flex items-center gap-1.5 ${
               bigPicture.gold_board.is_fiscal_dominance_decoupled
-                ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-700/60'
+                ? 'prism-badge-warning'
                 : 'prism-badge-neutral'
             }`}>
-              <span>⚡</span>
               <span>
                 {language === 'zh'
                   ? (bigPicture.gold_board.is_fiscal_dominance_decoupled
@@ -600,28 +588,28 @@ export const MacroDashboard: React.FC<MacroDashboardProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {/* Layer 1: Spot & Log Momentum */}
-            <div className="bg-surface p-3 rounded-xl border border-border-subtle">
-              <div className="text-[10px] font-bold text-content-muted uppercase tracking-wider mb-1">
+            <div className="bg-surface p-3.5 rounded border border-border-subtle">
+              <div className="text-xs font-mono text-content-muted mb-1">
                 {language === 'zh' ? '第 1 层 · 现货与动量' : 'Layer 1 · Spot & Momentum'}
               </div>
-              <div className="text-base font-extrabold text-content-primary mb-0.5">
+              <div className="text-base font-semibold font-mono text-content-primary mb-0.5">
                 {isCA ? (
                   <>
                     ${(bigPicture.gold_board.gold_price_cad || 3351.6).toLocaleString()}{' '}
-                    <span className="text-[10px] font-medium text-content-muted">CAD/oz</span>
+                    <span className="text-xs font-normal text-content-muted">CAD/oz</span>
                   </>
                 ) : (
                   <>
                     ${(bigPicture.gold_board.gold_price_usd || 2450.0).toLocaleString()}{' '}
-                    <span className="text-[10px] font-medium text-content-muted">USD/oz</span>
+                    <span className="text-xs font-normal text-content-muted">USD/oz</span>
                   </>
                 )}
               </div>
-              <div className="text-xs font-bold text-positive flex items-center gap-1">
+              <div className="text-xs font-mono font-medium text-positive flex items-center gap-1">
                 <TrendingUp className="w-3 h-3" />
                 <span>Log YoY: +{bigPicture.gold_board.gold_log_yoy_pct}%</span>
               </div>
-              <p className="text-[10px] text-content-muted mt-1.5 leading-snug">
+              <p className="text-xs text-content-secondary mt-2 leading-relaxed">
                 {isCA
                   ? (language === 'zh' ? '加元计价黄金跑赢美元金价，对冲本币汇率购买力稀释' : 'CAD-denominated gold hedges against currency depreciation')
                   : (language === 'zh' ? '主权赤字货币化与法币购买力稀释溢价' : 'Fiat debasement and sovereign fiscal monetization premium')}
@@ -629,19 +617,19 @@ export const MacroDashboard: React.FC<MacroDashboardProps> = ({
             </div>
 
             {/* Layer 2: Real Yield Anchor */}
-            <div className="bg-surface p-3 rounded-xl border border-border-subtle">
-              <div className="text-[10px] font-bold text-content-muted uppercase tracking-wider mb-1">
+            <div className="bg-surface p-3.5 rounded border border-border-subtle">
+              <div className="text-xs font-mono text-content-muted mb-1">
                 {isCA
                   ? (language === 'zh' ? '第 2 层 · 加国真实收益率' : 'Layer 2 · GoC Real Return Yield')
                   : (language === 'zh' ? '第 2 层 · 实际利率锚' : 'Layer 2 · TIPS Real Yield')}
               </div>
-              <div className="text-base font-extrabold text-content-primary mb-0.5">
+              <div className="text-base font-semibold font-mono text-content-primary mb-0.5">
                 {isCA ? (bigPicture.goc_real_return_yield_pct || 1.55) : (bigPicture.gold_board.tips_10y_real_yield_pct || 1.85)}%
               </div>
-              <div className="text-xs font-bold text-amber-500">
+              <div className="text-xs font-medium text-warning-text">
                 {language === 'zh' ? '高位脱钩状态' : 'High Rate Decoupled'}
               </div>
-              <p className="text-[10px] text-content-muted mt-1.5 leading-snug">
+              <p className="text-xs text-content-secondary mt-2 leading-relaxed">
                 {isCA
                   ? (language === 'zh' ? '加拿大通胀保值国债收益率高企但金价创历史新高' : 'GoC real return yields remain elevated while gold hits CAD highs')
                   : (language === 'zh' ? '实际利率高企但金价创历史新高，打破传统反向关系' : 'Real yields remain high yet gold hits highs, breaking traditional beta')}
@@ -649,21 +637,21 @@ export const MacroDashboard: React.FC<MacroDashboardProps> = ({
             </div>
 
             {/* Layer 3: Central Bank Reserves / Commodity Flows */}
-            <div className="bg-surface p-3 rounded-xl border border-border-subtle">
-              <div className="text-[10px] font-bold text-content-muted uppercase tracking-wider mb-1">
+            <div className="bg-surface p-3.5 rounded border border-border-subtle">
+              <div className="text-xs font-mono text-content-muted mb-1">
                 {isCA
                   ? (language === 'zh' ? '第 3 层 · 资源出口与资本流' : 'Layer 3 · Resource & Capital Flows')
                   : (language === 'zh' ? '第 3 层 · 央行储备去美元化' : 'Layer 3 · Central Bank Reserves')}
               </div>
-              <div className="text-base font-extrabold text-content-primary mb-0.5">
+              <div className="text-base font-semibold font-mono text-content-primary mb-0.5">
                 {isCA ? 'CAD/USD 0.73' : '1,000+ Tons/Yr'}
               </div>
-              <div className="text-xs font-bold text-positive">
+              <div className="text-xs font-medium text-positive">
                 {isCA
                   ? (language === 'zh' ? '大宗商品贸易顺差支撑' : 'Resource Trade Surplus')
                   : (language === 'zh' ? '主权无对手盘资产' : 'Zero Counterparty Asset')}
               </div>
-              <p className="text-[10px] text-content-muted mt-1.5 leading-snug">
+              <p className="text-xs text-content-secondary mt-2 leading-relaxed">
                 {isCA
                   ? (language === 'zh' ? '能源与贵金属出口形成天然贸易顺差安全垫' : 'Energy and mineral exports cushion current account flows')
                   : (language === 'zh' ? '全球非美央行储备结构去美元化，持续净买入黄金' : 'Global central bank diversification away from fiat paper reserves')}
@@ -671,21 +659,21 @@ export const MacroDashboard: React.FC<MacroDashboardProps> = ({
             </div>
 
             {/* Layer 4: Tail Hedge / Commodity Alpha */}
-            <div className="bg-surface p-3 rounded-xl border border-border-subtle">
-              <div className="text-[10px] font-bold text-content-muted uppercase tracking-wider mb-1">
+            <div className="bg-surface p-3.5 rounded border border-border-subtle">
+              <div className="text-xs font-mono text-content-muted mb-1">
                 {isCA
                   ? (language === 'zh' ? '第 4 层 · 矿业与能源 Alpha' : 'Layer 4 · TSX Resource Alpha')
                   : (language === 'zh' ? '第 4 层 · 地缘非对称尾部' : 'Layer 4 · Geopolitical Tail')}
               </div>
-              <div className="text-base font-extrabold text-content-primary mb-0.5">
+              <div className="text-base font-semibold font-mono text-content-primary mb-0.5">
                 Convex Alpha
               </div>
-              <div className="text-xs font-bold text-brand">
+              <div className="text-xs font-medium text-brand">
                 {isCA
                   ? (language === 'zh' ? '资源股自由现金流迸发' : 'TSX Free Cash Flow Surge')
                   : (language === 'zh' ? '危机凸性对冲' : 'Crisis Convexity')}
               </div>
-              <p className="text-[10px] text-content-muted mt-1.5 leading-snug">
+              <p className="text-xs text-content-secondary mt-2 leading-relaxed">
                 {isCA
                   ? (language === 'zh' ? '加拿大黄金开采商与油砂巨头依托强劲自由现金流回购分红' : 'TSX gold miners and energy majors return massive cash flow via buybacks')
                   : (language === 'zh' ? '极端尾部冲击下吸收组合下行波动率之压舱石' : 'Asymmetric upside hedge guarding against geopolitical dislocations')}
@@ -693,11 +681,11 @@ export const MacroDashboard: React.FC<MacroDashboardProps> = ({
             </div>
           </div>
 
-          <div className="mt-3 pt-2.5 border-t border-border-subtle flex items-center justify-between text-[11px] text-content-muted">
-            <span className="font-semibold text-content-secondary">
-              {language === 'zh' ? '拓扑机制定论：' : 'Topology Verdict:'}{' '}
-              {language === 'zh' ? bigPicture.gold_board.regime_zh : bigPicture.gold_board.regime_en}
-            </span>
+          <div className="mt-3 pt-2.5 border-t border-border-subtle text-xs text-content-secondary">
+            <strong className="font-semibold text-content-primary">
+              {language === 'zh' ? '拓扑机制定论：' : 'Topology Verdict:'}
+            </strong>{' '}
+            <span>{language === 'zh' ? bigPicture.gold_board.regime_zh : bigPicture.gold_board.regime_en}</span>
           </div>
         </div>
       </div>
@@ -705,8 +693,8 @@ export const MacroDashboard: React.FC<MacroDashboardProps> = ({
       {/* Overweight & Underweight Sectors Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
         {/* Recommended Overweight Sectors */}
-        <div className="prism-surface-subtle p-4 border-l-4 border-l-positive">
-          <div className="text-xs font-bold text-positive mb-2 flex items-center gap-1.5 uppercase tracking-wider">
+        <div className="p-4 rounded bg-positive-bg border border-positive-border">
+          <div className="text-xs font-semibold text-positive-text mb-2.5 flex items-center gap-1.5">
             <TrendingUp className="w-4 h-4" />
             <span>{t.overweightSectors} ({isCA ? 'TSX Canada' : 'US Market'})</span>
           </div>
@@ -720,14 +708,14 @@ export const MacroDashboard: React.FC<MacroDashboardProps> = ({
         </div>
 
         {/* Recommended Underweight Sectors */}
-        <div className="prism-surface-subtle p-4 border-l-4 border-l-negative">
-          <div className="text-xs font-bold text-negative mb-2 flex items-center gap-1.5 uppercase tracking-wider">
+        <div className="p-4 rounded bg-brand-bg border border-brand-border">
+          <div className="text-xs font-semibold text-brand-text mb-2.5 flex items-center gap-1.5">
             <ShieldAlert className="w-4 h-4" />
             <span>{t.underweightSectors} ({isCA ? 'TSX Canada' : 'US Market'})</span>
           </div>
           <div className="flex flex-wrap gap-2">
             {macroData.recommended_underweights.map((sector, idx) => (
-              <span key={idx} className="prism-badge-negative text-xs">
+              <span key={idx} className="prism-badge-brand text-xs">
                 {sector}
               </span>
             ))}
@@ -737,13 +725,13 @@ export const MacroDashboard: React.FC<MacroDashboardProps> = ({
 
       {/* Empirical Macro Indicators Supporting Facts Table */}
       <div className="mb-8">
-        <div className="flex items-center gap-2 mb-3 text-xs font-bold text-content-primary uppercase tracking-wider">
+        <div className="prism-section-head flex items-center gap-2 text-sm font-semibold text-content-primary">
           <Database className="w-4 h-4 text-brand" />
           <span>{t.empiricalFacts} ({isCA ? 'Canada / Bank of Canada / StatCan' : 'US / Federal Reserve / BLS'})</span>
         </div>
-        <div className="overflow-x-auto rounded-xl border border-border-subtle">
+        <div className="overflow-x-auto rounded border border-border-subtle">
           <table className="w-full text-left text-xs">
-            <thead className="bg-surface-subtle text-content-muted font-bold border-b border-border-subtle uppercase text-[10px]">
+            <thead className="bg-surface-subtle text-content-muted font-mono font-medium border-b border-border-strong">
               <tr>
                 <th className="p-3">{t.indicator}</th>
                 <th className="p-3">{t.value}</th>
@@ -759,12 +747,12 @@ export const MacroDashboard: React.FC<MacroDashboardProps> = ({
                 
                 return (
                   <tr key={idx} className="hover:bg-surface-subtle transition-colors">
-                    <td className="p-3 font-semibold text-content-primary">
+                    <td className="p-3 font-medium text-content-primary">
                       <BilingualHoverCard termKey={key}>
                         {fact.indicator}
                       </BilingualHoverCard>
                     </td>
-                    <td className="p-3 font-extrabold text-positive">{fact.value}</td>
+                    <td className="p-3 font-mono font-semibold text-positive">{fact.value}</td>
                     <td className="p-3 text-content-muted">{fact.source}</td>
                     <td className="p-3 text-content-secondary">{fact.impact}</td>
                   </tr>
@@ -777,7 +765,7 @@ export const MacroDashboard: React.FC<MacroDashboardProps> = ({
 
       {/* Refresh Toast Notification */}
       {refreshToast && (
-        <div className={`mb-4 px-4 py-2.5 rounded-xl text-xs font-semibold border transition-all ${
+        <div className={`mb-4 px-4 py-2.5 rounded text-xs font-medium border transition-colors ${
           refreshToast.startsWith('✅')
             ? 'prism-badge-positive'
             : 'prism-badge-warning'
@@ -788,8 +776,8 @@ export const MacroDashboard: React.FC<MacroDashboardProps> = ({
 
       {/* Central Bank Policy & Economic News */}
       <div className="mb-6">
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2 text-xs font-bold text-content-primary uppercase tracking-wider">
+        <div className="prism-section-head flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-semibold text-content-primary">
             <Newspaper className="w-4 h-4 text-brand" />
             <span>{t.policyNews} ({isCA ? 'Bank of Canada & Statistics Canada' : 'Federal Reserve & BLS'})</span>
           </div>
@@ -797,7 +785,7 @@ export const MacroDashboard: React.FC<MacroDashboardProps> = ({
             <button
               onClick={handleRefresh}
               disabled={isRefreshing}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-surface border border-border-subtle hover:border-brand text-content-primary hover:text-brand rounded-xl text-[11px] font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-sm"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-surface border border-border-subtle hover:border-brand text-content-primary hover:text-brand rounded text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               title={`Refresh ${isCA ? 'Canadian' : 'US'} Macro Data & News`}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
@@ -812,21 +800,21 @@ export const MacroDashboard: React.FC<MacroDashboardProps> = ({
               href={item.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="prism-surface-subtle hover:border-brand p-4 transition-all group flex flex-col justify-between shadow-sm"
+              className="bg-surface border border-border-subtle hover:border-brand rounded p-4 transition-colors group flex flex-col justify-between"
             >
               <div>
-                <div className="flex items-center justify-between text-[11px] text-content-muted mb-1.5">
-                  <span className="font-bold text-brand">{item.source}</span>
+                <div className="flex items-center justify-between text-xs font-mono text-content-muted mb-2">
+                  <span className="font-medium text-brand">{item.source}</span>
                   <span>{item.date}</span>
                 </div>
-                <h3 className="text-xs font-bold text-content-primary group-hover:text-brand transition-colors line-clamp-2 mb-2">
+                <h3 className="text-sm font-semibold text-content-primary group-hover:text-brand transition-colors line-clamp-2 mb-2">
                   {item.title}
                 </h3>
-                <p className="text-[11px] text-content-secondary leading-relaxed line-clamp-3">
+                <p className="text-xs md:text-sm text-content-secondary leading-relaxed line-clamp-3">
                   {item.summary}
                 </p>
               </div>
-              <div className="mt-3 text-[11px] text-brand font-semibold flex items-center gap-1 group-hover:underline">
+              <div className="mt-3 pt-2.5 border-t border-border-subtle text-xs text-brand font-medium flex items-center gap-1 group-hover:underline">
                 <span>Read Official Release</span>
                 <ExternalLink className="w-3 h-3" />
               </div>
@@ -836,16 +824,16 @@ export const MacroDashboard: React.FC<MacroDashboardProps> = ({
       </div>
 
       {/* Credible Sources Footer */}
-      <div className="pt-4 border-t border-border-subtle text-[11px] text-content-muted flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+      <div className="pt-4 border-t border-border-subtle text-xs text-content-muted flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <CheckCircle2 className="w-3.5 h-3.5 text-positive" />
           <span>{t.credibleSources} ({isCA ? 'Canada Sources' : 'US Sources'}):</span>
         </div>
-        <div className="flex flex-wrap gap-2 text-[10px]">
+        <div className="flex flex-wrap gap-2 text-xs">
           {sourcesList.map((src: any, idx: number) => {
             const label = typeof src === 'string' ? src : (src.name || src.domain || 'Official Source');
             return (
-              <span key={idx} className="px-2 py-0.5 prism-badge-neutral text-[10px]">
+              <span key={idx} className="prism-badge-neutral text-xs">
                 {label}
               </span>
             );

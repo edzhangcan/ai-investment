@@ -98,8 +98,27 @@ def test_bear_regime_rotates_100_pct_to_tbill_cash_shield():
     assert res_long_only["vehicles"]["cash_etf"] == "CASH.TO"
 
     res_dual = TooBusyEngine.evaluate_from_features(features, strategy_mode="TOO_BUSY_DUAL", market="US")
-    assert res_dual["target_short_pct"] == 80.0
+    assert res_dual["target_short_pct"] == 50.0
     assert res_dual["target_long_pct"] == 0.0
+
+    # When overstretched < -9% below 50D SMA or dROC_5 >= 0 (rebounding double-bottom), S7 anti-squeeze blocks SQQQ
+    squeezed_features = dict(features, ext_50_pct=-10.38, d_roc_5_pct=0.49)
+    res_squeezed = TooBusyEngine.evaluate_from_features(squeezed_features, strategy_mode="TOO_BUSY_DUAL", market="US")
+    assert res_squeezed["target_short_pct"] == 0.0
+    assert res_squeezed["target_cash_pct"] == 100.0
+
+    # On extreme panic capitulation day (RSI_5 < 18 even on a -5.6% crash day), S4 buys +50% TQQQ
+    cap_features = dict(features, sma_50=29224.0, sma_250=27548.0, roc_1_pct=-5.61, rsi_5=13.1, rsi_10=22.9, z_bb_20=-2.49)
+    res_cap = TooBusyEngine.evaluate_from_features(cap_features, strategy_mode="TOO_BUSY_LONG_ONLY", market="US")
+    assert res_cap["target_long_pct"] == 50.0
+    assert res_cap["regime_code"] == "CAPITULATION_FLUSH_BOUNCE"
+
+    # On Golden-Cross 250D shakeout rebound (50D > 250D, c <= 250D, RSI_10 < 45, dROC_5 > 0), S3 buys +40% TQQQ and blocks SQQQ
+    gc_rebound = dict(features, current_close=26046.9, sma_50=29064.2, sma_250=27563.8, rsi_10=38.4, rsi_5=39.5, d_roc_5_pct=0.49)
+    res_gc = TooBusyEngine.evaluate_from_features(gc_rebound, strategy_mode="TOO_BUSY_DUAL", market="US")
+    assert res_gc["target_long_pct"] == 40.0
+    assert res_gc["target_short_pct"] == 0.0
+    assert res_gc["regime_code"] == "GOLDEN_CROSS_SHAKEOUT_REBOUND"
 
 
 def test_small_account_rebalance_ticket_hysteresis_and_sell_first():
@@ -215,8 +234,9 @@ def test_too_busy_fastapi_endpoints():
     tbe._NDX_LIVE_CACHE["is_live_source"] = False
     tbe._NDX_LIVE_CACHE["timestamp"] = 0.0
 
-    # Verify PL-734 contracts
+    # Verify PL-734 & PL-735 contracts
     assert "data_freshness" in d1
+    assert "market_news" in d1
     guide = d1["beginner_decision_guide"]
     assert "aggressive_dual_track" in guide["recommended_strategy"]
     assert "balanced_long_only_track" in guide["recommended_strategy"]
@@ -224,6 +244,10 @@ def test_too_busy_fastapi_endpoints():
     assert len(guide["execution_timeline_explainer"]["why_today_predicts_tomorrow"]) == 3
     assert len(guide["key_signals_checklist"]) == 4
     assert "headline_en" in guide["action_verdict"]
+    assert "proposal_rationale" in guide
+    assert len(guide["proposal_rationale"]["metric_drivers"]) == 4
+    assert len(guide["proposal_rationale"]["news_items"]) >= 1
+    assert "weekend_settlement_explainer_en" in guide["proposal_rationale"]
 
     etf_matrix = d1["equivalent_etf_matrix"]
     assert len(etf_matrix["families"]) == 5
@@ -267,3 +291,49 @@ def test_too_busy_fastapi_endpoints():
     r3 = client.get("/api/too-busy/backtest?horizon=16Y_POST_2010&strategy_mode=TOO_BUSY_LONG_ONLY&use_live=false")
     assert r3.status_code == 200
     assert "realistic_net_cagr_pct" in r3.json()
+
+
+def test_s3_golden_cross_shakeout_closing_settlement_buffer():
+    """Ensures Friday 12:50 EST (RSI_10=44.9) and 13:00 EST post-bell settlement (RSI_10=45.29, Ext_50=-7.87%) both hold +40% TQQQ."""
+    settled_features = {
+        "current_close": 26726.39,
+        "previous_close": 26046.90,
+        "day_change_pts": 679.49,
+        "sma_20": 27273.11,
+        "sma_50": 29009.79,
+        "sma_250": 27568.98,
+        "ext_50_pct": -7.87,
+        "ext_250_pct": -3.06,
+        "roc_1_pct": 2.61,
+        "roc_5_pct": 0.79,
+        "roc_10_pct": -5.52,
+        "roc_20_pct": -9.10,
+        "d_roc_5_pct": 7.05,
+        "z_bb_20": -0.60,
+        "rsi_5": 51.47,
+        "rsi_10": 45.29,
+        "is_above_250d": False,
+        "is_above_50d": False,
+        "is_above_20d": False,
+    }
+    eval_res = TooBusyEngine.evaluate_from_features(settled_features, strategy_mode="TOO_BUSY_DUAL", market="US")
+    assert eval_res["regime_code"] == "GOLDEN_CROSS_SHAKEOUT_REBOUND"
+    assert eval_res["target_long_pct"] == 40.0
+    assert eval_res["target_short_pct"] == 0.0
+    assert eval_res["target_cash_pct"] == 60.0
+
+    # When RSI(10) >= 48.0 profit-taking ceiling (2026-11-30), S1 & S3 reflect SHIELD_ACTIVE / PROFIT_LOCKED -> 100% SGOV
+    profit_taken_features = dict(settled_features, current_close=27065.43, rsi_10=48.36, ext_50_pct=-6.54, d_roc_5_pct=18.57)
+    res_lo = TooBusyEngine.evaluate_from_features(profit_taken_features, strategy_mode="TOO_BUSY_LONG_ONLY", market="US")
+    assert res_lo["target_cash_pct"] == 100.0
+    sub_map_lo = {s["id"]: s for s in res_lo["sub_strategies"]}
+    assert sub_map_lo["S1"]["status"] == "SHIELD_ACTIVE"
+    assert sub_map_lo["S3"]["status"] == "PROFIT_LOCKED"
+    assert sub_map_lo["S7"]["status"] == "DISABLED_IN_LONG_ONLY"
+    assert all(s.get("status") != "STANDBY" and s.get("tag_label_en") for s in res_lo["sub_strategies"])
+
+    res_du = TooBusyEngine.evaluate_from_features(profit_taken_features, strategy_mode="TOO_BUSY_DUAL", market="US")
+    sub_map_du = {s["id"]: s for s in res_du["sub_strategies"]}
+    assert sub_map_du["S7"]["status"] == "GUARDRAIL_BLOCKED"
+
+

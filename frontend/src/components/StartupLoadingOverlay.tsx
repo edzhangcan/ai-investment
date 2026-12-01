@@ -94,18 +94,18 @@ export const StartupLoadingOverlay: React.FC<StartupLoadingOverlayProps> = ({ is
   const displayPercent = Math.round(progress);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xl transition-opacity duration-150">
-      <div className="relative w-full max-w-lg mx-4 bg-surface border border-border-subtle rounded-3xl p-8 shadow-2xl transition-colors duration-150">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 transition-opacity duration-150">
+      <div className="relative w-full max-w-lg mx-4 prism-modal-content p-7 transition-colors duration-150">
         {/* Header */}
-        <div className="flex items-center gap-3 mb-6">
-          <div className="p-3 prism-badge-brand rounded-2xl">
-            <Activity className="w-6 h-6" />
+        <div className="flex items-center gap-3 mb-5 pb-3 border-b-2 border-border-ink">
+          <div className="p-2.5 prism-badge-brand">
+            <Activity className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-lg font-extrabold tracking-tight text-content-primary">
+            <h2 className="text-base font-semibold tracking-tight text-content-primary">
               {t.appTitle}
             </h2>
-            <p className="text-[11px] text-content-muted font-medium">
+            <p className="text-xs text-content-muted">
               {t.loadingSubtitle}
             </p>
           </div>
@@ -157,11 +157,11 @@ export const StartupLoadingOverlay: React.FC<StartupLoadingOverlayProps> = ({ is
         </div>
 
         {/* Footer percentage */}
-        <div className="mt-6 flex items-center justify-between text-[11px]">
+        <div className="mt-6 flex items-center justify-between text-xs">
           <span className="text-content-muted font-medium">
             {t.loadingStepCounter} {Math.min(currentStep + 1, loadingSteps.length)} {t.loadingOf} {loadingSteps.length}
           </span>
-          <span className="font-extrabold text-brand font-mono">
+          <span className="font-semibold text-brand font-mono">
             {displayPercent}%
           </span>
         </div>

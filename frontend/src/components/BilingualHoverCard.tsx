@@ -95,17 +95,17 @@ export const BilingualHoverCard: React.FC<BilingualHoverCardProps> = ({
         ...(positionStyle.top !== undefined ? { top: `${positionStyle.top}px` } : {}),
         width: `${positionStyle.width}px`,
         zIndex: 9999999,
-        backgroundColor: 'var(--bg-surface, #ffffff)',
+        backgroundColor: 'var(--bg-surface)',
         opacity: 1,
       }}
-      className="p-4 bg-white dark:bg-slate-900 border-2 border-warning rounded-2xl shadow-2xl text-left pointer-events-auto transition-opacity duration-150 animate-fade-in"
+      className="p-4 prism-modal-content border-2 border-brand text-left pointer-events-auto transition-opacity duration-150 animate-fade-in"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
       {/* Header Bar with Title and Close X Button */}
-      <div className="flex items-center justify-between border-b border-border-subtle pb-2 mb-3">
-        <div className="flex items-center gap-2 text-warning font-bold text-xs">
-          <Sparkles className="w-4 h-4 text-warning shrink-0" />
+      <div className="flex items-center justify-between border-b border-border-ink pb-2 mb-3">
+        <div className="flex items-center gap-2 text-brand font-semibold text-xs">
+          <Sparkles className="w-4 h-4 text-brand shrink-0" />
           <span className="truncate">{language === 'zh' ? termZh : termEn}</span>
         </div>
         <button
@@ -116,7 +116,7 @@ export const BilingualHoverCard: React.FC<BilingualHoverCardProps> = ({
             setIsOpen(false);
             setIsHovered(false);
           }}
-          className="p-1 text-content-muted hover:text-content-primary hover:bg-surface-subtle rounded-lg transition-colors cursor-pointer shrink-0 ml-2"
+          className="p-1 text-content-muted hover:text-content-primary hover:bg-surface-subtle rounded-[4px] transition-colors cursor-pointer shrink-0 ml-2"
         >
           <X className="w-4 h-4" />
         </button>
@@ -124,8 +124,8 @@ export const BilingualHoverCard: React.FC<BilingualHoverCardProps> = ({
 
       {/* Subtitle Chinese (rendered in zh and hybrid modes) */}
       {language !== 'en' && (
-        <div className="text-xs font-bold text-content-primary mb-2.5 flex items-center gap-1.5">
-          <span className="prism-badge-neutral text-[10px]">中</span>
+        <div className="text-xs font-semibold text-content-primary mb-2.5 flex items-center gap-1.5">
+          <span className="prism-badge-neutral">中</span>
           <span>{termZh}</span>
         </div>
       )}
@@ -133,8 +133,8 @@ export const BilingualHoverCard: React.FC<BilingualHoverCardProps> = ({
       {/* English Definition (rendered in en and hybrid modes) */}
       {language !== 'zh' && (
         <div className="mb-2.5">
-          <div className="text-[10px] font-bold tracking-wider uppercase text-warning mb-0.5">English Definition:</div>
-          <p className="text-xs text-content-primary font-medium leading-relaxed prism-surface-subtle p-2.5">
+          <div className="text-xs font-semibold tracking-wider uppercase text-warning mb-0.5">English Definition:</div>
+          <p className="text-xs text-content-primary font-normal leading-relaxed prism-surface-subtle p-2.5">
             {defEn}
           </p>
         </div>
@@ -143,8 +143,8 @@ export const BilingualHoverCard: React.FC<BilingualHoverCardProps> = ({
       {/* Chinese Definition (rendered in zh and hybrid modes) */}
       {language !== 'en' && (
         <div className="mb-2.5">
-          <div className="text-[10px] font-bold tracking-wider uppercase text-warning mb-0.5">中文解析：</div>
-          <p className="text-xs text-content-primary font-medium leading-relaxed prism-surface-subtle p-2.5">
+          <div className="text-xs font-semibold tracking-wider uppercase text-warning mb-0.5">中文解析：</div>
+          <p className="text-xs text-content-primary font-normal leading-relaxed prism-surface-subtle p-2.5">
             {defZh}
           </p>
         </div>
@@ -152,18 +152,18 @@ export const BilingualHoverCard: React.FC<BilingualHoverCardProps> = ({
 
       {/* Favorable Direction & Interpretation Section */}
       {((language !== 'zh' && favorEn) || (language !== 'en' && favorZh)) && (
-        <div className="mb-2.5 p-2.5 rounded-xl border border-positive/30 bg-positive/5 text-xs text-content-primary leading-relaxed shadow-sm">
-          <div className="font-bold text-positive text-[11px] mb-1 flex items-center gap-1.5 uppercase tracking-wider">
+        <div className="mb-2.5 p-2.5 rounded-[6px] border border-positive-border bg-positive-bg text-xs text-content-primary leading-relaxed">
+          <div className="font-semibold text-positive text-xs mb-1 flex items-center gap-1.5 uppercase tracking-wider">
             <TrendingUp className="w-3.5 h-3.5 text-positive shrink-0" />
             <span>{language === 'zh' ? '优劣势研判与方向解读' : language === 'hybrid' ? 'Favorable Direction (研判方向)' : 'Favorable Direction & Impact'}</span>
           </div>
           {language !== 'zh' && favorEn && (
-            <p className="text-[11px] font-medium text-content-secondary mb-1">
+            <p className="text-xs font-normal text-content-secondary mb-1">
               {favorEn}
             </p>
           )}
           {language !== 'en' && favorZh && (
-            <p className="text-[11px] font-medium text-content-secondary">
+            <p className="text-xs font-normal text-content-secondary">
               {favorZh}
             </p>
           )}
@@ -172,15 +172,15 @@ export const BilingualHoverCard: React.FC<BilingualHoverCardProps> = ({
 
       {/* Everyday Analogy Box */}
       {((language !== 'zh' && analogyEn) || (language !== 'en' && analogyZh)) && (
-        <div className="p-3 prism-surface-subtle border-warning text-xs text-content-primary leading-relaxed shadow-sm">
-          <div className="font-bold text-warning text-xs mb-1 flex items-center gap-1">
+        <div className="p-3 prism-surface-subtle border-warning text-xs text-content-primary leading-relaxed">
+          <div className="font-semibold text-warning text-xs mb-1 flex items-center gap-1">
             <span>{t.everydayAnalogyHeader}</span>
           </div>
           {language !== 'zh' && analogyEn && (
-            <p className="mb-1 text-[11px] font-normal text-content-secondary">{analogyEn}</p>
+            <p className="mb-1 text-xs font-normal text-content-secondary">{analogyEn}</p>
           )}
           {language !== 'en' && analogyZh && (
-            <p className="text-[11px] font-normal text-content-secondary">{analogyZh}</p>
+            <p className="text-xs font-normal text-content-secondary">{analogyZh}</p>
           )}
         </div>
       )}

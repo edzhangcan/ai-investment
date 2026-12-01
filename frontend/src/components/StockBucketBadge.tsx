@@ -70,7 +70,7 @@ export const StockBucketBadge: React.FC<StockBucketBadgeProps> = ({
   return (
     <>
       <div 
-        className={`inline-flex items-center p-0.5 rounded-xl border border-border-subtle bg-surface-subtle shadow-sm ${className}`}
+        className={`inline-flex items-center p-0.5 rounded border border-border-subtle bg-surface-subtle ${className}`}
         role="group"
         aria-label="Stock Bucket Status Selector"
       >
@@ -79,10 +79,10 @@ export const StockBucketBadge: React.FC<StockBucketBadgeProps> = ({
           type="button"
           disabled={isPending}
           onClick={() => handleSelect('REGULAR')}
-          className={`h-7 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+          className={`h-7 px-2.5 rounded text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
             currentBucket === 'REGULAR'
-              ? 'bg-surface text-content-primary shadow-xs font-bold border border-border-subtle'
-              : 'text-content-muted hover:text-content-primary'
+              ? 'bg-surface text-content-primary font-semibold border border-border-subtle'
+              : 'text-content-muted hover:text-content-primary font-medium'
           }`}
           title="Regular Universe Candidate"
         >
@@ -95,10 +95,10 @@ export const StockBucketBadge: React.FC<StockBucketBadgeProps> = ({
           type="button"
           disabled={isPending}
           onClick={() => handleSelect('WATCHLIST')}
-          className={`h-7 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+          className={`h-7 px-2.5 rounded text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
             currentBucket === 'WATCHLIST'
-              ? 'bg-warning/15 text-warning-dark dark:text-warning shadow-xs font-bold border border-warning/30'
-              : 'text-content-muted hover:text-content-primary'
+              ? 'bg-warning-bg text-warning-text font-semibold border border-warning-border'
+              : 'text-content-muted hover:text-content-primary font-medium'
           }`}
           title="Monitored in Watchlist (95% Buy Ceiling)"
         >
@@ -111,10 +111,10 @@ export const StockBucketBadge: React.FC<StockBucketBadgeProps> = ({
           type="button"
           disabled={isPending}
           onClick={() => handleSelect('HOLDING')}
-          className={`h-7 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+          className={`h-7 px-2.5 rounded text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
             currentBucket === 'HOLDING'
-              ? 'bg-brand text-white shadow-xs font-bold border border-brand hover:brightness-105'
-              : 'text-content-muted hover:text-content-primary'
+              ? 'bg-brand text-white font-semibold border border-brand hover:bg-brand-hover'
+              : 'text-content-muted hover:text-content-primary font-medium'
           }`}
           title={currentBucket === 'HOLDING' ? "Owned Portfolio Holding • Click to buy more shares" : "Owned Portfolio Holding (Falsification Floor Active)"}
         >
