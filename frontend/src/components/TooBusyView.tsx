@@ -248,8 +248,8 @@ export const TooBusyView: React.FC = () => {
   if (loading && !regimeData) {
     return (
       <div className="prism-card p-10 flex flex-col items-center justify-center gap-3 text-content-muted">
-        <RefreshCw className="w-7 h-7 animate-spin text-violet-600" />
-        <p className="text-xs font-bold">
+        <RefreshCw className="w-6 h-6 animate-spin text-brand" />
+        <p className="text-xs font-medium">
           {isZh ? '正在实时拉取今日 ^NDX 价格并计算尾盘 (15:50 EST) 信号...' : 'Fetching live ^NDX market quote and computing 15:50 EST EOD signals...'}
         </p>
       </div>
@@ -263,26 +263,24 @@ export const TooBusyView: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Section 1: Top Live Freshness Header, Plain-Talk Toggle & Risk Track Selector */}
-      <div className="prism-card p-6 border-l-4 border-l-violet-600">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-border-subtle">
+      <div className="prism-card p-6">
+        <div className="prism-section-head flex flex-col lg:flex-row lg:items-start justify-between gap-4">
           <div>
-            <div className="flex flex-wrap items-center gap-2 mb-2">
-              <span className="px-2.5 py-1 rounded-lg bg-violet-600 text-white text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-2 mb-2.5">
+              <span className="prism-badge-brand text-xs flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5" />
-                <span>{isZh ? 'Too Busy • 每日10分钟尾盘助手' : 'Too Busy • 10-Min EOD Assistant'}</span>
+                <span>{isZh ? 'Too Busy · 每日10分钟尾盘助手' : 'Too Busy · 10-Min EOD Assistant'}</span>
               </span>
 
               {data_freshness && (
                 <span
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border flex items-center gap-1.5 ${
-                    data_freshness.is_live_intraday
-                      ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800'
-                      : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800'
+                  className={`text-xs flex items-center gap-1.5 ${
+                    data_freshness.is_live_intraday ? 'prism-badge-positive' : 'prism-badge-warning'
                   }`}
                 >
-                  <span className={`w-2 h-2 rounded-full ${data_freshness.is_live_intraday ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
+                  <span aria-hidden="true">●</span>
                   <span>
-                    {data_freshness.is_live_intraday ? (isZh ? '实时行情已同步' : 'LIVE YAHOO ^NDX') : (isZh ? '离线模拟基准' : 'OFFLINE FALLBACK')} • {data_freshness.last_updated_est}
+                    {data_freshness.is_live_intraday ? (isZh ? '实时行情已同步' : 'LIVE YAHOO ^NDX') : (isZh ? '离线模拟基准' : 'OFFLINE FALLBACK')} · {data_freshness.last_updated_est}
                   </span>
                 </span>
               )}
@@ -291,14 +289,14 @@ export const TooBusyView: React.FC = () => {
                 type="button"
                 onClick={() => loadAll(true)}
                 disabled={refreshingLive}
-                className="px-2.5 py-1 rounded-lg bg-surface-subtle hover:bg-violet-50 dark:hover:bg-violet-950/40 border border-border-subtle text-[11px] font-bold text-violet-700 dark:text-violet-300 flex items-center gap-1.5 cursor-pointer transition-all"
+                className="px-2.5 py-1 rounded bg-surface-subtle hover:bg-surface-hover border border-border-subtle text-xs font-medium text-content-primary flex items-center gap-1.5 cursor-pointer transition-colors"
               >
-                <RefreshCw className={`w-3 h-3 ${refreshingLive ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`w-3 h-3 text-brand ${refreshingLive ? 'animate-spin' : ''}`} />
                 <span>{refreshingLive ? (isZh ? '刷新中...' : 'Refreshing...') : (isZh ? '立即刷新实时行情' : 'Refresh Live Prices')}</span>
               </button>
             </div>
 
-            <h2 className="text-lg md:text-xl font-black text-content-primary flex flex-wrap items-center gap-2">
+            <h2 className="text-lg md:text-xl font-semibold text-content-primary flex flex-wrap items-center gap-2">
               <BilingualHoverCard termKey="TooBusyStrategy">
                 <span>
                   {isZh
@@ -307,18 +305,18 @@ export const TooBusyView: React.FC = () => {
                 </span>
               </BilingualHoverCard>
             </h2>
-            <p className="text-xs text-content-secondary mt-1">
+            <p className="text-xs md:text-sm text-content-secondary mt-1">
               {isZh ? data_freshness?.signal_basis_zh : data_freshness?.signal_basis_en}
             </p>
             {regimeData.after_hours_futures && Math.abs(regimeData.after_hours_futures.futures_change_pct) >= 0.25 && (
               <div
-                className={`mt-2 px-3 py-1.5 rounded-xl border text-xs font-extrabold flex items-center gap-2 ${
+                className={`mt-2.5 px-3 py-2 rounded border text-xs font-medium flex items-center gap-2 ${
                   regimeData.after_hours_futures.squeeze_warning_active
-                    ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-400 dark:border-amber-700 text-amber-900 dark:text-amber-200'
-                    : 'bg-sky-50 dark:bg-sky-950/40 border-sky-300 dark:border-sky-800 text-sky-900 dark:text-sky-200'
+                    ? 'bg-warning-bg border-warning-border text-warning-text'
+                    : 'bg-positive-bg border-positive-border text-positive-text'
                 }`}
               >
-                <span className="px-1.5 py-0.5 rounded bg-amber-600 text-white text-[10px] font-mono uppercase">
+                <span className="prism-badge-brand text-xs">
                   NQ=F LIVE
                 </span>
                 <span>
@@ -328,13 +326,13 @@ export const TooBusyView: React.FC = () => {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => setPlainTalkOn((prev) => !prev)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border flex items-center gap-1.5 cursor-pointer transition-all ${
+              className={`px-3 py-1.5 rounded text-xs font-medium border flex items-center gap-1.5 cursor-pointer transition-colors ${
                 plainTalkOn
-                  ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                  ? 'bg-positive text-white border-positive'
                   : 'bg-surface-subtle text-content-secondary border-border-subtle hover:text-content-primary'
               }`}
             >
@@ -346,14 +344,14 @@ export const TooBusyView: React.FC = () => {
               </span>
             </button>
 
-            <div className="flex items-center bg-surface-subtle p-1 rounded-xl border border-border-subtle text-xs">
+            <div className="flex items-center bg-surface-subtle p-1 rounded border border-border-subtle text-xs font-mono">
               {(['US', 'CA'] as const).map((mkt) => (
                 <button
                   key={mkt}
                   type="button"
                   onClick={() => setMarket(mkt)}
-                  className={`px-3 py-1.5 rounded-lg font-extrabold cursor-pointer transition-all ${
-                    market === mkt ? 'bg-violet-600 text-white shadow-sm' : 'text-content-secondary hover:text-content-primary'
+                  className={`px-3 py-1.5 rounded font-medium cursor-pointer transition-colors ${
+                    market === mkt ? 'bg-brand text-white' : 'text-content-secondary hover:text-content-primary'
                   }`}
                 >
                   {mkt === 'US' ? 'US (TQQQ / SQQQ / SGOV)' : 'CA (HQU.TO / HQD.TO / CASH.TO)'}
@@ -394,68 +392,68 @@ export const TooBusyView: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-7 prism-card p-6 flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <span className="text-xs font-black uppercase tracking-wider text-content-muted">
+            <div className="prism-section-head flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-content-primary">
                 {isZh ? '今日 15:50 EST 尾盘目标仓位指令' : "Today's 15:50 EST Target Portfolio Allocation"}
-              </span>
-              <span className="px-2.5 py-1 rounded-lg bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800 text-xs font-extrabold">
+              </h3>
+              <span className="prism-badge-brand text-xs">
                 {isZh ? regimeData.regime_label_zh : regimeData.regime_label_en}
               </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 my-4">
-              <div className="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/70">
-                <div className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300 mb-1">
+              <div className="p-4 rounded bg-positive-bg border border-positive-border">
+                <div className="text-xs font-medium text-positive-text mb-1">
                   <BilingualHoverCard termKey="TQQQ_ETF">
                     <span>{isZh ? `进攻多头 (${vehicles.long_etf})` : `Growth Long (${vehicles.long_etf})`}</span>
                   </BilingualHoverCard>
                 </div>
-                <div className="text-3xl font-black text-emerald-700 dark:text-emerald-400 font-mono">
+                <div className="text-3xl font-semibold text-positive-text font-mono">
                   {regimeData.target_long_pct}%
                 </div>
-                <div className="text-[11px] text-content-muted mt-1 font-mono">
+                <div className="text-xs text-content-secondary mt-1 font-mono">
                   {vehicles.long_etf}: ${regimeData.live_etf_prices[vehicles.long_etf]?.toFixed(2)} ({vehicles.leverage}x)
                 </div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/70">
-                <div className="text-[11px] font-bold text-sky-800 dark:text-sky-300 mb-1">
+              <div className="p-4 rounded bg-surface-subtle border border-border-strong">
+                <div className="text-xs font-medium text-content-primary mb-1">
                   <BilingualHoverCard termKey="SGOV_TBill">
                     <span>{isZh ? `国债现金护盾 (${vehicles.cash_etf})` : `T-Bill Cash Shield (${vehicles.cash_etf})`}</span>
                   </BilingualHoverCard>
                 </div>
-                <div className="text-3xl font-black text-sky-700 dark:text-sky-400 font-mono">
+                <div className="text-3xl font-semibold text-content-primary font-mono">
                   {regimeData.target_cash_pct}%
                 </div>
-                <div className="text-[11px] text-content-muted mt-1 font-mono">
+                <div className="text-xs text-content-muted mt-1 font-mono">
                   {vehicles.cash_etf}: ${regimeData.live_etf_prices[vehicles.cash_etf]?.toFixed(2)} (~4.5% Yield)
                 </div>
               </div>
 
-              <div className={`p-4 rounded-2xl border ${
+              <div className={`p-4 rounded border ${
                 regimeData.target_short_pct > 0
-                  ? 'bg-rose-50/80 dark:bg-rose-950/35 border-rose-300 dark:border-rose-800'
+                  ? 'bg-brand-bg border-brand-border'
                   : 'bg-surface-subtle border-border-subtle'
               }`}>
-                <div className="text-[11px] font-bold text-content-muted mb-1">
+                <div className={`text-xs font-medium mb-1 ${regimeData.target_short_pct > 0 ? 'text-brand-text' : 'text-content-muted'}`}>
                   <BilingualHoverCard termKey="SQQQ_ETF">
                     <span>{isZh ? `反向做空 (${vehicles.short_etf})` : `Inverse Short (${vehicles.short_etf})`}</span>
                   </BilingualHoverCard>
                 </div>
-                <div className={`text-3xl font-black font-mono ${regimeData.target_short_pct > 0 ? 'text-rose-600' : 'text-content-secondary'}`}>
+                <div className={`text-3xl font-semibold font-mono ${regimeData.target_short_pct > 0 ? 'text-brand-text' : 'text-content-secondary'}`}>
                   {regimeData.target_short_pct}%
                 </div>
-                <div className="text-[11px] text-content-muted mt-1">
+                <div className="text-xs text-content-muted mt-1 font-mono">
                   {strategyMode !== 'TOO_BUSY_DUAL'
-                    ? (isZh ? `双工模式下今日可触发 (${regimeData.would_allocate_short_pct || 0}%)` : `Dual Mode Would Use: ${regimeData.would_allocate_short_pct || 0}%`)
+                    ? (isZh ? `双工模式今日: ${regimeData.would_allocate_short_pct || 0}%` : `Dual Mode: ${regimeData.would_allocate_short_pct || 0}%`)
                     : `${vehicles.short_etf}: $${regimeData.live_etf_prices[vehicles.short_etf]?.toFixed(2)}`}
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="p-3 rounded-xl bg-surface-subtle border border-border-subtle text-xs text-content-secondary flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+          <div className="p-3 rounded bg-surface-subtle border border-border-subtle text-xs text-content-secondary flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-positive shrink-0" />
             <BilingualHoverCard termKey="PDT_Exemption">
               <span>{isZh ? regimeData.pdt_exemption_note_zh : regimeData.pdt_exemption_note_en}</span>
             </BilingualHoverCard>
@@ -463,21 +461,19 @@ export const TooBusyView: React.FC = () => {
         </div>
 
         <div className="lg:col-span-5 prism-card p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <span className="text-xs font-black uppercase tracking-wider text-content-muted">
+          <div className="prism-section-head flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-content-primary">
               <BilingualHoverCard termKey="NDXIndex">
                 <span>{isZh ? '底层无杠杆纳指100 (^NDX) 核心指标' : 'Underlying Nasdaq-100 (^NDX) Telemetry'}</span>
               </BilingualHoverCard>
-            </span>
+            </h3>
             <div className="flex items-center gap-2">
-              <span className="text-sm font-black font-mono text-content-primary">
+              <span className="text-sm font-semibold font-mono text-content-primary">
                 ^NDX: {features.current_close.toLocaleString()}
               </span>
               <span
-                className={`px-2 py-0.5 rounded-md text-[11px] font-mono font-extrabold ${
-                  features.roc_1_pct >= 0
-                    ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
-                    : 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800'
+                className={`text-xs ${
+                  features.roc_1_pct >= 0 ? 'prism-badge-positive' : 'prism-badge-negative'
                 }`}
               >
                 {features.roc_1_pct >= 0 ? `+${features.roc_1_pct}%` : `${features.roc_1_pct}%`}
@@ -486,36 +482,36 @@ export const TooBusyView: React.FC = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 text-xs">
-            <div className="p-3 rounded-xl bg-surface-subtle border border-border-subtle">
-              <div className="text-[10px] text-content-muted font-bold">
+          <div className="divide-y divide-border-subtle text-xs">
+            <div className="prism-ledger-row flex items-center justify-between gap-2">
+              <div className="text-content-secondary font-medium">
                 <BilingualHoverCard termKey="SMA50_Trend"><span>50D SMA / Extension</span></BilingualHoverCard>
               </div>
-              <div className="font-mono font-extrabold text-content-primary mt-0.5">
+              <div className="font-mono font-medium text-content-primary">
                 {features.sma_50.toLocaleString()} ({features.ext_50_pct >= 0 ? `+${features.ext_50_pct}%` : `${features.ext_50_pct}%`})
               </div>
             </div>
-            <div className="p-3 rounded-xl bg-surface-subtle border border-border-subtle">
-              <div className="text-[10px] text-content-muted font-bold">
+            <div className="prism-ledger-row flex items-center justify-between gap-2">
+              <div className="text-content-secondary font-medium">
                 <BilingualHoverCard termKey="SMA250_Trend"><span>250D SMA / Extension</span></BilingualHoverCard>
               </div>
-              <div className="font-mono font-extrabold text-content-primary mt-0.5">
+              <div className="font-mono font-medium text-content-primary">
                 {features.sma_250.toLocaleString()} ({features.ext_250_pct >= 0 ? `+${features.ext_250_pct}%` : `${features.ext_250_pct}%`})
               </div>
             </div>
-            <div className="p-3 rounded-xl bg-surface-subtle border border-border-subtle">
-              <div className="text-[10px] text-content-muted font-bold">
+            <div className="prism-ledger-row flex items-center justify-between gap-2">
+              <div className="text-content-secondary font-medium">
                 <BilingualHoverCard termKey="Velocity_ROC"><span>Velocity ROC(10D) / dROC(5D)</span></BilingualHoverCard>
               </div>
-              <div className="font-mono font-extrabold text-content-primary mt-0.5">
+              <div className="font-mono font-medium text-content-primary">
                 {features.roc_10_pct >= 0 ? `+${features.roc_10_pct}%` : `${features.roc_10_pct}%`} / Δ {features.d_roc_5_pct >= 0 ? `+${features.d_roc_5_pct}%` : `${features.d_roc_5_pct}%`}
               </div>
             </div>
-            <div className="p-3 rounded-xl bg-surface-subtle border border-border-subtle">
-              <div className="text-[10px] text-content-muted font-bold">
+            <div className="pt-2.5 flex items-center justify-between gap-2">
+              <div className="text-content-secondary font-medium">
                 <BilingualHoverCard termKey="Wilder_RSI"><span>Wilder RSI(5) / RSI(10)</span></BilingualHoverCard>
               </div>
-              <div className="font-mono font-extrabold text-content-primary mt-0.5">
+              <div className="font-mono font-medium text-content-primary">
                 {features.rsi_5.toFixed(1)} / {features.rsi_10.toFixed(1)}
               </div>
             </div>
@@ -525,15 +521,15 @@ export const TooBusyView: React.FC = () => {
 
       {/* Section 4: Sub-Strategies S1-S7 Breakdown (Interactive with Top Strategy & Rebalance Calculator) */}
       <div className="prism-card p-6 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-border-subtle">
+        <div className="prism-section-head flex flex-col lg:flex-row lg:items-start justify-between gap-3">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <Layers className="w-5 h-5 text-violet-600" />
-              <h3 className="text-base font-extrabold text-content-primary">
+              <Layers className="w-4 h-4 text-brand" />
+              <h3 className="text-base font-semibold text-content-primary">
                 {isZh ? '核心 7 大子规则联动归因与沙盘推演 (S1–S7)' : 'Interactive Sub-Strategy Attribution Breakdown (S1–S7)'}
               </h3>
-              <span className="px-2.5 py-0.5 rounded-md bg-violet-100 dark:bg-violet-950/60 text-violet-800 dark:text-violet-200 border border-violet-300 dark:border-violet-800 text-[11px] font-black font-mono">
-                {market} • {strategyMode === 'TOO_BUSY_DUAL'
+              <span className="prism-badge-neutral text-xs">
+                {market} · {strategyMode === 'TOO_BUSY_DUAL'
                   ? (isZh ? `激进双向 (${vehicles.leverage}x ${vehicles.long_etf}/${vehicles.short_etf})` : `Dual Attack (${vehicles.leverage}x ${vehicles.long_etf}/${vehicles.short_etf})`)
                   : strategyMode === 'CORE_1X'
                     ? (isZh ? `1倍无杠杆 (${vehicles.long_etf}/${vehicles.cash_etf})` : `1x Core (${vehicles.long_etf}/${vehicles.cash_etf})`)
@@ -548,27 +544,27 @@ export const TooBusyView: React.FC = () => {
           </div>
 
           {/* Live Attribution Formula Pill linking S1-S7 directly to the Top Strategy Target */}
-          <div className="p-3 rounded-xl bg-surface-subtle border border-border-subtle text-xs font-mono flex flex-wrap items-center gap-2">
-            <span className="font-black text-content-secondary">
+          <div className="p-3 rounded bg-surface-subtle border border-border-subtle text-xs font-mono flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-content-secondary">
               {isZh ? '实时归因公式:' : 'Live Attribution:'}
             </span>
-            <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 font-bold">
+            <span className="prism-badge-positive text-xs">
               Long (S1–S4) = {regimeData.target_long_pct}% {vehicles.long_etf}
             </span>
             {strategyMode === 'TOO_BUSY_DUAL' ? (
               <>
                 <span>+</span>
-                <span className="px-2 py-0.5 rounded bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 font-bold">
+                <span className="prism-badge-brand text-xs">
                   Short (S6–S7) = {regimeData.target_short_pct}% {vehicles.short_etf}
                 </span>
               </>
             ) : (
-              <span className="px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800 font-bold">
+              <span className="prism-badge-warning text-xs">
                 {isZh ? '做空已关闭 (S6–S7 Off)' : 'Shorts Disabled (S6–S7 Off)'}
               </span>
             )}
             <span>→</span>
-            <span className="px-2 py-0.5 rounded bg-sky-600 text-white font-black">
+            <span className="prism-badge-neutral text-xs font-semibold text-content-primary">
               Shield = {regimeData.target_cash_pct}% {vehicles.cash_etf}
             </span>
           </div>
@@ -584,22 +580,22 @@ export const TooBusyView: React.FC = () => {
           const simShort = isShortRule ? simWeight : 0;
 
           return (
-            <div className="p-4 rounded-2xl bg-violet-50/70 dark:bg-violet-950/30 border border-violet-300 dark:border-violet-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="p-4 rounded bg-surface-subtle border border-border-strong flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="px-2 py-0.5 rounded bg-violet-600 text-white text-[10px] font-black font-mono">
+                  <span className="prism-badge-brand text-xs">
                     {isZh ? `当前选中规则: ${activeSub.id}` : `SELECTED RULE: ${activeSub.id}`}
                   </span>
-                  <span className="text-xs font-black text-content-primary">
+                  <span className="text-xs font-semibold text-content-primary">
                     {isZh ? activeSub.name_zh : activeSub.name_en}
                   </span>
                   {simulatedSubId === activeSub.id && (
-                    <span className="px-2 py-0.5 rounded bg-amber-500 text-white text-[10px] font-black">
+                    <span className="prism-badge-warning text-xs">
                       {isZh ? '下方调仓单正在预演此规则' : 'SIMULATING IN REBALANCE TICKET BELOW'}
                     </span>
                   )}
                 </div>
-                <p className="text-xs font-bold text-violet-900 dark:text-violet-200">
+                <p className="text-xs md:text-sm text-content-secondary leading-relaxed">
                   {isZh ? (activeSub.next_trigger_zh || activeSub.why_status_zh) : (activeSub.next_trigger_en || activeSub.why_status_en)}
                 </p>
               </div>
@@ -609,15 +605,15 @@ export const TooBusyView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setStrategyMode('TOO_BUSY_DUAL')}
-                    className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold cursor-pointer transition-all"
+                    className="px-3 py-1.5 rounded bg-surface hover:bg-surface-hover border border-brand-border text-brand-text text-xs font-medium cursor-pointer transition-colors"
                   >
-                    {isZh ? '一键切换顶部至激进双工模式 (开启 SQQQ/HQD)' : 'Switch Top Strategy to Dual Mode'}
+                    {isZh ? '切换顶部至激进双工模式 (开启 SQQQ/HQD)' : 'Switch Top Strategy to Dual Mode'}
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => handleSimulateSubStrategy(activeSub.id, simLong, simShort)}
-                  className="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-extrabold cursor-pointer transition-all"
+                  className="px-3.5 py-1.5 rounded bg-brand hover:bg-brand-hover text-white text-xs font-medium cursor-pointer transition-colors"
                 >
                   {isZh
                     ? `在下方调仓器预演 ${activeSub.id} (${isShortRule ? `${simShort}% ${vehicles.short_etf}` : `${simLong}% ${vehicles.long_etf}`})`
@@ -627,7 +623,7 @@ export const TooBusyView: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleResetSimulation}
-                    className="px-3 py-1.5 rounded-xl bg-surface border border-border-subtle hover:border-violet-400 text-xs font-bold text-content-primary cursor-pointer transition-all"
+                    className="px-3 py-1.5 rounded bg-surface border border-border-subtle hover:border-border-strong text-xs font-medium text-content-primary cursor-pointer transition-colors"
                   >
                     {isZh ? `恢复今日真实信号 (${regimeData.target_cash_pct}% ${vehicles.cash_etf})` : `Reset to Live Signal (${regimeData.target_cash_pct}% ${vehicles.cash_etf})`}
                   </button>
@@ -642,18 +638,18 @@ export const TooBusyView: React.FC = () => {
             const tone = sub.tag_tone || (sub.status === 'ACTIVE' ? 'GREEN' : sub.status === 'DISABLED_IN_LONG_ONLY' ? 'AMBER' : 'MUTED');
             const isSelected = selectedSubId === sub.id;
             const cardToneClass: Record<string, string> = {
-              GREEN: 'bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-400 dark:border-emerald-700 shadow-sm',
-              ROSE: 'bg-rose-50/70 dark:bg-rose-950/25 border-rose-400 dark:border-rose-700 shadow-sm',
-              SKY: 'bg-sky-50/70 dark:bg-sky-950/25 border-sky-400 dark:border-sky-700 shadow-sm',
-              AMBER: 'bg-amber-50/40 dark:bg-amber-950/20 border-dashed border-amber-300 dark:border-amber-800 hover:border-violet-400',
-              MUTED: 'bg-surface-subtle border-border-subtle hover:border-violet-400',
+              GREEN: 'bg-positive-bg border-positive-border',
+              ROSE: 'bg-brand-bg border-brand-border',
+              SKY: 'bg-positive-bg border-positive-border',
+              AMBER: 'bg-surface-subtle border-dashed border-border-strong hover:border-brand',
+              MUTED: 'bg-surface border-border-subtle hover:border-border-strong',
             };
             const badgeToneClass: Record<string, string> = {
-              GREEN: 'bg-emerald-600 text-white',
-              ROSE: 'bg-rose-600 text-white',
-              SKY: 'bg-sky-600 text-white',
-              AMBER: 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800',
-              MUTED: 'bg-surface text-content-muted border border-border-subtle',
+              GREEN: 'prism-badge-positive',
+              ROSE: 'prism-badge-brand',
+              SKY: 'prism-badge-positive',
+              AMBER: 'prism-badge-warning',
+              MUTED: 'prism-badge-neutral',
             };
             const badgeText = (isZh ? sub.tag_label_zh : sub.tag_label_en) || sub.status;
             const BadgeIcon = tone === 'GREEN' || tone === 'ROSE'
@@ -671,26 +667,26 @@ export const TooBusyView: React.FC = () => {
                 tabIndex={0}
                 onClick={() => setSelectedSubId(sub.id)}
                 onKeyDown={(e) => e.key === 'Enter' && setSelectedSubId(sub.id)}
-                className={`p-4 rounded-2xl border flex flex-col justify-between transition-all cursor-pointer ${
+                className={`p-4 rounded border flex flex-col justify-between transition-colors cursor-pointer ${
                   isSelected
-                    ? 'ring-2 ring-violet-500 border-violet-500 bg-violet-50/40 dark:bg-violet-950/25 shadow-sm'
+                    ? 'ring-2 ring-brand border-brand bg-brand-bg/50'
                     : (cardToneClass[tone] || cardToneClass.MUTED)
                 }`}
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-2">
                     <div className="flex items-center gap-1.5">
-                      <span className="px-2 py-0.5 rounded-md text-[10px] font-black font-mono bg-surface border border-border-subtle text-content-primary">
+                      <span className="prism-badge-neutral text-xs font-semibold text-content-primary">
                         {sub.id}
                       </span>
                       {(sub.mode_badge_en || sub.mode_badge_zh) && (
-                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-violet-100/80 dark:bg-violet-950/60 text-violet-800 dark:text-violet-300">
+                        <span className="text-xs font-mono text-content-muted">
                           {isZh ? sub.mode_badge_zh : sub.mode_badge_en}
                         </span>
                       )}
                     </div>
                     <span
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase flex items-center gap-1 ${
+                      className={`text-xs flex items-center gap-1 ${
                         badgeToneClass[tone] || badgeToneClass.MUTED
                       }`}
                     >
@@ -698,7 +694,7 @@ export const TooBusyView: React.FC = () => {
                       <span>{badgeText}</span>
                     </span>
                   </div>
-                  <h4 className="text-xs font-extrabold text-content-primary mb-1">
+                  <h4 className="text-sm font-semibold text-content-primary mb-1">
                     {sub.term_key ? (
                       <BilingualHoverCard termKey={sub.term_key}>
                         <span>{isZh ? sub.name_zh : sub.name_en}</span>
@@ -708,30 +704,30 @@ export const TooBusyView: React.FC = () => {
                     )}
                   </h4>
                   {(sub.status_human_en || sub.status_human_zh) && (
-                    <div className="text-[11px] font-bold text-violet-700 dark:text-violet-300 mb-1.5">
+                    <div className="text-xs font-medium text-brand-text mb-1.5">
                       {isZh ? sub.status_human_zh : sub.status_human_en}
                     </div>
                   )}
-                  <p className="text-[11px] text-content-secondary leading-relaxed mb-2">
+                  <p className="text-xs text-content-secondary leading-relaxed mb-2.5">
                     {isZh ? (sub.why_status_zh || sub.rule_zh) : (sub.why_status_en || sub.rule_en)}
                   </p>
                   {(sub.next_trigger_en || sub.next_trigger_zh) && (
-                    <div className="p-2 rounded-lg bg-violet-50/70 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800/70 text-[10px] font-semibold text-violet-900 dark:text-violet-200 mb-2 leading-relaxed">
+                    <div className="p-2.5 rounded bg-surface-subtle border border-border-subtle text-xs text-content-primary mb-2 leading-relaxed">
                       {isZh ? sub.next_trigger_zh : sub.next_trigger_en}
                     </div>
                   )}
                   {plainTalkOn && (sub.analogy_en || sub.analogy_zh) && (
-                    <div className="p-2 rounded-lg bg-surface border border-border-subtle text-[10px] text-content-muted mb-2 leading-relaxed">
-                      <strong className="text-content-primary">{isZh ? '比喻: ' : 'Analogy: '}</strong>
+                    <p className="p-2.5 rounded bg-surface border border-border-subtle text-xs text-content-muted mb-2 leading-relaxed">
+                      <strong className="text-content-primary font-semibold">{isZh ? '比喻: ' : 'Analogy: '}</strong>
                       {isZh ? sub.analogy_zh : sub.analogy_en}
-                    </div>
+                    </p>
                   )}
                 </div>
-                <div className="pt-2 border-t border-border-subtle space-y-1">
-                  <div className="text-[10px] font-mono text-content-muted">{sub.telemetry}</div>
-                  <div className="text-xs font-black text-violet-600 dark:text-violet-400 font-mono flex items-center justify-between">
+                <div className="pt-2.5 border-t border-border-subtle space-y-1">
+                  <div className="text-xs font-mono text-content-muted">{sub.telemetry}</div>
+                  <div className="text-xs font-semibold text-brand font-mono flex items-center justify-between">
                     <span>{sub.effect_label}</span>
-                    <span className="text-[10px] underline">
+                    <span className="underline">
                       {isZh ? '点击推演 →' : 'Inspect / Sim →'}
                     </span>
                   </div>

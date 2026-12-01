@@ -30,18 +30,18 @@ export const LanguageSelector: React.FC = () => {
     <div className="relative inline-block text-left" ref={dropdownRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="h-8 px-3 bg-surface hover:bg-surface-subtle border border-border-subtle hover:border-brand rounded-xl text-xs font-semibold text-content-primary inline-flex items-center gap-2 transition-all cursor-pointer shadow-sm"
+        className="h-8 px-3 bg-surface hover:bg-surface-subtle border border-border-subtle hover:border-border-strong rounded text-xs font-medium text-content-primary inline-flex items-center gap-2 transition-colors cursor-pointer"
         title="Switch Interface Language (切换系统语言)"
       >
-        <Globe className="w-3.5 h-3.5 text-brand" />
-        <span className="font-bold text-content-primary">{currentOpt.badge}</span>
+        <Globe className="w-3.5 h-3.5 text-content-secondary" />
+        <span className="font-mono font-medium text-content-primary">{currentOpt.badge}</span>
         <ChevronDown className={`w-3.5 h-3.5 text-content-muted transition-transform ${isOpen ? 'rotate-180' : ''}`} />
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-48 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl z-50 py-1.5 animate-fade-in">
-          <div className="px-3 py-1.5 border-b border-border-subtle text-[10px] font-bold text-content-muted uppercase tracking-wider">
-            Language / 语言模式
+        <div className="absolute right-0 mt-1.5 w-48 prism-modal-content z-50 py-1 animate-fade-in">
+          <div className="px-3 py-1.5 border-b border-border-subtle text-xs font-mono text-content-muted">
+            Language · 语言
           </div>
           {options.map((opt) => {
             const isSelected = opt.mode === language;
@@ -52,14 +52,14 @@ export const LanguageSelector: React.FC = () => {
                   setLanguage(opt.mode);
                   setIsOpen(false);
                 }}
-                className={`w-full px-3 py-2 text-left text-xs font-medium flex items-center justify-between transition-colors cursor-pointer ${
+                className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between transition-colors cursor-pointer ${
                   isSelected
-                    ? 'prism-badge-brand'
+                    ? 'bg-brand-bg text-brand-text font-medium'
                     : 'text-content-secondary hover:bg-surface-subtle hover:text-content-primary'
                 }`}
               >
                 <div className="flex items-center gap-2">
-                  <span className="prism-badge-neutral text-[10px]">{opt.badge}</span>
+                  <span className="font-mono text-xs text-content-muted w-8">{opt.badge}</span>
                   <span>{opt.label}</span>
                 </div>
                 {isSelected && <Check className="w-3.5 h-3.5 text-brand" />}

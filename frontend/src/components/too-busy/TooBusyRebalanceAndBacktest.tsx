@@ -304,28 +304,36 @@ export const TooBusyRebalanceAndBacktest: React.FC<RebalanceAndBacktestProps> = 
             <div className="h-56 w-full mb-4">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={backtestData.equity_curve} margin={{ top: 10, right: 15, bottom: 5, left: 5 }}>
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-                  <XAxis dataKey="year" tick={{ fontSize: 10 }} />
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-subtle)" />
+                  <XAxis dataKey="year" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} />
                   <YAxis
-                    tick={{ fontSize: 10 }}
+                    tick={{ fontSize: 11, fill: 'var(--text-muted)' }}
                     tickFormatter={(v) => `$${v >= 1000000 ? `${(v / 1000000).toFixed(1)}M` : `${(v / 1000).toFixed(0)}k`}`}
                   />
-                  <RechartsTooltip />
+                  <RechartsTooltip
+                    contentStyle={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-primary)',
+                      borderRadius: '4px',
+                      fontSize: '12px',
+                    }}
+                  />
                   <Area
                     type="monotone"
                     dataKey="strategy_value"
                     name="Too Busy (Realistic Net)"
-                    stroke="#7c3aed"
-                    strokeWidth={2.5}
-                    fill="#7c3aed"
-                    fillOpacity={0.18}
+                    stroke="var(--accent-brand)"
+                    strokeWidth={2}
+                    fill="var(--accent-brand)"
+                    fillOpacity={0.14}
                   />
                   <Line
                     type="monotone"
                     dataKey="qqq_value"
                     name="QQQ Buy & Hold"
-                    stroke="#f59e0b"
-                    strokeWidth={2}
+                    stroke="var(--accent-positive)"
+                    strokeWidth={1.75}
                     strokeDasharray="4 4"
                     dot={false}
                   />

@@ -17,8 +17,13 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (saved && ['en', 'zh', 'hybrid'].includes(saved)) {
       return saved;
     }
-    return 'en'; // Default is English
+    return 'en';
   });
+
+  useEffect(() => {
+    document.documentElement.dataset.lang = language;
+    document.documentElement.lang = language === 'zh' || language === 'hybrid' ? 'zh-CN' : 'en';
+  }, [language]);
 
   const setLanguage = (mode: LanguageMode) => {
     setLanguageState(mode);

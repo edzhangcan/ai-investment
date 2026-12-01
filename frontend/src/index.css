@@ -4,75 +4,94 @@
 
 @layer base {
   :root {
-    /* Canvas & Surfaces (Crisp light contrast) */
-    --bg-canvas: #f8fafc;
-    --bg-surface: #ffffff;
-    --bg-surface-subtle: #f1f5f9;
-    --bg-surface-hover: #e2e8f0;
-    
-    /* Borders */
-    --border-subtle: #cbd5e1;
-    --border-strong: #94a3b8;
-    
-    /* Typography (WCAG AAA contrast on light backgrounds) */
-    --text-primary: #0f172a;
-    --text-secondary: #334155;
-    --text-muted: #64748b;
-    
-    /* Brand Accent (Sky Cyan / Pure Refraction) */
-    --accent-brand: #0284c7;
-    --accent-brand-hover: #0369a1;
-    --accent-brand-bg: #e0f2fe;
-    --accent-brand-border: #7dd3fc;
-    
-    /* Semantic Financial Indicators */
-    --accent-positive: #047857;
-    --accent-positive-bg: #dcfce7;
-    --accent-positive-border: #86efac;
-    
-    --accent-negative: #be123c;
-    --accent-negative-bg: #ffe4e6;
-    --accent-negative-border: #fca5a5;
-    
-    --accent-warning: #b45309;
-    --accent-warning-bg: #fef3c7;
-    --accent-warning-border: #fcd34d;
+    /* Fonts */
+    --font-editorial: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", Georgia, "Times New Roman", serif;
+    --font-sans: "Archivo", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", "PingFang SC", sans-serif;
+    --font-mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+    /* 1. Warm Archival Paper Neutrals (90% Surface Dominance — Light Mode) */
+    --bg-canvas: #F4F2EC;
+    --bg-surface: #FFFDF9;
+    --bg-surface-subtle: #ECE8DF;
+    --bg-surface-hover: #E2DDD2;
+
+    /* Hairline & Editorial Rules */
+    --border-subtle: #DDD7CA;
+    --border-strong: #BFB7A8;
+    --border-ink: #24211D;
+
+    /* Espresso Sumi Ink Typography (WCAG AAA 13.4:1) */
+    --text-primary: #24211D;
+    --text-secondary: #5C554C;
+    --text-muted: #7A7267;
+
+    /* 2. Terracotta Vermilion Primary Accent (朱砂 — 6% Budget) */
+    --accent-brand: #B84A27;
+    --accent-brand-hover: #96381B;
+    --accent-brand-bg: #F6E8E2;
+    --accent-brand-border: #E0B8A8;
+    --accent-brand-text: #96381B;
+
+    /* 3. Muted Celadon Sage Secondary Signal (青瓷 — 4% Budget) */
+    --accent-positive: #3D6B58;
+    --accent-positive-hover: #2E5444;
+    --accent-positive-bg: #E5EFEA;
+    --accent-positive-border: #B3CFC2;
+    --accent-positive-text: #2E5444;
+
+    /* Polarity Cousins (Locked to Warm Vermilion/Umber family so total hues <= 3) */
+    --accent-negative: #A63A22;
+    --accent-negative-bg: #F7E6E2;
+    --accent-negative-border: #DFB3A8;
+    --accent-negative-text: #8E2E19;
+
+    --accent-warning: #9A5B25;
+    --accent-warning-bg: #F5ECE0;
+    --accent-warning-border: #DEC6A7;
+    --accent-warning-text: #7D4719;
   }
 
   html.dark, .dark {
-    /* Canvas & Surfaces (Matte dark slate) */
-    --bg-canvas: #090d16;
-    --bg-surface: #111827;
-    --bg-surface-subtle: #1e293b;
-    --bg-surface-hover: #334155;
-    
-    /* Borders */
-    --border-subtle: #1e293b;
-    --border-strong: #334155;
-    
-    /* Typography (WCAG AAA contrast on dark backgrounds) */
-    --text-primary: #f8fafc;
-    --text-secondary: #cbd5e1;
-    --text-muted: #94a3b8;
-    
-    /* Brand Accent (Sky Cyan / Pure Refraction) */
-    --accent-brand: #38bdf8;
-    --accent-brand-hover: #7dd3fc;
-    --accent-brand-bg: rgba(56, 189, 248, 0.15);
-    --accent-brand-border: rgba(56, 189, 248, 0.35);
-    
-    /* Semantic Financial Indicators */
-    --accent-positive: #10b981;
-    --accent-positive-bg: rgba(16, 185, 129, 0.15);
-    --accent-positive-border: rgba(16, 185, 129, 0.35);
-    
-    --accent-negative: #f43f5e;
-    --accent-negative-bg: rgba(244, 63, 94, 0.15);
-    --accent-negative-border: rgba(244, 63, 94, 0.35);
-    
-    --accent-warning: #f59e0b;
-    --accent-warning-bg: rgba(245, 158, 11, 0.15);
-    --accent-warning-border: rgba(245, 158, 11, 0.35);
+    /* 1. Warm Obsidian Ink Neutrals (0% Blue / 0% Purple — Dark Mode) */
+    --bg-canvas: #161514;
+    --bg-surface: #1F1E1C;
+    --bg-surface-subtle: #282623;
+    --bg-surface-hover: #33302C;
+
+    /* Warm Charcoal Hairlines & Parchment Masthead Rule */
+    --border-subtle: #32302B;
+    --border-strong: #4A463F;
+    --border-ink: #EFEEE8;
+
+    /* Archival Parchment Typography (WCAG AAA 13.2:1) */
+    --text-primary: #EFEEE8;
+    --text-secondary: #B8B4AA;
+    --text-muted: #918B80;
+
+    /* 2. Muted Warm Vermilion Accent (6% Budget) */
+    --accent-brand: #D96B43;
+    --accent-brand-hover: #E88B68;
+    --accent-brand-bg: #2B1F1A;
+    --accent-brand-border: #5C392C;
+    --accent-brand-text: #E88B68;
+
+    /* 3. Muted Celadon Jade Signal (4% Budget) */
+    --accent-positive: #6FA38B;
+    --accent-positive-hover: #8BBAA4;
+    --accent-positive-bg: #1B2722;
+    --accent-positive-border: #355245;
+    --accent-positive-text: #8BBAA4;
+
+    /* Polarity Cousins */
+    --accent-negative: #D96B43;
+    --accent-negative-bg: #2D1E1A;
+    --accent-negative-border: #5E372C;
+    --accent-negative-text: #EB8D6C;
+
+    --accent-warning: #D4955A;
+    --accent-warning-bg: #2A2219;
+    --accent-warning-border: #57432B;
+    --accent-warning-text: #E2AC79;
   }
 
   html {
@@ -89,69 +108,186 @@
 
   body {
     margin: 0;
-    font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+    font-family: var(--font-sans);
     background-color: var(--bg-canvas);
     color: var(--text-primary);
     min-height: 100vh;
-    transition: background-color 0.15s ease, color 0.15s ease;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    transition: background-color 0.18s ease, color 0.18s ease;
+  }
+
+  /* =========================================================================
+   * Chinese & Hybrid Editorial Serif System (park-ai-intel.com/principles)
+   * Applies Noto Serif SC / Songti SC to BOTH headings AND narrative text!
+   * ========================================================================= */
+  html[data-lang="zh"] body,
+  html[data-lang="hybrid"] body,
+  html[lang="zh-CN"] body {
+    font-family: var(--font-editorial);
+    line-height: 1.72;
+    letter-spacing: 0.01em;
+  }
+
+  html[data-lang="zh"] h1,
+  html[data-lang="zh"] h2,
+  html[data-lang="zh"] h3,
+  html[data-lang="zh"] h4,
+  html[data-lang="hybrid"] h1,
+  html[data-lang="hybrid"] h2,
+  html[data-lang="hybrid"] h3,
+  html[data-lang="hybrid"] h4 {
+    font-family: var(--font-editorial);
+    font-weight: 600;
+    letter-spacing: 0;
+    line-height: 1.42;
+  }
+
+  html[data-lang="zh"] p,
+  html[data-lang="zh"] li,
+  html[data-lang="zh"] blockquote,
+  html[data-lang="hybrid"] p,
+  html[data-lang="hybrid"] li,
+  html[data-lang="hybrid"] blockquote {
+    font-family: var(--font-editorial);
+    font-weight: 400;
+    line-height: 1.75;
+    text-wrap: pretty;
+  }
+
+  /* Keep compact form controls crisp at small sizes */
+  input,
+  select,
+  textarea {
+    font-family: var(--font-sans);
+  }
+
+  /* Enforce Tabular Numerals on all Monospace / Telemetry Elements */
+  .font-mono,
+  code,
+  pre,
+  kbd {
+    font-family: var(--font-mono) !important;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Impeccable Quieter Rule: Prevent bloated 800/900 weights from turning Chinese glyphs into ink blobs */
+  .font-black,
+  .font-extrabold {
+    font-weight: 600 !important;
+  }
+
+  /* Browser Surfaces (Selection, Focus Ring, Scrollbar) */
+  ::selection {
+    background-color: var(--accent-brand);
+    color: #FFFDF9;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-brand);
+    outline-offset: 2px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--bg-canvas);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border-radius: 2px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--text-muted);
   }
 }
 
-/* Standalone Clean Card (Solid background, crisp border & clean elevation) */
+/* ===========================================================================
+ * Editorial Ledger & Card Primitives (Impeccable Craft-Floor Compliant)
+ * =========================================================================== */
 .prism-card {
   background-color: var(--bg-surface);
   color: var(--text-primary);
   border: 1px solid var(--border-subtle);
-  border-radius: 1rem;
-  box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.08);
-  transition: border-color 0.15s ease-out, box-shadow 0.15s ease-out;
+  border-radius: 4px;
+  box-shadow: 0 1px 2px 0 rgba(36, 33, 29, 0.04);
+  transition: border-color 0.15s ease-out;
+}
+
+html.dark .prism-card {
+  box-shadow: none;
 }
 
 .prism-card:hover {
-  border-color: var(--accent-brand-border);
+  border-color: var(--border-strong);
+}
+
+/* Neutralize legacy one-sided border-l-4 rounded-box anti-pattern on cards */
+.prism-card.border-l-4 {
+  border-left-width: 1px !important;
+  border-left-color: var(--border-subtle) !important;
+}
+
+.prism-section-head {
+  border-bottom: 2px solid var(--border-ink);
+  padding-bottom: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.prism-ledger-row {
+  border-bottom: 1px solid var(--border-subtle);
+  padding-top: 0.65rem;
+  padding-bottom: 0.65rem;
 }
 
 .prism-surface-subtle {
   background-color: var(--bg-surface-subtle);
   color: var(--text-primary);
   border: 1px solid var(--border-subtle);
-  border-radius: 0.75rem;
+  border-radius: 4px;
 }
 
-/* Semantic Badges */
+/* Muted 3-Color Semantic Badges (Tinted foreground on matching hue — never gray on color) */
 .prism-badge-brand {
   background-color: var(--accent-brand-bg);
-  color: var(--accent-brand);
+  color: var(--accent-brand-text);
   border: 1px solid var(--accent-brand-border);
-  font-weight: 700;
-  border-radius: 0.5rem;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  border-radius: 3px;
   padding: 0.125rem 0.5rem;
 }
 
 .prism-badge-positive {
   background-color: var(--accent-positive-bg);
-  color: var(--accent-positive);
+  color: var(--accent-positive-text);
   border: 1px solid var(--accent-positive-border);
-  font-weight: 700;
-  border-radius: 0.5rem;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  border-radius: 3px;
   padding: 0.125rem 0.5rem;
 }
 
 .prism-badge-negative {
   background-color: var(--accent-negative-bg);
-  color: var(--accent-negative);
+  color: var(--accent-negative-text);
   border: 1px solid var(--accent-negative-border);
-  font-weight: 700;
-  border-radius: 0.5rem;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  border-radius: 3px;
   padding: 0.125rem 0.5rem;
 }
 
 .prism-badge-warning {
   background-color: var(--accent-warning-bg);
-  color: var(--accent-warning);
+  color: var(--accent-warning-text);
   border: 1px solid var(--accent-warning-border);
-  font-weight: 700;
-  border-radius: 0.5rem;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  border-radius: 3px;
   padding: 0.125rem 0.5rem;
 }
 
@@ -159,23 +295,24 @@
   background-color: var(--bg-surface-subtle);
   color: var(--text-secondary);
   border: 1px solid var(--border-subtle);
-  font-weight: 600;
-  border-radius: 0.5rem;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  border-radius: 3px;
   padding: 0.125rem 0.5rem;
 }
 
-/* Modal and Drawer solid containers */
+/* 100% Solid Opaque Modal & Drawer Containers (Zero Bleed-Through) */
 .prism-modal-content {
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);
-  box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.25);
+  border-radius: 6px;
+  box-shadow: 0 24px 48px -12px rgba(22, 21, 20, 0.35);
   color: var(--text-primary);
   opacity: 1 !important;
 }
 
-/* Animations */
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(4px); }
+  from { opacity: 0; transform: translateY(3px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
@@ -183,16 +320,6 @@
   animation: fadeIn 0.15s ease-out forwards;
 }
 
-@keyframes bounceShort {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-4px); }
-}
-
-.animate-bounce-short {
-  animation: bounceShort 2s ease-in-out infinite;
-}
-
-/* Accessibility - Reduced Motion */
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after {
     animation-duration: 0.01ms !important;
@@ -201,6 +328,3 @@
     scroll-behavior: auto !important;
   }
 }
-
-
-

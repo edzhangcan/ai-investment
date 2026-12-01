@@ -256,8 +256,8 @@ export const App: React.FC = () => {
 
       <div className="max-w-6xl mx-auto relative z-10">
         
-        {/* Main Navigation Header */}
-        <header className="flex flex-col gap-4 mb-6 pb-2">
+        {/* Main Editorial Masthead & Single-Accent Navigation */}
+        <header className="flex flex-col gap-4 mb-6">
           {/* Top Row: Hamburger Hub, Brand Mark, Search Bar, Notification Centre, Language & Theme */}
           <div className="flex flex-col md:flex-row items-center justify-between gap-3 w-full">
             {/* Left: Hamburger Menu Button + Brand Mark */}
@@ -266,24 +266,24 @@ export const App: React.FC = () => {
                 onClick={() => setIsNavDrawerOpen(true)}
                 aria-label={t.navDrawerTitle || 'Toggle Workstation Hub'}
                 title={t.navDrawerTitle || 'Toggle Workstation Hub'}
-                className="p-2.5 rounded-xl border border-border-subtle bg-surface hover:bg-surface-subtle text-content-secondary hover:text-content-primary transition-all cursor-pointer shadow-sm group"
+                className="p-2 rounded border border-border-subtle bg-surface hover:bg-surface-subtle text-content-secondary hover:text-content-primary transition-colors cursor-pointer"
               >
-                <Menu className="w-5 h-5 text-content-primary group-hover:scale-105 transition-transform" />
+                <Menu className="w-4 h-4 text-content-primary" />
               </button>
 
               <div className="flex items-center gap-2.5">
-                <PrismLoopLogo size="lg" className="hover:scale-105 transition-transform duration-200" />
+                <PrismLoopLogo size="md" />
                 <div className="flex flex-col">
-                  <div className="flex items-center gap-1.5 leading-none">
-                    <span className="text-xl md:text-2xl font-black tracking-tight text-content-primary">
+                  <div className="flex items-baseline gap-1.5 leading-none">
+                    <span className="text-lg md:text-xl font-semibold tracking-tight text-content-primary">
                       PRISM
                     </span>
-                    <span className="text-xl md:text-2xl font-black tracking-tight text-brand">
+                    <span className="text-lg md:text-xl font-semibold tracking-tight text-brand">
                       LOOP
                     </span>
                   </div>
                   {t.appSubtitle && (
-                    <span className="text-[11px] font-medium text-content-muted tracking-wide mt-0.5 hidden sm:inline">
+                    <span className="text-xs text-content-muted mt-0.5 hidden sm:inline">
                       {t.appSubtitle}
                     </span>
                   )}
@@ -291,14 +291,14 @@ export const App: React.FC = () => {
               </div>
             </div>
 
-            {/* Center: Expanded Search Bar */}
-            <form onSubmit={handleSearch} className="relative flex-1 w-full md:max-w-2xl lg:max-w-3xl">
+            {/* Center: Search Bar */}
+            <form onSubmit={handleSearch} className="relative flex-1 w-full md:max-w-xl lg:max-w-2xl">
               <input
                 type="text"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder={t.searchPlaceholder}
-                className="w-full bg-surface border border-border-subtle hover:border-brand focus:border-brand rounded-2xl px-4 py-2.5 text-xs text-content-primary placeholder:text-content-muted focus:outline-none transition-all shadow-sm font-medium"
+                className="w-full bg-surface border border-border-subtle hover:border-border-strong focus:border-brand rounded px-3.5 py-2 text-xs text-content-primary placeholder:text-content-muted focus:outline-none transition-colors"
               />
               <button
                 type="submit"
@@ -316,6 +316,79 @@ export const App: React.FC = () => {
               <ThemeToggle />
             </div>
           </div>
+
+          {/* Editorial Navigation Bar (2px Ink Baseline + Single Vermilion Active Underline) */}
+          <nav
+            aria-label="Primary Workstation Sections"
+            className="flex items-center gap-6 overflow-x-auto border-b-2 border-border-ink pt-1"
+          >
+            <button
+              onClick={() => setActiveTab('macro')}
+              aria-current={activeTab === 'macro' ? 'page' : undefined}
+              className={`py-2.5 text-xs md:text-sm whitespace-nowrap transition-colors cursor-pointer border-b-2 -mb-[2px] flex items-center gap-1.5 ${
+                activeTab === 'macro'
+                  ? 'border-brand text-content-primary font-medium'
+                  : 'border-transparent text-content-muted hover:text-content-primary'
+              }`}
+            >
+              <LayoutDashboard className="w-3.5 h-3.5 opacity-80" />
+              <span>{t.tabMacro}</span>
+              <span className="text-xs font-mono text-content-muted">({macroCountry})</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('news')}
+              aria-current={activeTab === 'news' ? 'page' : undefined}
+              className={`py-2.5 text-xs md:text-sm whitespace-nowrap transition-colors cursor-pointer border-b-2 -mb-[2px] flex items-center gap-1.5 ${
+                activeTab === 'news'
+                  ? 'border-brand text-content-primary font-medium'
+                  : 'border-transparent text-content-muted hover:text-content-primary'
+              }`}
+            >
+              <Newspaper className="w-3.5 h-3.5 opacity-80" />
+              <span>{t.tabNewsPortfolio}</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('picks')}
+              aria-current={activeTab === 'picks' ? 'page' : undefined}
+              className={`py-2.5 text-xs md:text-sm whitespace-nowrap transition-colors cursor-pointer border-b-2 -mb-[2px] flex items-center gap-1.5 ${
+                activeTab === 'picks'
+                  ? 'border-brand text-content-primary font-medium'
+                  : 'border-transparent text-content-muted hover:text-content-primary'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 opacity-80" />
+              <span>{t.tabPicks}</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('stock')}
+              aria-current={activeTab === 'stock' ? 'page' : undefined}
+              className={`py-2.5 text-xs md:text-sm whitespace-nowrap transition-colors cursor-pointer border-b-2 -mb-[2px] flex items-center gap-1.5 ${
+                activeTab === 'stock'
+                  ? 'border-brand text-content-primary font-medium'
+                  : 'border-transparent text-content-muted hover:text-content-primary'
+              }`}
+            >
+              <LineChart className="w-3.5 h-3.5 opacity-80" />
+              <span>{t.tabStock}</span>
+              <span className="text-xs font-mono text-brand">${ticker}</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('toobusy')}
+              aria-current={activeTab === 'toobusy' ? 'page' : undefined}
+              className={`py-2.5 text-xs md:text-sm whitespace-nowrap transition-colors cursor-pointer border-b-2 -mb-[2px] flex items-center gap-1.5 ${
+                activeTab === 'toobusy'
+                  ? 'border-brand text-content-primary font-medium'
+                  : 'border-transparent text-content-muted hover:text-content-primary'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5 opacity-80" />
+              <span>{t.tabTooBusy}</span>
+            </button>
+          </nav>
         </header>
 
         {/* App-Launch Daily Advice & Action Signal Banner */}
@@ -325,77 +398,6 @@ export const App: React.FC = () => {
             onOpenTooBusyTab={() => setActiveTab('toobusy')}
           />
         </Suspense>
-
-        {/* Navigation Tabs Bar with Multi-Color Selected States */}
-        <div className="flex items-center justify-between gap-2 mb-8 bg-surface border border-border-subtle p-1.5 rounded-2xl shadow-sm">
-          <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto">
-            {/* Tab 1: Macro Dashboard (Sky Blue Signature) */}
-            <button
-              onClick={() => setActiveTab('macro')}
-              className={`flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-xs font-extrabold transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap ${
-                activeTab === 'macro'
-                  ? 'bg-sky-600 hover:bg-sky-700 text-white shadow-md ring-2 ring-sky-400/40 border border-sky-600'
-                  : 'bg-surface-subtle text-content-secondary hover:text-sky-600 hover:bg-surface border border-border-subtle'
-              }`}
-            >
-              <LayoutDashboard className="w-4 h-4" />
-              <span>1. {t.tabMacro}</span>
-              <span className="text-[11px] font-bold opacity-90">({macroCountry === 'CA' ? '🇨🇦 CA' : '🇺🇸 US'})</span>
-            </button>
-
-            {/* Tab 2: News & Portfolio Analysis (Amber Gold Signature) */}
-            <button
-              onClick={() => setActiveTab('news')}
-              className={`flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-xs font-extrabold transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap ${
-                activeTab === 'news'
-                  ? 'bg-amber-600 hover:bg-amber-700 text-white shadow-md ring-2 ring-amber-400/40 border border-amber-600'
-                  : 'bg-surface-subtle text-content-secondary hover:text-amber-600 hover:bg-surface border border-border-subtle'
-              }`}
-            >
-              <Newspaper className="w-4 h-4" />
-              <span>2. {t.tabNewsPortfolio}</span>
-            </button>
-
-            {/* Tab 3: Stock Picks (Emerald Green Signature) */}
-            <button
-              onClick={() => setActiveTab('picks')}
-              className={`flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-xs font-extrabold transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap ${
-                activeTab === 'picks'
-                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-md ring-2 ring-emerald-400/40 border border-emerald-600'
-                  : 'bg-surface-subtle text-content-secondary hover:text-emerald-600 hover:bg-surface border border-border-subtle'
-              }`}
-            >
-              <Sparkles className="w-4 h-4" />
-              <span>3. {t.tabPicks}</span>
-            </button>
-
-            {/* Tab 4: Single Stock Deep-Dive (Indigo Signature) */}
-            <button
-              onClick={() => setActiveTab('stock')}
-              className={`flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-xs font-extrabold transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap ${
-                activeTab === 'stock'
-                  ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-md ring-2 ring-indigo-400/40 border border-indigo-600'
-                  : 'bg-surface-subtle text-content-secondary hover:text-indigo-600 hover:bg-surface border border-border-subtle'
-              }`}
-            >
-              <LineChart className="w-4 h-4" />
-              <span>4. {t.tabStock} (${ticker})</span>
-            </button>
-
-            {/* Tab 5: Too Busy — Standalone 10-Min EOD Systematic Tool (Violet Signature) */}
-            <button
-              onClick={() => setActiveTab('toobusy')}
-              className={`flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-xs font-extrabold transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap ${
-                activeTab === 'toobusy'
-                  ? 'bg-violet-600 hover:bg-violet-700 text-white shadow-md ring-2 ring-violet-400/40 border border-violet-600'
-                  : 'bg-surface-subtle text-content-secondary hover:text-violet-600 hover:bg-surface border border-border-subtle'
-              }`}
-            >
-              <Clock className="w-4 h-4" />
-              <span>5. {t.tabTooBusy}</span>
-            </button>
-          </div>
-        </div>
 
         {/* TAB 1: MACRO DASHBOARD */}
         {activeTab === 'macro' && (

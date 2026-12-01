@@ -196,84 +196,98 @@ export const TooBusyVerdictAndTimeline: React.FC<VerdictAndTimelineProps> = ({
   return (
     <>
       {verdict && (
-        <div className={`prism-card p-6 border-2 ${VERDICT_PALETTE[verdict.verdict_color || 'AMBER'] || VERDICT_PALETTE.AMBER}`}>
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="space-y-2 max-w-4xl">
-              <div className="flex flex-wrap items-center gap-2 text-[11px] font-black uppercase tracking-wider">
-                <span className="px-2.5 py-0.5 rounded-md bg-black/10 dark:bg-white/10">
-                  {isZh ? '今日唯一核心结论 (#1 Action Verdict)' : "TODAY'S #1 ACTION VERDICT"}
+        <div className="prism-card p-6 md:p-7">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-8 space-y-3">
+              <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono text-content-muted">
+                <span className="inline-flex items-center gap-1.5 text-brand font-medium">
+                  <span className="w-2 h-2 rounded-full bg-brand" />
+                  <span>{isZh ? '今日核心结论' : "TODAY'S ACTION VERDICT"}</span>
                 </span>
-                <span className="font-mono">
-                  {asOfDate} • {isZh ? executionClock.label_zh : executionClock.label_en}
+                <span>·</span>
+                <span>
+                  {asOfDate} · {isZh ? executionClock.label_zh : executionClock.label_en}
                 </span>
               </div>
-              <h3 className="text-xl md:text-2xl font-black tracking-tight">
+              <h3 className="text-xl md:text-2xl font-semibold text-content-primary leading-snug">
                 {isZh ? verdict.headline_zh : verdict.headline_en}
               </h3>
-              <p className="text-sm font-medium leading-relaxed opacity-95">
+              <p className="text-sm md:text-[15px] text-content-secondary leading-relaxed">
                 {isZh ? verdict.why_plain_zh : verdict.why_plain_en}
               </p>
               {plainTalkOn && (
-                <div className="mt-2 p-3.5 rounded-xl bg-white/75 dark:bg-black/25 border border-black/10 dark:border-white/10 text-xs leading-relaxed">
-                  <strong className="font-black uppercase mr-1.5">
-                    {isZh ? '生活比喻:' : 'Everyday Analogy:'}
+                <p className="pt-2 border-t border-border-subtle text-xs text-content-muted leading-relaxed">
+                  <strong className="font-medium text-content-primary mr-1.5">
+                    {isZh ? '直观比喻：' : 'Analogy:'}
                   </strong>
                   <span>{isZh ? verdict.analogy_zh : verdict.analogy_en}</span>
-                </div>
+                </p>
               )}
             </div>
 
-            <div className="shrink-0 grid grid-cols-3 gap-2 text-center min-w-[260px]">
-              {allocPills.map((pill) => (
-                <div key={pill.termKey} className="p-3 rounded-xl bg-white/80 dark:bg-black/30 border border-black/10 dark:border-white/10">
-                  <div className="text-[10px] font-bold opacity-80">
-                    <BilingualHoverCard termKey={pill.termKey}>{pill.label}</BilingualHoverCard>
+            <div className="lg:col-span-4 pt-4 lg:pt-0 lg:pl-6 border-t lg:border-t-0 lg:border-l border-border-subtle divide-y divide-border-subtle">
+              {allocPills.map((pill) => {
+                const isDominant = pill.pct >= 50;
+                return (
+                  <div key={pill.termKey} className="py-2.5 first:pt-0 last:pb-0 flex items-baseline justify-between gap-3">
+                    <div className="text-xs text-content-secondary">
+                      <BilingualHoverCard termKey={pill.termKey}>{pill.label}</BilingualHoverCard>
+                    </div>
+                    <div
+                      className={`font-mono ${
+                        isDominant
+                          ? 'text-xl font-semibold text-positive'
+                          : pill.pct > 0
+                            ? 'text-lg font-medium text-brand'
+                            : 'text-base text-content-muted'
+                      }`}
+                    >
+                      {pill.pct}%
+                    </div>
                   </div>
-                  <div className="text-xl font-black font-mono mt-0.5">{pill.pct}%</div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>
       )}
 
       {rationale && (
-        <div className="prism-card p-6 border-l-4 border-l-emerald-600 space-y-4">
-          <div>
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-              <h3 className="text-base font-black text-content-primary">
-                {isZh ? rationale.headline_zh : rationale.headline_en}
-              </h3>
-              <span className="px-2.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-[11px] font-extrabold font-mono">
-                {isZh ? '40年历史回测验证 • 量化+新闻共振' : '40-Year Backtest Verified • Quant + Live News Brief'}
-              </span>
-            </div>
-            <p className="text-xs font-semibold text-content-primary leading-relaxed">
-              {isZh ? rationale.executive_summary_zh : rationale.executive_summary_en}
-            </p>
+        <div className="prism-card p-6 space-y-5">
+          <div className="pb-3 border-b-2 border-border-ink flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="text-base font-semibold text-content-primary">
+              {isZh ? rationale.headline_zh : rationale.headline_en}
+            </h3>
+            <span className="prism-badge-positive text-xs">
+              {isZh ? '40年回测验证 · 量化与新闻共振' : '40-Year Backtest · Quant + Live News'}
+            </span>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-violet-50/70 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800 text-xs text-content-secondary leading-relaxed">
-            <strong className="font-black text-violet-900 dark:text-violet-200 mr-1.5">
-              {isZh ? '周末 / 收盘结算一致性说明:' : 'Weekend & Official Close Settlement Lock:'}
+          <p className="text-sm text-content-primary leading-relaxed">
+            {isZh ? rationale.executive_summary_zh : rationale.executive_summary_en}
+          </p>
+
+          <p className="p-3.5 rounded bg-surface-subtle border border-border-subtle text-xs text-content-secondary leading-relaxed">
+            <strong className="font-medium text-content-primary mr-1.5">
+              {isZh ? '信号切换与结算审计：' : 'Signal Transition & Settlement Audit:'}
             </strong>
             <span>{isZh ? rationale.weekend_settlement_explainer_zh : rationale.weekend_settlement_explainer_en}</span>
-          </div>
+          </p>
 
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
             {rationale.metric_drivers?.map((drv) => (
-              <div key={drv.id} className="p-4 rounded-2xl bg-surface-subtle border border-border-subtle flex flex-col justify-between gap-2">
+              <div key={drv.id} className="p-4 rounded bg-surface border border-border-subtle flex flex-col justify-between gap-2">
                 <div>
-                  <span className="inline-block px-2 py-0.5 rounded bg-violet-600 text-white text-[10px] font-black uppercase mb-1.5">
+                  <div className="text-xs font-mono text-brand mb-1">
                     {isZh ? drv.badge_zh : drv.badge_en}
-                  </span>
-                  <h4 className="text-xs font-black text-content-primary mb-1">
+                  </div>
+                  <h4 className="text-sm font-medium text-content-primary mb-1">
                     {isZh ? drv.title_zh : drv.title_en}
                   </h4>
-                  <div className="text-[11px] font-mono font-extrabold text-emerald-700 dark:text-emerald-400 mb-1.5">
+                  <div className="text-xs font-mono font-medium text-positive mb-2">
                     {drv.metric_value}
                   </div>
-                  <p className="text-[11px] text-content-secondary leading-relaxed">
+                  <p className="text-xs text-content-secondary leading-relaxed">
                     {isZh ? drv.why_zh : drv.why_en}
                   </p>
                 </div>
@@ -282,45 +296,45 @@ export const TooBusyVerdictAndTimeline: React.FC<VerdictAndTimelineProps> = ({
           </div>
 
           {rationale.news_items && rationale.news_items.length > 0 && (
-            <div className="pt-2 border-t border-border-subtle">
+            <div className="pt-4 border-t border-border-subtle">
               <div className="flex items-center gap-2 mb-1.5">
-                <Newspaper className="w-4 h-4 text-violet-600" />
-                <span className="text-xs font-black text-content-primary">
-                  {isZh ? '驱动近期资金流向的实时市场新闻与宏观催化 (Yahoo Finance Live)' : 'Live Market News & Macro Catalysts Behind Recent Institutional Flows'}
+                <Newspaper className="w-4 h-4 text-brand" />
+                <span className="text-xs font-medium text-content-primary">
+                  {isZh ? '驱动近期资金流向的实时市场新闻 (Yahoo Finance Live)' : 'Live Market News & Macro Catalysts'}
                 </span>
               </div>
-              <p className="text-[11px] text-content-secondary mb-3">
+              <p className="text-xs text-content-secondary mb-3">
                 {isZh ? rationale.news_note_zh : rationale.news_note_en}
               </p>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                 {rationale.news_items.slice(0, 3).map((news, idx) => (
                   <a
                     key={idx}
                     href={news.link}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="p-3 rounded-xl bg-surface-subtle hover:bg-violet-50/50 dark:hover:bg-violet-950/30 border border-border-subtle transition-all flex flex-col justify-between gap-2 group"
+                    className="p-3.5 rounded bg-surface-subtle hover:bg-surface-hover border border-border-subtle transition-colors flex flex-col justify-between gap-2 group"
                   >
                     <div>
-                      <div className="flex items-center justify-between gap-2 mb-1">
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
                         <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
+                          className={`text-xs ${
                             news.sentiment === 'BULLISH'
-                              ? 'bg-emerald-600 text-white'
+                              ? 'prism-badge-positive'
                               : news.sentiment === 'CAUTION'
-                                ? 'bg-amber-600 text-white'
-                                : 'bg-slate-600 text-white'
+                                ? 'prism-badge-brand'
+                                : 'prism-badge-neutral'
                           }`}
                         >
                           {isZh ? news.catalyst_zh : news.catalyst_en}
                         </span>
-                        <ExternalLink className="w-3 h-3 text-content-muted group-hover:text-violet-600 shrink-0" />
+                        <ExternalLink className="w-3 h-3 text-content-muted group-hover:text-brand shrink-0" />
                       </div>
-                      <div className="text-xs font-bold text-content-primary group-hover:text-violet-700 dark:group-hover:text-violet-300 line-clamp-2 leading-snug">
+                      <div className="text-xs font-medium text-content-primary group-hover:text-brand line-clamp-2 leading-relaxed">
                         {news.title}
                       </div>
                     </div>
-                    <div className="text-[10px] font-mono text-content-muted flex items-center justify-between">
+                    <div className="text-xs font-mono text-content-muted flex items-center justify-between">
                       <span>{news.publisher}</span>
                       <span>{news.published_at_est}</span>
                     </div>
@@ -333,11 +347,11 @@ export const TooBusyVerdictAndTimeline: React.FC<VerdictAndTimelineProps> = ({
       )}
 
       {plainTalkOn && timeline && (
-        <div className="prism-card p-6 border-l-4 border-l-sky-500">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div className="prism-card p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-border-subtle">
             <div className="flex items-center gap-2">
-              <Clock className="w-5 h-5 text-sky-600" />
-              <h3 className="text-base font-black text-content-primary">
+              <Clock className="w-4 h-4 text-brand" />
+              <h3 className="text-base font-semibold text-content-primary">
                 <BilingualHoverCard termKey="EOD_1550_Window">
                   <span>{isZh ? timeline.headline_zh : timeline.headline_en}</span>
                 </BilingualHoverCard>
