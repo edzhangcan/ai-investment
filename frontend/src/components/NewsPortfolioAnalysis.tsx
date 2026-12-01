@@ -58,8 +58,7 @@ export const ACTION_SIGNAL_META: Record<
     shortTitle: 'Intact Compounder — Hold Position',
     shortTitleZh: '基本面完好 — 稳健持有复利',
     shortTitleHybrid: '核心复利持有 (Hold Position)',
-    badgeClass:
-      'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30',
+    badgeClass: 'prism-badge-positive',
     explanation:
       'Active holding is trading safely above its falsification floor with intact fundamentals. Hold your core position without over-trading and let free cash flow compound.',
     explanationZh:
@@ -76,8 +75,7 @@ export const ACTION_SIGNAL_META: Record<
     shortTitle: 'Wait Patiently for Buy Zone Pullback',
     shortTitleZh: '耐心等待价格回落至击球买入区',
     shortTitleHybrid: '等待买入区间回调 (Wait Pullback)',
-    badgeClass:
-      'bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30',
+    badgeClass: 'prism-badge-neutral',
     explanation:
       'Watchlist target is trading above its 95% Ideal Buy Ceiling or remains in a Left Side (Freeze/Flat) trend. Do not chase green days; wait patiently for a pullback into the buy zone with Right Side stabilization.',
     explanationZh:
@@ -94,8 +92,7 @@ export const ACTION_SIGNAL_META: Record<
     shortTitle: 'Critical Floor Guard — Prepare Stop-Loss',
     shortTitleZh: '触及证伪警戒线 — 严禁左侧补仓',
     shortTitleHybrid: '证伪底线警戒 (Floor Guard)',
-    badgeClass:
-      'bg-rose-600 text-white border border-rose-700',
+    badgeClass: 'bg-brand text-white border border-brand font-mono rounded-sm px-2 py-0.5',
     explanation:
       'Critical Risk Guard: Price is within 3% of or has breached the 200D SMA × 0.97 falsification floor. Never average down on a falling knife; prepare mechanical stop-loss exit if the daily close breaks below the floor.',
     explanationZh:
@@ -112,8 +109,7 @@ export const ACTION_SIGNAL_META: Record<
     shortTitle: 'Right Side Entry Window Active',
     shortTitleZh: '右侧击球窗口已开启 — 可小仓位切入',
     shortTitleHybrid: '右侧买点就绪 (Right-Side Window)',
-    badgeClass:
-      'bg-emerald-600 text-white border border-emerald-700',
+    badgeClass: 'bg-positive text-white border border-positive font-mono rounded-sm px-2 py-0.5',
     explanation:
       'Watchlist target has pulled back to or below its 95% Buy Ceiling while confirming Right Side (Warm/Hot) trend momentum. Eligible for a disciplined 2%–4% satellite entry after Pre-Trade Soul Check.',
     explanationZh:
@@ -130,8 +126,7 @@ export const ACTION_SIGNAL_META: Record<
     shortTitle: 'Protect Extended Open Gains',
     shortTitleZh: '锁定大幅浮盈 — 上移止损或减仓',
     shortTitleHybrid: '保护丰厚浮盈 (Protect Gains)',
-    badgeClass:
-      'bg-amber-600 text-white border border-amber-700',
+    badgeClass: 'prism-badge-warning',
     explanation:
       'Holding has surged +25% or more above cost basis. Maintain core position, trail your stop-loss floor upward, or trim excess weight if allocation exceeds the 4% satellite cap.',
     explanationZh:
@@ -340,16 +335,14 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
   });
 
   return (
-    <div className="flex flex-col gap-6 animate-fadeIn pb-12">
+    <div className="flex flex-col gap-6 animate-fade-in pb-12">
       {/* Top Header Card */}
-      <div className="bg-surface border border-border-subtle rounded-2xl p-5 md:p-6 shadow-sm">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-border-subtle">
+      <div className="prism-card p-6">
+        <div className="prism-section-head flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="p-2 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                <Newspaper className="w-5 h-5" />
-              </span>
-              <h2 className="text-xl md:text-2xl font-black text-content-primary tracking-tight">
+              <Newspaper className="w-5 h-5 text-brand shrink-0" />
+              <h2 className="text-xl md:text-2xl font-semibold text-content-primary">
                 {t.newsPortfolioTitle}
               </h2>
               {data?.provenance && (
@@ -358,7 +351,7 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
                 />
               )}
             </div>
-            <p className="text-xs md:text-sm text-content-secondary mt-1 max-w-3xl leading-relaxed">
+            <p className="text-xs md:text-sm text-content-secondary mt-1.5 max-w-3xl leading-relaxed">
               {t.newsPortfolioSubtitle}
             </p>
           </div>
@@ -366,12 +359,12 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
           {/* Action & Market Filters */}
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             {/* Market Segmented Switch */}
-            <div className="flex items-center bg-surface-subtle p-1 rounded-xl border border-border-subtle text-xs font-bold">
+            <div className="flex items-center bg-surface-subtle p-1 rounded border border-border-subtle text-xs font-medium">
               <button
                 onClick={() => setMarketFilter('ALL')}
-                className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                className={`px-3 py-1.5 rounded transition-colors cursor-pointer ${
                   marketFilter === 'ALL'
-                    ? 'bg-amber-600 text-white shadow-sm'
+                    ? 'bg-brand text-white'
                     : 'text-content-secondary hover:text-content-primary'
                 }`}
               >
@@ -379,9 +372,9 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
               </button>
               <button
                 onClick={() => setMarketFilter('US')}
-                className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                className={`px-3 py-1.5 rounded transition-colors cursor-pointer ${
                   marketFilter === 'US'
-                    ? 'bg-amber-600 text-white shadow-sm'
+                    ? 'bg-brand text-white'
                     : 'text-content-secondary hover:text-content-primary'
                 }`}
               >
@@ -389,9 +382,9 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
               </button>
               <button
                 onClick={() => setMarketFilter('CA')}
-                className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                className={`px-3 py-1.5 rounded transition-colors cursor-pointer ${
                   marketFilter === 'CA'
-                    ? 'bg-amber-600 text-white shadow-sm'
+                    ? 'bg-brand text-white'
                     : 'text-content-secondary hover:text-content-primary'
                 }`}
               >
@@ -403,84 +396,76 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
             <button
               onClick={handleRefresh}
               disabled={refreshing || loading}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border border-border-subtle bg-surface-subtle hover:bg-surface text-content-primary transition-all cursor-pointer shadow-sm disabled:opacity-50"
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded text-xs font-medium border border-border-subtle bg-surface-subtle hover:bg-surface-hover text-content-primary transition-colors cursor-pointer disabled:opacity-50"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-amber-500' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 text-brand ${refreshing ? 'animate-spin' : ''}`} />
               <span>{t.refreshIntelligence}</span>
             </button>
           </div>
         </div>
 
-        {/* Portfolio Snapshot KPI Strip */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-5">
-          <div className="bg-surface-subtle border border-border-subtle rounded-xl p-3.5 flex items-center justify-between">
+        {/* Portfolio Snapshot KPI Ledger Strip */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-1">
+          <div className="bg-surface-subtle border border-border-subtle rounded p-3.5 flex items-center justify-between">
             <div>
-              <span className="text-[11px] font-bold text-content-muted uppercase tracking-wider block">
+              <span className="text-xs font-medium text-content-muted block">
                 {t.kpiActiveHoldings}
               </span>
-              <span className="text-xl font-black text-content-primary">
+              <span className="text-xl font-semibold font-mono text-content-primary">
                 {data?.portfolio_summary.holdings_count ?? 0}
               </span>
             </div>
-            <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-              <Briefcase className="w-4 h-4" />
-            </div>
+            <Briefcase className="w-4 h-4 text-positive shrink-0" />
           </div>
 
-          <div className="bg-surface-subtle border border-border-subtle rounded-xl p-3.5 flex items-center justify-between">
+          <div className="bg-surface-subtle border border-border-subtle rounded p-3.5 flex items-center justify-between">
             <div>
-              <span className="text-[11px] font-bold text-content-muted uppercase tracking-wider block">
+              <span className="text-xs font-medium text-content-muted block">
                 {t.kpiWatchlistMonitored}
               </span>
-              <span className="text-xl font-black text-content-primary">
+              <span className="text-xl font-semibold font-mono text-content-primary">
                 {data?.portfolio_summary.watchlist_count ?? 0}
               </span>
             </div>
-            <div className="p-2 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400">
-              <Star className="w-4 h-4" />
-            </div>
+            <Star className="w-4 h-4 text-warning shrink-0" />
           </div>
 
-          <div className="bg-surface-subtle border border-border-subtle rounded-xl p-3.5 flex items-center justify-between">
+          <div className="bg-surface-subtle border border-border-subtle rounded p-3.5 flex items-center justify-between">
             <div>
-              <span className="text-[11px] font-bold text-content-muted uppercase tracking-wider block">
+              <span className="text-xs font-medium text-content-muted block">
                 {t.kpiPortfolioValue}
               </span>
-              <span className="text-xl font-black text-content-primary">
+              <span className="text-xl font-semibold font-mono text-content-primary">
                 ${data ? data.portfolio_summary.total_portfolio_value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00'}
               </span>
             </div>
-            <div className="p-2 rounded-lg bg-brand/10 text-brand">
-              <DollarSign className="w-4 h-4" />
-            </div>
+            <DollarSign className="w-4 h-4 text-brand shrink-0" />
           </div>
 
-          <div className="bg-surface-subtle border border-border-subtle rounded-xl p-3.5 flex items-center justify-between">
+          <div className="bg-surface-subtle border border-border-subtle rounded p-3.5 flex items-center justify-between">
             <div>
-              <span className="text-[11px] font-bold text-content-muted uppercase tracking-wider block">
+              <span className="text-xs font-medium text-content-muted block">
                 {t.kpiActiveCatalysts}
               </span>
-              <span className="text-xl font-black text-content-primary">
+              <span className="text-xl font-semibold font-mono text-content-primary">
                 {data?.portfolio_summary.active_catalyst_count ?? 0}
               </span>
             </div>
-            <div className="p-2 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400">
-              <Sparkles className="w-4 h-4" />
-            </div>
+            <Sparkles className="w-4 h-4 text-positive shrink-0" />
           </div>
         </div>
 
         {/* Demo Mode Notice Banner if user has 0 tracked positions */}
         {data?.portfolio_summary.is_demo_portfolio && (
-          <div className="mt-4 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-content-secondary">
+          <div className="mt-4 p-3.5 rounded bg-warning-bg border border-warning-border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-content-secondary">
             <div className="flex items-start gap-2.5">
-              <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
               <span>{t.demoPortfolioBanner}</span>
             </div>
             {onOpenWatchlistDrawer && (
               <button
                 onClick={onOpenWatchlistDrawer}
-                className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold whitespace-nowrap transition-colors cursor-pointer shrink-0 shadow-sm"
+                className="px-3 py-1.5 rounded bg-brand hover:bg-brand-hover text-white font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0"
               >
                 {t.manageWatchlistBtn}
               </button>
@@ -491,14 +476,14 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
 
       {/* Loading Skeleton */}
       {loading && !data && (
-        <div className="bg-surface border border-border-subtle rounded-2xl p-8 text-center text-content-muted flex flex-col items-center gap-3">
-          <RefreshCw className="w-6 h-6 animate-spin text-amber-500" />
-          <span className="text-xs font-bold">{t.synthesizingBriefing}</span>
+        <div className="prism-card p-8 text-center text-content-muted flex flex-col items-center gap-3">
+          <RefreshCw className="w-6 h-6 animate-spin text-brand" />
+          <span className="text-xs font-medium">{t.synthesizingBriefing}</span>
         </div>
       )}
 
       {error && !data && (
-        <div className="bg-surface border border-rose-500/20 rounded-2xl p-6 text-center text-rose-500 text-xs font-bold">
+        <div className="prism-card border-brand-border p-6 text-center text-brand-text text-xs font-medium">
           {error}
         </div>
       )}
@@ -506,31 +491,31 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
       {data && (
         <>
           {/* TIER 1: Today & Tomorrow Tactical Executive Briefing */}
-          <div className="bg-surface border border-border-subtle rounded-2xl p-5 md:p-6 shadow-sm">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-border-subtle">
+          <div className="prism-card p-6">
+            <div className="prism-section-head flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="flex items-center gap-2 flex-wrap">
-                <Compass className="w-4 h-4 text-amber-500" />
-                <h3 className="text-base md:text-lg font-black text-content-primary">
+                <Compass className="w-4 h-4 text-brand shrink-0" />
+                <h3 className="text-base md:text-lg font-semibold text-content-primary">
                   {t.briefingTitle}
                 </h3>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 text-[10px] font-bold">
+                <span className="prism-badge-positive inline-flex items-center gap-1 text-xs">
                   <Clock className="w-3 h-3" />
                   <span>{t.recentWindowBadge}</span>
                 </span>
               </div>
-              <div className="flex items-center gap-2.5 flex-wrap text-[11px] font-bold text-content-muted">
+              <div className="flex items-center gap-2.5 flex-wrap text-xs font-mono text-content-muted">
                 <span>{data.briefing.date_label}</span>
-                <span>•</span>
-                <span className="text-amber-600 dark:text-amber-400">{data.briefing.market_regime_context}</span>
+                <span>·</span>
+                <span className="text-brand font-medium">{data.briefing.market_regime_context}</span>
 
                 {/* Hover-to-Display Signal Tags Guide Modal Trigger */}
-                <div className="relative group/sigguide">
+                <div className="relative group/sigguide font-sans">
                   <button
                     type="button"
                     onClick={() => setIsSignalGuidePinned(true)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface-subtle hover:bg-surface border border-border-subtle hover:border-amber-500/50 text-[11px] font-black text-content-primary hover:text-amber-500 transition-all cursor-help shadow-2xs"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-surface-subtle hover:bg-surface-hover border border-border-subtle hover:border-brand text-xs font-medium text-content-primary hover:text-brand transition-colors cursor-help"
                   >
-                    <HelpCircle className="w-3.5 h-3.5 text-amber-500" />
+                    <HelpCircle className="w-3.5 h-3.5 text-brand" />
                     <span>{t.signalTagsGuideBtn}</span>
                   </button>
 
@@ -538,16 +523,16 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
                   <div
                     role="dialog"
                     aria-label="Key Action Signal Tags Reference Guide"
-                    className="hidden group-hover/sigguide:block group-focus-within/sigguide:block absolute right-0 top-full mt-2 w-[320px] sm:w-[480px] lg:w-[600px] p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 shadow-2xl z-50 text-left"
+                    className="hidden group-hover/sigguide:block group-focus-within/sigguide:block absolute right-0 top-full mt-2 w-[320px] sm:w-[480px] lg:w-[600px] p-4 prism-modal-content z-50 text-left"
                   >
-                    <div className="flex items-center justify-between gap-2 pb-2.5 mb-3 border-b border-slate-200 dark:border-slate-800">
+                    <div className="flex items-center justify-between gap-2 pb-2.5 mb-3 border-b-2 border-border-ink">
                       <div className="flex items-center gap-2">
-                        <HelpCircle className="w-4 h-4 text-amber-500" />
-                        <span className="text-xs font-black text-slate-900 dark:text-slate-100 uppercase tracking-wider">
+                        <HelpCircle className="w-4 h-4 text-brand" />
+                        <span className="text-xs font-semibold text-content-primary">
                           {t.signalTagsGuideTitle}
                         </span>
                       </div>
-                      <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                      <span className="text-xs font-medium text-brand">
                         {t.hoverOrClickToPin}
                       </span>
                     </div>
@@ -557,20 +542,20 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
                         return (
                           <div
                             key={tagKey}
-                            className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 flex flex-col gap-1"
+                            className="p-3 rounded bg-surface-subtle border border-border-subtle flex flex-col gap-1.5"
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className={`text-[9px] font-black px-1.5 py-0.5 rounded uppercase tracking-wider ${sigLoc.badgeClass}`}>
+                              <span className={`text-xs font-medium ${sigLoc.badgeClass}`}>
                                 {sigLoc.label}
                               </span>
-                              <span className="text-[10px] font-bold text-slate-900 dark:text-slate-100 truncate">
+                              <span className="text-xs font-medium text-content-primary truncate">
                                 {sigLoc.shortTitle}
                               </span>
                             </div>
-                            <p className="text-[11px] text-slate-700 dark:text-slate-300 leading-snug font-normal">
+                            <p className="text-xs text-content-secondary leading-relaxed">
                               {sigLoc.explanation}
                             </p>
-                            <span className="text-[9px] font-mono font-bold text-slate-500 dark:text-slate-400">
+                            <span className="text-xs font-mono text-content-muted">
                               {sigLoc.ruleFormula}
                             </span>
                           </div>
@@ -583,30 +568,28 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
             </div>
 
             {/* Executive Summary Narrative */}
-            <div className="my-4 p-4 rounded-xl bg-surface-subtle border border-border-subtle text-xs md:text-sm text-content-primary leading-relaxed font-medium">
+            <p className="my-4 p-4 rounded bg-surface-subtle border border-border-subtle text-sm text-content-primary leading-relaxed">
               {data.briefing.executive_summary}
-            </div>
+            </p>
 
             {/* TIER 1A: Full-Width Hero Action Advice & Consolidated Portfolio Direction (PL-732) */}
             <div
               data-testid="briefing-action-advice-box"
-              className="flex flex-col gap-4 p-4 md:p-5 rounded-2xl bg-surface-subtle border border-indigo-500/25 mb-5"
+              className="flex flex-col gap-4 p-4 md:p-5 rounded bg-surface-subtle border border-border-strong mb-5"
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-border-subtle">
-                <div className="flex items-center gap-2.5">
-                  <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-500 border border-indigo-500/20">
-                    <ShieldCheck className="w-4 h-4" />
-                  </div>
+                <div className="flex items-start gap-2.5">
+                  <ShieldCheck className="w-4 h-4 text-brand mt-1 shrink-0" />
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h4 className="text-sm md:text-base font-black text-content-primary">
+                      <h4 className="text-sm md:text-base font-semibold text-content-primary">
                         {t.actionAdviceTitle} {t.actionAdviceHeroTitleSuffix}
                       </h4>
-                      <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+                      <span className="prism-badge-neutral text-xs">
                         {data.briefing.action_advice.length} {t.activePositionsLabel}
                       </span>
                     </div>
-                    <p className="text-[11px] text-content-muted">
+                    <p className="text-xs text-content-muted mt-0.5">
                       {t.actionAdviceHeroSub}
                     </p>
                   </div>
@@ -630,7 +613,7 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
                     return (
                       <div
                         key={`act-${act.symbol}-${idx}`}
-                        className="p-4 rounded-xl bg-surface border border-border-subtle hover:border-indigo-400/70 transition-all shadow-2xs flex flex-col justify-between gap-3 group"
+                        className="p-4 rounded bg-surface border border-border-subtle hover:border-brand transition-colors flex flex-col justify-between gap-3 group"
                       >
                         <div className="flex flex-col gap-2.5">
                           {/* Card Header: Ticker, Bucket, Allocation & Action Signal Popover */}
@@ -641,28 +624,26 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
                                   type="button"
                                   onClick={() => onSelectTicker(act.symbol)}
                                   title={`${act.symbol} ${t.deepDiveBtn}`}
-                                  className="font-black text-sm text-brand hover:underline inline-flex items-center gap-0.5 cursor-pointer"
+                                  className="font-mono font-semibold text-sm text-brand hover:underline inline-flex items-center gap-0.5 cursor-pointer"
                                 >
                                   <span>{act.symbol}</span>
                                   <ArrowUpRight className="w-3.5 h-3.5" />
                                 </button>
                                 <span
-                                  className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded uppercase ${
-                                    isHolding
-                                      ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
-                                      : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
+                                  className={`text-xs ${
+                                    isHolding ? 'prism-badge-positive' : 'prism-badge-warning'
                                   }`}
                                 >
                                   {formatLocalizedBucket(act.bucket, language)}
                                 </span>
                                 {typeof act.portfolio_allocation_pct === 'number' && act.portfolio_allocation_pct > 0 && (
-                                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-surface-subtle border border-border-subtle text-content-muted">
+                                  <span className="prism-badge-neutral text-xs">
                                     {act.portfolio_allocation_pct.toFixed(1)}% {t.weightShort}
                                   </span>
                                 )}
                               </div>
                               {act.company_name && (
-                                <span className="text-[11px] text-content-muted block truncate mt-0.5">
+                                <span className="text-xs text-content-muted block truncate mt-0.5">
                                   {act.company_name}
                                 </span>
                               )}
@@ -676,37 +657,37 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
                                 >
                                   <span
                                     tabIndex={0}
-                                    className={`text-[9px] font-black px-1.5 py-0.5 rounded uppercase tracking-wider inline-flex items-center gap-1 cursor-help ${sigLoc.badgeClass}`}
+                                    className={`text-xs font-medium inline-flex items-center gap-1 cursor-help ${sigLoc.badgeClass}`}
                                   >
                                     <span>{sigLoc.label}</span>
-                                    <Info className="w-2.5 h-2.5 opacity-80" />
+                                    <Info className="w-3 h-3 opacity-80" />
                                   </span>
 
-                                  <div className="hidden group-hover/acttag:block group-focus-within/acttag:block absolute right-0 top-full mt-1.5 w-64 p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 shadow-2xl z-40 text-left pointer-events-none">
-                                    <div className="flex items-center justify-between gap-1.5 pb-1.5 mb-1.5 border-b border-slate-200 dark:border-slate-800">
-                                      <span className="text-[10px] font-black text-slate-900 dark:text-slate-100 uppercase">
+                                  <div className="hidden group-hover/acttag:block group-focus-within/acttag:block absolute right-0 top-full mt-1.5 w-64 p-3 prism-modal-content z-40 text-left pointer-events-none">
+                                    <div className="flex items-center justify-between gap-1.5 pb-1.5 mb-1.5 border-b border-border-subtle">
+                                      <span className="text-xs font-semibold text-content-primary font-mono">
                                         {sigLoc.label}
                                       </span>
-                                      <span className="text-[9px] font-bold text-amber-600 dark:text-amber-400 truncate">
+                                      <span className="text-xs font-medium text-brand truncate">
                                         {sigLoc.shortTitle}
                                       </span>
                                     </div>
-                                    <p className="text-[11px] text-slate-700 dark:text-slate-300 leading-relaxed mb-1.5 font-normal">
+                                    <p className="text-xs text-content-secondary leading-relaxed mb-1.5">
                                       {language === 'en' && act.action_tag_explanation ? act.action_tag_explanation : sigLoc.explanation}
                                     </p>
-                                    <span className="text-[9px] font-mono font-bold text-slate-500 dark:text-slate-400 block">
+                                    <span className="text-xs font-mono text-content-muted block">
                                       {sigLoc.ruleFormula}
                                     </span>
                                   </div>
                                 </div>
                               )}
                               <span
-                                className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded uppercase tracking-wider ${
+                                className={`text-xs ${
                                   act.urgency === 'HIGH'
-                                    ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/25'
+                                    ? 'prism-badge-brand'
                                     : act.urgency === 'MEDIUM'
-                                    ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25'
-                                    : 'bg-slate-500/10 text-slate-500 border border-slate-500/20'
+                                    ? 'prism-badge-warning'
+                                    : 'prism-badge-neutral'
                                 }`}
                               >
                                 {formatLocalizedUrgency(act.urgency, language)}
@@ -714,24 +695,24 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
                             </div>
                           </div>
 
-                          {/* Consolidated Position Telemetry Grid */}
-                          <div className="grid grid-cols-3 gap-2 p-2.5 rounded-lg bg-surface-subtle border border-border-subtle text-[11px]">
+                          {/* Consolidated Position Telemetry Ledger */}
+                          <div className="grid grid-cols-3 gap-2 py-2.5 border-y border-border-subtle text-xs">
                             <div>
-                              <span className="text-[10px] text-content-muted block">{t.telemetryPrice}</span>
-                              <span className="font-black text-content-primary">
+                              <span className="text-xs text-content-muted block">{t.telemetryPrice}</span>
+                              <span className="font-mono font-semibold text-content-primary">
                                 {typeof currPrice === 'number' ? `$${currPrice.toFixed(2)}` : '—'}
                               </span>
-                              <span className="text-[9px] text-content-muted ml-0.5">{act.currency || 'USD'}</span>
+                              <span className="text-xs font-mono text-content-muted ml-0.5">{act.currency || 'USD'}</span>
                             </div>
                             {isHolding ? (
                               <>
                                 <div>
-                                  <span className="text-[10px] text-content-muted block">{t.telemetryPnlCost}</span>
+                                  <span className="text-xs text-content-muted block">{t.telemetryPnlCost}</span>
                                   <span
-                                    className={`font-black ${
+                                    className={`font-mono font-semibold ${
                                       (act.unrealized_pnl_pct ?? 0) >= 0
-                                        ? 'text-emerald-600 dark:text-emerald-400'
-                                        : 'text-rose-600 dark:text-rose-400'
+                                        ? 'text-positive'
+                                        : 'text-negative'
                                     }`}
                                   >
                                     {typeof act.unrealized_pnl_pct === 'number'
@@ -740,8 +721,8 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
                                   </span>
                                 </div>
                                 <div>
-                                  <span className="text-[10px] text-content-muted block">{t.telemetryKillFloor}</span>
-                                  <span className="font-bold text-content-primary">
+                                  <span className="text-xs text-content-muted block">{t.telemetryKillFloor}</span>
+                                  <span className="font-mono font-semibold text-content-primary">
                                     {typeof (act.falsification_floor ?? act.threshold_price) === 'number'
                                       ? `$${(act.falsification_floor ?? act.threshold_price)!.toFixed(2)}`
                                       : '—'}
@@ -751,16 +732,16 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
                             ) : (
                               <>
                                 <div>
-                                  <span className="text-[10px] text-content-muted block">{t.telemetryBuyCeiling}</span>
-                                  <span className="font-black text-amber-600 dark:text-amber-400">
+                                  <span className="text-xs text-content-muted block">{t.telemetryBuyCeiling}</span>
+                                  <span className="font-mono font-semibold text-warning-text">
                                     {typeof (act.target_buy_price ?? act.threshold_price) === 'number'
                                       ? `$${(act.target_buy_price ?? act.threshold_price)!.toFixed(2)}`
                                       : '—'}
                                   </span>
                                 </div>
                                 <div>
-                                  <span className="text-[10px] text-content-muted block">{t.telemetryBattingTrend}</span>
-                                  <span className="font-bold text-content-primary truncate block">
+                                  <span className="text-xs text-content-muted block">{t.telemetryBattingTrend}</span>
+                                  <span className="font-medium text-content-primary truncate block">
                                     {formatLocalizedBattingZone(act.batting_zone, language)}
                                   </span>
                                 </div>
@@ -770,30 +751,30 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
 
                           {/* Direction & Opportunity Guidance */}
                           <div>
-                            <h4 className="font-bold text-xs text-content-primary leading-snug mb-1">
+                            <h4 className="font-semibold text-sm text-content-primary leading-snug mb-1">
                               {act.headline}
                             </h4>
-                            <p className="text-[11px] text-content-secondary leading-relaxed">
+                            <p className="text-xs md:text-sm text-content-secondary leading-relaxed">
                               {act.tactical_instruction}
                             </p>
                           </div>
                         </div>
 
                         {/* Footer: Source & 1-Click Deep Dive */}
-                        <div className="pt-2 border-t border-border-subtle flex items-center justify-between gap-2">
+                        <div className="pt-2.5 border-t border-border-subtle flex items-center justify-between gap-2">
                           <a
                             href={actSourceUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[10px] font-bold text-content-muted hover:text-indigo-600 dark:hover:text-indigo-400 truncate transition-colors"
+                            className="inline-flex items-center gap-1 text-xs font-mono text-content-muted hover:text-brand truncate transition-colors"
                           >
                             <span className="truncate">{actSourceName}</span>
-                            <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                            <ExternalLink className="w-3 h-3 shrink-0" />
                           </a>
                           <button
                             type="button"
                             onClick={() => onSelectTicker(act.symbol)}
-                            className="px-2.5 py-1 rounded-lg bg-surface-subtle hover:bg-brand/10 border border-border-subtle hover:border-brand/40 text-[10px] font-bold text-content-primary hover:text-brand inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
+                            className="px-2.5 py-1 rounded bg-surface-subtle hover:bg-brand hover:text-white border border-border-subtle hover:border-brand text-xs font-medium text-content-primary inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
                           >
                             <span>{t.deepDiveBtn}</span>
                             <ChevronRight className="w-3 h-3" />
@@ -811,18 +792,18 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
               {/* Opportunities & Catalysts (5 Business Days, Portfolio-Tied) */}
               <div
                 data-testid="briefing-opportunities-box"
-                className="flex flex-col gap-3 p-4 rounded-xl bg-surface-subtle border border-border-subtle"
+                className="flex flex-col gap-3 p-4 rounded bg-surface-subtle border border-border-subtle"
               >
-                <div className="flex items-center justify-between gap-2 pb-2 border-b border-border-subtle flex-wrap">
-                  <div className="flex items-center gap-2 text-xs font-black text-content-primary">
-                    <TrendingUp className="w-4 h-4 text-emerald-500" />
+                <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-border-subtle flex-wrap">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-content-primary">
+                    <TrendingUp className="w-4 h-4 text-positive" />
                     <span>{t.opportunitiesTitle}</span>
                   </div>
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                    <span className="prism-badge-positive text-xs">
                       {t.fiveBizDayBadge}
                     </span>
-                    <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
+                    <span className="prism-badge-positive text-xs">
                       {data.briefing.opportunities.length}
                     </span>
                   </div>
@@ -848,7 +829,7 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
                               window.open(oppSourceUrl, '_blank', 'noopener,noreferrer');
                             }
                           }}
-                          className="p-3 rounded-lg bg-surface border border-border-subtle text-xs flex flex-col gap-1.5 hover:border-emerald-400 transition-colors shadow-2xs cursor-pointer group"
+                          className="p-3.5 rounded bg-surface border border-border-subtle text-xs flex flex-col gap-1.5 hover:border-positive transition-colors cursor-pointer group"
                         >
                           <div className="flex items-center justify-between gap-1.5">
                             <button
@@ -861,20 +842,20 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
                                 }
                               }}
                               title="Open Ticker Deep-Dive Analysis"
-                              className="font-black text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-0.5 cursor-pointer text-left"
+                              className="font-mono font-semibold text-positive hover:underline flex items-center gap-0.5 cursor-pointer text-left"
                             >
                               <span>{opp.symbol}</span>
                               {!opp.symbol.includes(',') && <ArrowUpRight className="w-3 h-3" />}
                             </button>
-                            <span className="text-[9px] font-bold text-content-muted">
+                            <span className="text-xs font-mono text-content-muted">
                               {opp.time_horizon}
                             </span>
                           </div>
-                          <h4 className="font-bold text-content-primary leading-snug group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors flex items-start justify-between gap-1">
+                          <h4 className="text-sm font-semibold text-content-primary leading-snug group-hover:text-positive transition-colors flex items-start justify-between gap-1">
                             <span>{opp.headline}</span>
-                            <ExternalLink className="w-3 h-3 shrink-0 mt-0.5 opacity-60 group-hover:opacity-100" />
+                            <ExternalLink className="w-3.5 h-3.5 shrink-0 mt-0.5 opacity-60 group-hover:opacity-100" />
                           </h4>
-                          <p className="text-[11px] text-content-secondary leading-relaxed">
+                          <p className="text-xs md:text-sm text-content-secondary leading-relaxed">
                             {opp.rationale}
                           </p>
                           <a
@@ -882,12 +863,12 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
                             target="_blank"
                             rel="noopener noreferrer"
                             onClick={(e) => e.stopPropagation()}
-                            className="mt-1 pt-1.5 border-t border-border-subtle flex items-center justify-between gap-2 text-[10px] font-bold text-content-muted group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors"
+                            className="mt-1 pt-2 border-t border-border-subtle flex items-center justify-between gap-2 text-xs font-mono text-content-muted group-hover:text-positive transition-colors"
                           >
                             <span className="truncate">{t.sourceLabel} {oppSourceName}</span>
                             <span className="inline-flex items-center gap-0.5 shrink-0 underline decoration-dotted underline-offset-2">
                               <span>{t.readSource}</span>
-                              <ExternalLink className="w-2.5 h-2.5" />
+                              <ExternalLink className="w-3 h-3" />
                             </span>
                           </a>
                         </div>
@@ -900,18 +881,18 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
               {/* Risks & Falsification Watchouts (5 Business Days, Portfolio-Tied) */}
               <div
                 data-testid="briefing-risks-box"
-                className="flex flex-col gap-3 p-4 rounded-xl bg-surface-subtle border border-border-subtle"
+                className="flex flex-col gap-3 p-4 rounded bg-surface-subtle border border-border-subtle"
               >
-                <div className="flex items-center justify-between gap-2 pb-2 border-b border-border-subtle flex-wrap">
-                  <div className="flex items-center gap-2 text-xs font-black text-content-primary">
-                    <ShieldAlert className="w-4 h-4 text-rose-500" />
+                <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-border-subtle flex-wrap">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-content-primary">
+                    <ShieldAlert className="w-4 h-4 text-brand" />
                     <span>{t.risksTitle}</span>
                   </div>
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
+                    <span className="prism-badge-brand text-xs">
                       {t.fiveBizDayBadge}
                     </span>
-                    <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-500 border border-rose-500/20">
+                    <span className="prism-badge-brand text-xs">
                       {data.briefing.risks.length}
                     </span>
                   </div>
@@ -937,7 +918,7 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
                               window.open(riskSourceUrl, '_blank', 'noopener,noreferrer');
                             }
                           }}
-                          className="p-3 rounded-lg bg-surface border border-border-subtle text-xs flex flex-col gap-1.5 hover:border-rose-400 transition-colors shadow-2xs cursor-pointer group"
+                          className="p-3.5 rounded bg-surface border border-border-subtle text-xs flex flex-col gap-1.5 hover:border-brand transition-colors cursor-pointer group"
                         >
                           <div className="flex items-center justify-between gap-1.5">
                             <button
@@ -950,20 +931,20 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
                                 }
                               }}
                               title="Open Ticker Deep-Dive Analysis"
-                              className="font-black text-rose-600 dark:text-rose-400 hover:underline flex items-center gap-0.5 cursor-pointer text-left"
+                              className="font-mono font-semibold text-brand hover:underline flex items-center gap-0.5 cursor-pointer text-left"
                             >
                               <span>{risk.symbol}</span>
                               {!risk.symbol.includes(',') && <ArrowUpRight className="w-3 h-3" />}
                             </button>
-                            <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 uppercase">
+                            <span className="prism-badge-brand text-xs">
                               {formatLocalizedUrgency(risk.urgency, language)}
                             </span>
                           </div>
-                          <h4 className="font-bold text-content-primary leading-snug group-hover:text-rose-600 dark:group-hover:text-rose-400 transition-colors flex items-start justify-between gap-1">
+                          <h4 className="text-sm font-semibold text-content-primary leading-snug group-hover:text-brand transition-colors flex items-start justify-between gap-1">
                             <span>{risk.headline}</span>
-                            <ExternalLink className="w-3 h-3 shrink-0 mt-0.5 opacity-60 group-hover:opacity-100" />
+                            <ExternalLink className="w-3.5 h-3.5 shrink-0 mt-0.5 opacity-60 group-hover:opacity-100" />
                           </h4>
-                          <p className="text-[11px] text-content-secondary leading-relaxed">
+                          <p className="text-xs md:text-sm text-content-secondary leading-relaxed">
                             {risk.rationale}
                           </p>
                           <a
@@ -971,12 +952,12 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
                             target="_blank"
                             rel="noopener noreferrer"
                             onClick={(e) => e.stopPropagation()}
-                            className="mt-1 pt-1.5 border-t border-border-subtle flex items-center justify-between gap-2 text-[10px] font-bold text-content-muted group-hover:text-rose-600 dark:group-hover:text-rose-400 transition-colors"
+                            className="mt-1 pt-2 border-t border-border-subtle flex items-center justify-between gap-2 text-xs font-mono text-content-muted group-hover:text-brand transition-colors"
                           >
                             <span className="truncate">{t.sourceLabel} {riskSourceName}</span>
                             <span className="inline-flex items-center gap-0.5 shrink-0 underline decoration-dotted underline-offset-2">
                               <span>{t.readSource}</span>
-                              <ExternalLink className="w-2.5 h-2.5" />
+                              <ExternalLink className="w-3 h-3" />
                             </span>
                           </a>
                         </div>
@@ -988,25 +969,25 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
             </div>
           </div>
 
-          {/* TIER 2: Full-Width Credible News & Expanded US/CA Key Investor Workspace (Duplicate Pulse Sidebar Consolidated Above) */}
+          {/* TIER 2: Full-Width Credible News & Expanded US/CA Key Investor Workspace */}
           <div className="grid grid-cols-1 gap-6">
             <div className="flex flex-col gap-4">
-              <div className="bg-surface border border-border-subtle rounded-2xl p-5 shadow-sm">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border-subtle">
+              <div className="prism-card p-6">
+                <div className="prism-section-head flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
-                    <Activity className="w-4 h-4 text-amber-500" />
-                    <h3 className="text-base font-black text-content-primary">
+                    <Activity className="w-4 h-4 text-brand shrink-0" />
+                    <h3 className="text-base font-semibold text-content-primary">
                       {t.credibleNewsStreamTitle}
                     </h3>
                   </div>
 
                   {/* Focus Filter Pills */}
-                  <div className="flex items-center gap-1.5 flex-wrap text-[11px] font-bold">
+                  <div className="flex items-center gap-1.5 flex-wrap text-xs font-medium">
                     <button
                       onClick={() => setFocusFilter('ALL')}
-                      className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                      className={`px-3 py-1 rounded transition-colors cursor-pointer ${
                         focusFilter === 'ALL'
-                          ? 'bg-amber-600 text-white'
+                          ? 'bg-brand text-white'
                           : 'bg-surface-subtle text-content-secondary hover:text-content-primary border border-border-subtle'
                       }`}
                     >
@@ -1014,105 +995,103 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
                     </button>
                     <button
                       onClick={() => setFocusFilter('HOLDING')}
-                      className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                      className={`px-3 py-1 rounded transition-colors cursor-pointer ${
                         focusFilter === 'HOLDING'
-                          ? 'bg-emerald-600 text-white'
+                          ? 'bg-positive text-white'
                           : 'bg-surface-subtle text-content-secondary hover:text-content-primary border border-border-subtle'
                       }`}
                     >
-                      💼 {t.filterHoldings}
+                      {t.filterHoldings}
                     </button>
                     <button
                       onClick={() => setFocusFilter('WATCHLIST')}
-                      className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                      className={`px-3 py-1 rounded transition-colors cursor-pointer ${
                         focusFilter === 'WATCHLIST'
-                          ? 'bg-amber-600 text-white'
+                          ? 'bg-brand text-white'
                           : 'bg-surface-subtle text-content-secondary hover:text-content-primary border border-border-subtle'
                       }`}
                     >
-                      ⭐ {t.filterWatchlist}
+                      {t.filterWatchlist}
                     </button>
                     <button
                       onClick={() => setFocusFilter('INVESTORS')}
-                      className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                      className={`px-3 py-1 rounded transition-colors cursor-pointer ${
                         focusFilter === 'INVESTORS'
-                          ? 'bg-indigo-600 text-white'
+                          ? 'bg-border-ink text-canvas'
                           : 'bg-surface-subtle text-content-secondary hover:text-content-primary border border-border-subtle'
                       }`}
                     >
-                      🏛️ {t.filterKeyInvestors}
+                      {t.filterKeyInvestors}
                     </button>
                   </div>
                 </div>
 
                 {/* News & Investor Posts Feed */}
-                <div className="flex flex-col gap-4 pt-4">
+                <div className="flex flex-col gap-6 pt-2">
                   {/* Key Investor Posts Section */}
                   {filteredInvestors.length > 0 && (
                     <div className="flex flex-col gap-3">
-                      <div className="flex items-center justify-between gap-2 text-xs font-black text-indigo-500 uppercase tracking-wider">
+                      <div className="flex items-center justify-between gap-2 text-xs font-semibold text-brand">
                         <div className="flex items-center gap-2">
-                          <Building2 className="w-3.5 h-3.5" />
+                          <Building2 className="w-4 h-4" />
                           <span>{t.keyInvestorStreamTitle} ({filteredInvestors.length})</span>
                         </div>
-                        <span className="text-[10px] font-bold text-content-muted normal-case">
+                        <span className="text-xs font-mono text-content-muted">
                           {t.usCaDesksBadge}
                         </span>
                       </div>
-                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                       {filteredInvestors.map((post: KeyInvestorPost) => (
                         <div
                           key={post.id}
-                          className="p-4 rounded-xl bg-surface-subtle border border-indigo-500/20 hover:border-indigo-500/40 transition-all flex flex-col gap-2.5 shadow-2xs"
+                          className="p-4 rounded bg-surface-subtle border border-border-subtle hover:border-brand transition-colors flex flex-col gap-2.5"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
-                              <span className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
-                                <UserCheck className="w-4 h-4" />
-                              </span>
+                            <div className="flex items-center gap-2.5">
+                              <UserCheck className="w-4 h-4 text-brand shrink-0" />
                               <div>
-                                <span className="font-black text-xs text-content-primary block">
+                                <span className="font-semibold text-sm text-content-primary block">
                                   {post.investor_name}
                                 </span>
-                                <span className="text-[10px] font-bold text-content-muted">
+                                <span className="text-xs font-mono text-content-muted">
                                   {post.institution} ({post.market})
                                 </span>
                               </div>
                             </div>
                             <span
-                              className={`text-[9px] font-extrabold px-2 py-0.5 rounded uppercase tracking-wider ${
+                              className={`text-xs ${
                                 post.stance === 'BULLISH'
-                                  ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25'
+                                  ? 'prism-badge-positive'
                                   : post.stance === 'DEFENSIVE' || post.stance === 'CAUTIOUS'
-                                  ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25'
-                                  : 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/25'
+                                  ? 'prism-badge-warning'
+                                  : 'prism-badge-neutral'
                               }`}
                             >
                               {formatLocalizedStance(post.stance, language)}
                             </span>
                           </div>
 
-                          <h4 className="font-extrabold text-xs md:text-sm text-content-primary leading-snug">
+                          <h4 className="font-semibold text-sm text-content-primary leading-snug">
                             {post.title}
                           </h4>
 
-                          <p className="text-xs text-content-secondary leading-relaxed">
-                            "{post.commentary}"
-                          </p>
+                          <blockquote className="text-sm text-content-secondary leading-relaxed border-l-2 border-border-strong pl-3">
+                            &ldquo;{post.commentary}&rdquo;
+                          </blockquote>
 
-                          <div className="p-2.5 rounded-lg bg-surface border border-border-subtle text-[11px] text-content-primary">
-                            <span className="font-bold text-indigo-500">{t.keyTakeawayLabel}</span>
+                          <div className="p-3 rounded bg-surface border border-border-subtle text-xs text-content-primary leading-relaxed">
+                            <strong className="font-semibold text-brand mr-1">{t.keyTakeawayLabel}</strong>
                             <span>{post.key_takeaway}</span>
                           </div>
 
-                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="text-content-muted text-[10px] font-bold">{t.relatedLabel}</span>
+                              <span className="text-content-muted text-xs font-medium">{t.relatedLabel}</span>
                               {post.related_symbols.map((sym: string) => (
                                 <button
                                   key={sym}
                                   onClick={() => onSelectTicker(sym)}
-                                  className="px-2 py-0.5 rounded bg-surface hover:bg-surface-subtle border border-border-subtle text-content-primary font-bold cursor-pointer transition-colors"
+                                  className="px-2 py-0.5 rounded bg-surface hover:bg-surface-hover border border-border-subtle text-content-primary font-mono font-medium cursor-pointer transition-colors"
                                 >
                                   ${sym}
                                 </button>
@@ -1122,7 +1101,7 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
                               href={post.source_url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="text-content-muted hover:text-indigo-500 inline-flex items-center gap-1 font-bold text-[10px]"
+                              className="text-content-muted hover:text-brand inline-flex items-center gap-1 font-mono text-xs"
                             >
                               <span>{t.officialDisclosure}</span>
                               <ExternalLink className="w-3 h-3" />
@@ -1137,74 +1116,74 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
                   {/* Stock News Stream Section */}
                   {filteredNews.length > 0 && (
                     <div className="flex flex-col gap-3 pt-2">
-                      <div className="flex items-center gap-2 text-xs font-black text-amber-500 uppercase tracking-wider">
-                        <Newspaper className="w-3.5 h-3.5" />
+                      <div className="flex items-center gap-2 text-xs font-semibold text-content-primary">
+                        <Newspaper className="w-4 h-4 text-brand" />
                         <span>{t.corporateNewsStreamTitle} ({filteredNews.length})</span>
                       </div>
-                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                       {filteredNews.map((news: PortfolioNewsItem) => (
                         <div
                           key={news.id}
-                          className="p-4 rounded-xl bg-surface-subtle border border-border-subtle hover:border-amber-400/50 transition-all flex flex-col gap-2.5 shadow-2xs"
+                          className="p-4 rounded bg-surface-subtle border border-border-subtle hover:border-brand transition-colors flex flex-col gap-2.5"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2 flex-wrap">
                               <button
                                 onClick={() => onSelectTicker(news.symbol)}
-                                className="px-2 py-0.5 rounded bg-surface border border-border-subtle font-black text-xs text-brand hover:underline cursor-pointer"
+                                className="px-2 py-0.5 rounded bg-surface border border-border-subtle font-mono font-semibold text-xs text-brand hover:underline cursor-pointer"
                               >
                                 {news.symbol}
                               </button>
                               <span
-                                className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded uppercase ${
+                                className={`text-xs ${
                                   news.bucket === 'HOLDING'
-                                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25'
+                                    ? 'prism-badge-positive'
                                     : news.bucket === 'WATCHLIST'
-                                    ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25'
-                                    : 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/25'
+                                    ? 'prism-badge-warning'
+                                    : 'prism-badge-neutral'
                                 }`}
                               >
                                 {formatLocalizedBucket(news.bucket, language)}
                               </span>
-                              <span className="text-[10px] font-bold text-content-muted px-1.5 py-0.5 rounded bg-surface border border-border-subtle">
+                              <span className="prism-badge-neutral text-xs">
                                 {news.credibility_tier}
                               </span>
                             </div>
 
                             <span
-                              className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded uppercase ${
+                              className={`text-xs ${
                                 news.sentiment === 'BULLISH'
-                                  ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                                  ? 'prism-badge-positive'
                                   : news.sentiment === 'BEARISH' || news.sentiment === 'RISK_ALERT'
-                                  ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
-                                  : 'bg-slate-500/10 text-slate-500'
+                                  ? 'prism-badge-brand'
+                                  : 'prism-badge-neutral'
                               }`}
                             >
                               {formatLocalizedSentiment(news.sentiment, language)}
                             </span>
                           </div>
 
-                          <h4 className="font-bold text-xs md:text-sm text-content-primary leading-snug">
+                          <h4 className="font-semibold text-sm text-content-primary leading-snug">
                             {news.title}
                           </h4>
 
-                          <p className="text-xs text-content-secondary leading-relaxed">
+                          <p className="text-xs md:text-sm text-content-secondary leading-relaxed">
                             {news.summary}
                           </p>
 
                           {/* Portfolio Impact Callout Note */}
-                          <div className="p-2.5 rounded-lg bg-surface border border-border-subtle text-[11px] text-content-primary leading-relaxed font-medium">
-                            <span className="font-bold text-amber-600 dark:text-amber-400">{t.whyItMattersLabel}</span>
+                          <div className="p-3 rounded bg-surface border border-border-subtle text-xs text-content-primary leading-relaxed">
+                            <strong className="font-semibold text-brand mr-1">{t.whyItMattersLabel}</strong>
                             <span>{news.portfolio_impact_note}</span>
                           </div>
 
-                          <div className="flex items-center justify-between text-[10px] text-content-muted pt-1">
-                            <span>{news.source} • {news.published_at}</span>
+                          <div className="flex items-center justify-between text-xs font-mono text-content-muted pt-1">
+                            <span>{news.source} · {news.published_at}</span>
                             <a
                               href={news.url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="hover:text-amber-500 inline-flex items-center gap-1 font-bold"
+                              className="hover:text-brand inline-flex items-center gap-1 font-medium"
                             >
                               <span>{t.readSource}</span>
                               <ExternalLink className="w-3 h-3" />
@@ -1229,7 +1208,7 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
           {/* Pinned Interactive Signal Tags Reference Guide Modal Dialog */}
           {isSignalGuidePinned && (
             <div
-              className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
+              className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
               onClick={() => setIsSignalGuidePinned(false)}
             >
               <div
@@ -1237,18 +1216,16 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
                 aria-modal="true"
                 aria-label="Key Action Signal Tags Guide"
                 onClick={(e) => e.stopPropagation()}
-                className="w-full max-w-2xl rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 md:p-7 text-left opacity-100"
+                className="w-full max-w-2xl prism-modal-content p-6 md:p-7 text-left"
               >
-                <div className="flex items-center justify-between gap-3 pb-4 mb-4 border-b border-slate-200 dark:border-slate-800">
-                  <div className="flex items-center gap-2.5">
-                    <div className="p-2 rounded-xl bg-amber-500/15 text-amber-500">
-                      <HelpCircle className="w-5 h-5" />
-                    </div>
+                <div className="flex items-start justify-between gap-3 pb-3 mb-5 border-b-2 border-border-ink">
+                  <div className="flex items-start gap-2.5">
+                    <HelpCircle className="w-5 h-5 text-brand mt-0.5 shrink-0" />
                     <div>
-                      <h4 className="text-sm md:text-base font-black text-slate-900 dark:text-slate-100">
+                      <h4 className="text-base font-semibold text-content-primary">
                         {t.signalTagsGuideBtn}
                       </h4>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      <p className="text-xs text-content-muted mt-0.5">
                         {t.signalTagsGuideSub}
                       </p>
                     </div>
@@ -1257,7 +1234,7 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
                     type="button"
                     onClick={() => setIsSignalGuidePinned(false)}
                     aria-label="Close Signal Tags Guide Modal"
-                    className="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
+                    className="p-1.5 rounded hover:bg-surface-subtle text-content-muted hover:text-content-primary transition-colors cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -1269,20 +1246,20 @@ export const NewsPortfolioAnalysis: React.FC<NewsPortfolioAnalysisProps> = ({
                     return (
                       <div
                         key={tagKey}
-                        className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex flex-col gap-1.5"
+                        className="p-3.5 rounded bg-surface-subtle border border-border-subtle flex flex-col gap-1.5"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className={`text-[10px] font-black px-2 py-0.5 rounded uppercase tracking-wider ${sigLoc.badgeClass}`}>
+                          <span className={`text-xs font-medium ${sigLoc.badgeClass}`}>
                             {sigLoc.label}
                           </span>
-                          <span className="text-[11px] font-bold text-slate-900 dark:text-slate-100 truncate">
+                          <span className="text-xs font-medium text-content-primary truncate">
                             {sigLoc.shortTitle}
                           </span>
                         </div>
-                        <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                        <p className="text-xs text-content-secondary leading-relaxed">
                           {sigLoc.explanation}
                         </p>
-                        <span className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-200/80 dark:border-slate-700/80">
+                        <span className="text-xs font-mono text-content-muted pt-1.5 border-t border-border-subtle">
                           {sigLoc.ruleFormula}
                         </span>
                       </div>

@@ -18,19 +18,11 @@ import {
   TooBusyStrategyMode,
 } from '../../types';
 
-/** Mapping table for Action Verdict hero color palettes (single source of truth across light/dark). */
-const VERDICT_PALETTE: Record<string, string> = {
-  GREEN: 'bg-emerald-50/80 dark:bg-emerald-950/35 border-emerald-400 dark:border-emerald-700 text-emerald-950 dark:text-emerald-100',
-  ROSE: 'bg-rose-50/80 dark:bg-rose-950/35 border-rose-400 dark:border-rose-700 text-rose-950 dark:text-rose-100',
-  SKY: 'bg-sky-50/80 dark:bg-sky-950/35 border-sky-400 dark:border-sky-700 text-sky-950 dark:text-sky-100',
-  AMBER: 'bg-amber-50/80 dark:bg-amber-950/35 border-amber-400 dark:border-amber-700 text-amber-950 dark:text-amber-100',
-};
-
 const TRAFFIC_LIGHT_BADGE: Record<string, string> = {
-  GREEN: 'bg-emerald-600 text-white',
-  RED: 'bg-rose-600 text-white',
-  AMBER: 'bg-amber-500 text-white',
-  NEUTRAL: 'bg-slate-600 text-white',
+  GREEN: 'prism-badge-positive',
+  RED: 'prism-badge-brand',
+  AMBER: 'prism-badge-warning',
+  NEUTRAL: 'prism-badge-neutral',
 };
 
 interface TrackSelectorProps {
@@ -61,27 +53,27 @@ export const TooBusyTrackSelector: React.FC<TrackSelectorProps> = ({
           tabIndex={0}
           onClick={() => onSelectMode('TOO_BUSY_LONG_ONLY')}
           onKeyDown={(e) => e.key === 'Enter' && onSelectMode('TOO_BUSY_LONG_ONLY')}
-          className={`p-4 rounded-2xl border cursor-pointer transition-all flex flex-col justify-between ${
+          className={`p-4 rounded border cursor-pointer transition-colors flex flex-col justify-between ${
             strategyMode === 'TOO_BUSY_LONG_ONLY'
-              ? 'bg-violet-50/80 dark:bg-violet-950/35 border-violet-500 ring-2 ring-violet-500/20'
-              : 'bg-surface-subtle border-border-subtle hover:border-violet-300'
+              ? 'bg-brand-bg border-brand ring-1 ring-brand'
+              : 'bg-surface-subtle border-border-subtle hover:border-border-strong'
           }`}
         >
           <div>
-            <div className="flex items-center justify-between gap-2 mb-1.5">
-              <span className="px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-black uppercase">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <span className="prism-badge-positive text-xs">
                 {isZh ? tracks.balanced_long_only_track.badge_zh : tracks.balanced_long_only_track.badge_en}
               </span>
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
+              <ShieldCheck className="w-4 h-4 text-positive" />
             </div>
-            <div className="text-xs font-black text-content-primary">
+            <div className="text-sm font-semibold text-content-primary">
               {isZh ? tracks.balanced_long_only_track.title_zh : tracks.balanced_long_only_track.title_en}
             </div>
-            <p className="text-[11px] text-content-secondary mt-1">
+            <p className="text-xs text-content-secondary mt-1.5 leading-relaxed">
               {isZh ? tracks.balanced_long_only_track.why_zh : tracks.balanced_long_only_track.why_en}
             </p>
           </div>
-          <div className="mt-2.5 pt-2 border-t border-border-subtle text-xs font-mono font-black text-violet-700 dark:text-violet-300">
+          <div className="mt-3 pt-2 border-t border-border-subtle text-xs font-mono font-semibold text-brand-text">
             {isZh ? tracks.balanced_long_only_track.today_target_zh : tracks.balanced_long_only_track.today_target_en}
           </div>
         </div>
@@ -93,29 +85,29 @@ export const TooBusyTrackSelector: React.FC<TrackSelectorProps> = ({
           tabIndex={0}
           onClick={() => onSelectMode('TOO_BUSY_DUAL')}
           onKeyDown={(e) => e.key === 'Enter' && onSelectMode('TOO_BUSY_DUAL')}
-          className={`p-4 rounded-2xl border cursor-pointer transition-all flex flex-col justify-between ${
+          className={`p-4 rounded border cursor-pointer transition-colors flex flex-col justify-between ${
             strategyMode === 'TOO_BUSY_DUAL'
-              ? 'bg-rose-50/80 dark:bg-rose-950/35 border-rose-500 ring-2 ring-rose-500/20'
-              : 'bg-surface-subtle border-border-subtle hover:border-rose-300'
+              ? 'bg-brand-bg border-brand ring-1 ring-brand'
+              : 'bg-surface-subtle border-border-subtle hover:border-border-strong'
           }`}
         >
           <div>
-            <div className="flex items-center justify-between gap-2 mb-1.5">
-              <span className="px-2 py-0.5 rounded-md bg-rose-600 text-white text-[10px] font-black uppercase">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <span className="prism-badge-brand text-xs">
                 {isZh ? tracks.aggressive_dual_track.badge_zh : tracks.aggressive_dual_track.badge_en}
               </span>
-              <Flame className="w-4 h-4 text-rose-600" />
+              <Flame className="w-4 h-4 text-brand" />
             </div>
-            <div className="text-xs font-black text-content-primary flex items-center gap-1.5">
+            <div className="text-sm font-semibold text-content-primary flex items-center gap-1.5">
               <BilingualHoverCard termKey="SQQQ_ETF">
                 <span>{isZh ? tracks.aggressive_dual_track.title_zh : tracks.aggressive_dual_track.title_en}</span>
               </BilingualHoverCard>
             </div>
-            <p className="text-[11px] text-content-secondary mt-1">
+            <p className="text-xs text-content-secondary mt-1.5 leading-relaxed">
               {isZh ? tracks.aggressive_dual_track.why_zh : tracks.aggressive_dual_track.why_en}
             </p>
           </div>
-          <div className="mt-2.5 pt-2 border-t border-border-subtle text-xs font-mono font-black text-rose-700 dark:text-rose-300">
+          <div className="mt-3 pt-2 border-t border-border-subtle text-xs font-mono font-semibold text-brand-text">
             {isZh ? tracks.aggressive_dual_track.today_target_zh : tracks.aggressive_dual_track.today_target_en}
           </div>
         </div>
@@ -126,29 +118,29 @@ export const TooBusyTrackSelector: React.FC<TrackSelectorProps> = ({
         tabIndex={0}
         onClick={() => onSelectMode('CORE_1X')}
         onKeyDown={(e) => e.key === 'Enter' && onSelectMode('CORE_1X')}
-        className={`p-4 rounded-2xl border cursor-pointer transition-all flex flex-col justify-between ${
+        className={`p-4 rounded border cursor-pointer transition-colors flex flex-col justify-between ${
           strategyMode === 'CORE_1X'
-            ? 'bg-sky-50/80 dark:bg-sky-950/35 border-sky-500 ring-2 ring-sky-500/20'
-            : 'bg-surface-subtle border-border-subtle hover:border-sky-300'
+            ? 'bg-brand-bg border-brand ring-1 ring-brand'
+            : 'bg-surface-subtle border-border-subtle hover:border-border-strong'
         }`}
       >
         <div>
-          <div className="flex items-center justify-between gap-2 mb-1.5">
-            <span className="px-2 py-0.5 rounded-md bg-sky-600 text-white text-[10px] font-black uppercase">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <span className="prism-badge-neutral text-xs">
               {isZh ? (tracks.core_1x_track?.badge_zh || '1倍无杠杆对照基准') : (tracks.core_1x_track?.badge_en || '1X UNLEVERAGED')}
             </span>
-            <Gauge className="w-4 h-4 text-sky-600" />
+            <Gauge className="w-4 h-4 text-positive" />
           </div>
-          <div className="text-xs font-black text-content-primary">
+          <div className="text-sm font-semibold text-content-primary">
             {isZh ? (tracks.core_1x_track?.title_zh || '稳健 1倍: QQQ / HXQ.TO + 国债') : (tracks.core_1x_track?.title_en || 'Sleep-Well 1x: QQQ / HXQ.TO + T-Bill')}
           </div>
-          <p className="text-[11px] text-content-secondary mt-1">
+          <p className="text-xs text-content-secondary mt-1.5 leading-relaxed">
             {isZh
               ? (tracks.core_1x_track?.why_zh || '相同 5 个信号引擎，但零借贷融资损耗，适合不想承受每日 3倍净值波动的资金。')
               : (tracks.core_1x_track?.why_en || 'Same 5-rule trend timing with zero 3x leverage swap drag or daily volatility compounding decay.')}
           </p>
         </div>
-        <div className="mt-2.5 pt-2 border-t border-border-subtle text-xs font-mono font-black text-sky-700 dark:text-sky-300">
+        <div className="mt-3 pt-2 border-t border-border-subtle text-xs font-mono font-semibold text-positive-text">
           {isZh ? (tracks.core_1x_track?.today_target_zh || '点击切换至 1x 无杠杆模式') : (tracks.core_1x_track?.today_target_en || 'Click to run 1x Unleveraged Mode')}
         </div>
       </div>
@@ -348,7 +340,7 @@ export const TooBusyVerdictAndTimeline: React.FC<VerdictAndTimelineProps> = ({
 
       {plainTalkOn && timeline && (
         <div className="prism-card p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-border-subtle">
+          <div className="prism-section-head flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Clock className="w-4 h-4 text-brand" />
               <h3 className="text-base font-semibold text-content-primary">
@@ -357,24 +349,24 @@ export const TooBusyVerdictAndTimeline: React.FC<VerdictAndTimelineProps> = ({
                 </BilingualHoverCard>
               </h3>
             </div>
-            <span className="text-[11px] font-mono text-content-muted">
-              {isZh ? '零隔日滞后 • 高中生级时间线原理' : 'High-School Intuition • Today Check → Tomorrow Ride'}
+            <span className="text-xs font-mono text-content-muted">
+              {isZh ? '零隔日滞后 · 高中生级时间线原理' : 'High-School Intuition · Today Check → Tomorrow Ride'}
             </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
             {timeline.steps?.map((st, idx) => (
-              <div key={idx} className="p-3.5 rounded-2xl bg-surface-subtle border border-border-subtle relative">
+              <div key={idx} className="p-3.5 rounded bg-surface-subtle border border-border-subtle relative">
                 <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <span className="px-2 py-0.5 rounded-md bg-sky-600 text-white text-[10px] font-black font-mono">
+                  <span className="prism-badge-positive text-xs">
                     {st.time_est || `Step ${st.step}`}
                   </span>
                   {idx < 3 && <ArrowRight className="w-3.5 h-3.5 text-content-muted hidden lg:block" />}
                 </div>
-                <div className="text-xs font-black text-content-primary mb-1">
+                <div className="text-xs font-semibold text-content-primary mb-1">
                   {isZh ? st.title_zh : st.title_en}
                 </div>
-                <p className="text-[11px] text-content-secondary leading-relaxed">
+                <p className="text-xs text-content-secondary leading-relaxed">
                   {isZh ? st.detail_zh : st.detail_en}
                 </p>
               </div>
@@ -383,11 +375,11 @@ export const TooBusyVerdictAndTimeline: React.FC<VerdictAndTimelineProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
             {timeline.why_today_predicts_tomorrow?.map((reason, idx) => (
-              <div key={idx} className="p-3.5 rounded-xl bg-sky-50/50 dark:bg-sky-950/20 border border-sky-200 dark:border-sky-800/60">
-                <div className="text-xs font-extrabold text-sky-900 dark:text-sky-200 mb-1">
+              <div key={idx} className="p-3.5 rounded bg-positive-bg border border-positive-border">
+                <div className="text-xs font-semibold text-positive-text mb-1">
                   {isZh ? reason.title_zh : reason.title_en}
                 </div>
-                <p className="text-[11px] text-content-secondary leading-relaxed">
+                <p className="text-xs text-content-secondary leading-relaxed">
                   {isZh ? reason.detail_zh : reason.detail_en}
                 </p>
               </div>
@@ -395,8 +387,8 @@ export const TooBusyVerdictAndTimeline: React.FC<VerdictAndTimelineProps> = ({
           </div>
 
           {(timeline.honest_lag_note_en || timeline.honest_lag_note_zh) && (
-            <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 text-[11px] text-amber-950 dark:text-amber-200 flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <div className="p-3.5 rounded bg-warning-bg border border-warning-border text-xs text-warning-text flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
               <span>{isZh ? timeline.honest_lag_note_zh : timeline.honest_lag_note_en}</span>
             </div>
           )}
@@ -422,10 +414,10 @@ export const TooBusyKeySignalsChecklist: React.FC<KeySignalsChecklistProps> = ({
 
   return (
     <div className="prism-card p-6">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+      <div className="prism-section-head flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-          <h3 className="text-base font-black text-content-primary">
+          <CheckCircle2 className="w-4 h-4 text-positive" />
+          <h3 className="text-base font-semibold text-content-primary">
             {isZh ? '支撑今日建议的 4 个核心体检指标（红绿灯清单）' : '4 Key Signals Behind Today’s Recommendation'}
           </h3>
         </div>
@@ -436,29 +428,29 @@ export const TooBusyKeySignalsChecklist: React.FC<KeySignalsChecklistProps> = ({
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
         {signals.map((sig) => (
-          <div key={sig.id} className="p-4 rounded-2xl bg-surface-subtle border border-border-subtle flex flex-col justify-between gap-3">
+          <div key={sig.id} className="p-4 rounded bg-surface-subtle border border-border-subtle flex flex-col justify-between gap-3">
             <div>
               <div className="flex items-center justify-between gap-2 mb-2">
-                <span className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase ${TRAFFIC_LIGHT_BADGE[sig.traffic_light] || TRAFFIC_LIGHT_BADGE.AMBER}`}>
+                <span className={`text-xs ${TRAFFIC_LIGHT_BADGE[sig.traffic_light] || TRAFFIC_LIGHT_BADGE.AMBER}`}>
                   {isZh ? sig.status_badge_zh : sig.status_badge_en}
                 </span>
               </div>
-              <h4 className="text-xs font-black text-content-primary mb-1">
+              <h4 className="text-sm font-semibold text-content-primary mb-1">
                 <BilingualHoverCard termKey={sig.term_key}>
                   <span>{isZh ? sig.title_zh : sig.title_en}</span>
                 </BilingualHoverCard>
               </h4>
-              <div className="text-[11px] font-mono font-bold text-violet-700 dark:text-violet-300 mb-2">
+              <div className="text-xs font-mono font-semibold text-brand-text mb-2">
                 {sig.current_reading}
               </div>
-              <p className="text-[11px] text-content-secondary leading-relaxed">
+              <p className="text-xs text-content-secondary leading-relaxed">
                 {isZh ? sig.plain_explanation_zh : sig.plain_explanation_en}
               </p>
             </div>
 
             {plainTalkOn && (
-              <div className="p-2.5 rounded-xl bg-surface border border-border-subtle text-[11px] text-content-muted leading-relaxed">
-                <strong className="text-content-primary">{isZh ? '比喻: ' : 'Analogy: '}</strong>
+              <div className="p-2.5 rounded bg-surface border border-border-subtle text-xs text-content-muted leading-relaxed">
+                <strong className="text-content-primary font-semibold">{isZh ? '比喻: ' : 'Analogy: '}</strong>
                 {isZh ? sig.analogy_zh : sig.analogy_en}
               </div>
             )}

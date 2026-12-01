@@ -423,18 +423,16 @@ export const App: React.FC = () => {
               />
 
               {/* Call to Action to proceed to Tab 2: Stock Picks */}
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 md:p-5 bg-surface border border-border-subtle rounded-2xl shadow-sm">
-                <div className="flex items-center gap-3">
-                  <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60">
-                    <Sparkles className="w-5 h-5" />
-                  </div>
+              <div className="prism-card p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <Sparkles className="w-5 h-5 text-positive mt-0.5 shrink-0" />
                   <div>
-                    <h4 className="text-xs md:text-sm font-bold text-content-primary">
+                    <h4 className="text-sm font-semibold text-content-primary">
                       {language === 'zh'
                         ? '根据宏观周期策略探索精选股票池'
                         : 'Explore Sector Champions & Macro-Driven Stock Universe'}
                     </h4>
-                    <p className="text-[11px] text-content-secondary mt-0.5">
+                    <p className="text-xs md:text-sm text-content-secondary mt-1 leading-relaxed">
                       {language === 'zh'
                         ? `当前宏观判定为「${dashboardData.macro_assessment.cycle_stage}」，点击前往精选股票池查看行业领跑者与隐形冠军`
                         : `Current cycle is identified as "${dashboardData.macro_assessment.cycle_stage}". Proceed to view curated champions and gold nuggets.`}
@@ -443,7 +441,7 @@ export const App: React.FC = () => {
                 </div>
                 <button
                   onClick={() => setActiveTab('picks')}
-                  className="w-full sm:w-auto px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer shrink-0 group"
+                  className="w-full sm:w-auto px-5 py-2.5 bg-brand hover:bg-brand-hover text-white rounded text-xs font-medium transition-colors flex items-center justify-center gap-2 cursor-pointer shrink-0 group"
                 >
                   <span>{t.tabPicks}</span>
                   <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
@@ -453,15 +451,15 @@ export const App: React.FC = () => {
           ) : (
             <div className="prism-card p-6 text-center max-w-2xl mx-auto my-12 border-negative">
               <ShieldAlert className="w-10 h-10 text-negative mx-auto mb-3" />
-              <h3 className="text-base font-bold text-negative mb-2">Backend Service Connection Timeout</h3>
-              <p className="text-xs text-content-secondary mb-4 leading-relaxed">
+              <h3 className="text-base font-semibold text-negative mb-2">Backend Service Connection Timeout</h3>
+              <p className="text-xs md:text-sm text-content-secondary mb-4 leading-relaxed">
                 Unable to reach backend service at <code className="bg-surface-subtle px-2 py-0.5 rounded font-mono text-content-primary">{`http://${window.location.hostname}:8000`}</code>.
                 <br />
                 If connecting from another device on your Wi-Fi network, Windows Defender Firewall may be blocking inbound traffic on port 8000.
               </p>
               <button
                 onClick={() => loadDashboard()}
-                className="px-4 py-2 bg-negative hover:opacity-90 text-white rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer inline-flex items-center gap-2"
+                className="px-4 py-2 bg-negative hover:opacity-90 text-white rounded text-xs font-medium transition-opacity cursor-pointer inline-flex items-center gap-2"
               >
                 <RefreshCw className="w-4 h-4" />
                 <span>Retry Connection</span>
@@ -472,7 +470,7 @@ export const App: React.FC = () => {
 
         {/* TAB 2: NEWS & PORTFOLIO ANALYSIS */}
         {activeTab === 'news' && (
-          <Suspense fallback={<div className="prism-card p-8 text-center text-sm text-slate-400 animate-pulse">Loading module...</div>}>
+          <Suspense fallback={<div className="prism-card p-8 text-center text-sm text-content-muted">Loading module...</div>}>
             <NewsPortfolioAnalysis
               onSelectTicker={handleSelectRecommendedStock}
               onOpenWatchlistDrawer={() => setIsWatchlistOpen(true)}
@@ -483,10 +481,10 @@ export const App: React.FC = () => {
 
         {/* TAB 3: STOCK PICKS (RECOMMENDED STOCKS GRID) */}
         {activeTab === 'picks' && (
-          <Suspense fallback={<div className="prism-card p-8 text-center text-sm text-slate-400 animate-pulse">Loading module...</div>}>
+          <Suspense fallback={<div className="prism-card p-8 text-center text-sm text-content-muted">Loading module...</div>}>
           {loadingDashboard ? (
             <div className="flex flex-col items-center justify-center py-20 text-content-muted gap-3">
-              <RefreshCw className="w-8 h-8 animate-spin text-emerald-600" />
+              <RefreshCw className="w-7 h-7 animate-spin text-brand" />
               <p className="text-xs">Fetching Macro-Driven Stock Recommendations...</p>
             </div>
           ) : dashboardData ? (
@@ -527,13 +525,13 @@ export const App: React.FC = () => {
           ) : (
             <div className="prism-card p-6 text-center max-w-2xl mx-auto my-12 border-negative">
               <ShieldAlert className="w-10 h-10 text-negative mx-auto mb-3" />
-              <h3 className="text-base font-bold text-negative mb-2">Backend Service Connection Timeout</h3>
-              <p className="text-xs text-content-secondary mb-4 leading-relaxed">
+              <h3 className="text-base font-semibold text-negative mb-2">Backend Service Connection Timeout</h3>
+              <p className="text-xs md:text-sm text-content-secondary mb-4 leading-relaxed">
                 Unable to reach backend service for stock recommendations.
               </p>
               <button
                 onClick={() => loadDashboard()}
-                className="px-4 py-2 bg-negative hover:opacity-90 text-white rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer inline-flex items-center gap-2"
+                className="px-4 py-2 bg-negative hover:opacity-90 text-white rounded text-xs font-medium transition-opacity cursor-pointer inline-flex items-center gap-2"
               >
                 <RefreshCw className="w-4 h-4" />
                 <span>Retry Connection</span>
@@ -545,23 +543,23 @@ export const App: React.FC = () => {
 
         {/* TAB 4: SINGLE STOCK DEEP-DIVE ANALYSIS */}
         {activeTab === 'stock' && (
-          <Suspense fallback={<div className="prism-card p-8 text-center text-sm text-slate-400 animate-pulse">Loading module...</div>}>
+          <Suspense fallback={<div className="prism-card p-8 text-center text-sm text-content-muted">Loading module...</div>}>
           {loadingStock ? (
             <div className="flex flex-col items-center justify-center py-20 text-content-muted gap-3">
-              <RefreshCw className="w-8 h-8 animate-spin text-brand" />
-              <p className="text-xs">Fetching real-time market data & running debate for ${ticker}...</p>
+              <RefreshCw className="w-7 h-7 animate-spin text-brand" />
+              <p className="text-xs font-mono">Fetching real-time market data & running debate for ${ticker}...</p>
             </div>
           ) : (
             stockData && (
               stockData.stock && stockData.stock.is_valid === false ? (
                 <div className="prism-card p-8 text-center max-w-2xl mx-auto my-8 border-negative">
-                  <div className="p-3 prism-badge-negative rounded-2xl w-fit mx-auto mb-4">
-                    <ShieldAlert className="w-8 h-8" />
+                  <div className="prism-badge-negative w-fit mx-auto mb-4 p-2">
+                    <ShieldAlert className="w-7 h-7" />
                   </div>
-                  <h3 className="text-xl font-bold text-content-primary mb-2">
+                  <h3 className="text-xl font-semibold text-content-primary mb-2 font-mono">
                     NO REAL DATA FOUND FOR TICKER: ${ticker}
                   </h3>
-                  <p className="text-xs text-content-secondary mb-6 leading-relaxed bg-surface-subtle p-4 rounded-xl border border-border-subtle">
+                  <p className="text-xs md:text-sm text-content-secondary mb-6 leading-relaxed bg-surface-subtle p-4 rounded border border-border-subtle">
                     {stockData.stock.error || `No active market data feed found for symbol '${ticker}'. Please check symbol spelling or add '.TO' suffix for TSX stocks (e.g. $XEQT.TO, $SHOP.TO, $TD.TO).`}
                   </p>
                 </div>
@@ -571,27 +569,27 @@ export const App: React.FC = () => {
                   <div className="mb-4 flex items-center gap-2 flex-wrap">
                     <button
                       onClick={() => setActiveTab('picks')}
-                      className="h-8 px-3.5 bg-surface hover:bg-surface-subtle border border-border-subtle hover:border-emerald-500 text-content-secondary hover:text-emerald-600 rounded-xl text-xs font-bold transition-all inline-flex items-center gap-2 cursor-pointer shadow-sm group"
+                      className="h-8 px-3.5 bg-surface hover:bg-surface-subtle border border-border-subtle hover:border-brand text-content-secondary hover:text-brand rounded text-xs font-medium transition-colors inline-flex items-center gap-2 cursor-pointer group"
                       title={t.backToStockPicks}
                     >
-                      <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-0.5 transition-transform text-emerald-600" />
+                      <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-0.5 transition-transform text-brand" />
                       <span>{t.backToStockPicks}</span>
                     </button>
                     <button
                       onClick={() => setActiveTab('macro')}
-                      className="h-8 px-3.5 bg-surface hover:bg-surface-subtle border border-border-subtle hover:border-sky-500 text-content-secondary hover:text-sky-600 rounded-xl text-xs font-bold transition-all inline-flex items-center gap-2 cursor-pointer shadow-sm group"
+                      className="h-8 px-3.5 bg-surface hover:bg-surface-subtle border border-border-subtle hover:border-brand text-content-secondary hover:text-brand rounded text-xs font-medium transition-colors inline-flex items-center gap-2 cursor-pointer group"
                       title={t.backToMacro}
                     >
-                      <LayoutDashboard className="w-3.5 h-3.5 group-hover:scale-105 transition-transform text-sky-600" />
+                      <LayoutDashboard className="w-3.5 h-3.5 text-brand" />
                       <span>{t.backToMacro}</span>
                     </button>
                   </div>
 
-                  {/* Stock Header Card with Star Watchlist Button */}
-                  <div className="prism-card p-5 mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 transition-all">
+                  {/* Stock Header Card with Bucket Selector & Actions */}
+                  <div className="prism-card p-5 mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                     <div>
-                      <div className="flex items-center gap-2 mb-1 flex-wrap">
-                        <span className="text-xl font-bold text-content-primary">{stockData.stock.company_name}</span>
+                      <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+                        <span className="text-xl font-semibold text-content-primary">{stockData.stock.company_name}</span>
                         <span className="prism-badge-brand text-xs">
                           {stockData.stock.symbol} ({stockData.stock.market})
                         </span>
@@ -602,7 +600,7 @@ export const App: React.FC = () => {
                           const currPrice = Number(stockData?.stock?.current_price ?? stockData?.pricing?.current_price ?? 0);
 
                           return (
-                            <div className="flex items-center gap-2 ml-2 flex-wrap">
+                            <div className="flex items-center gap-2 ml-1 flex-wrap">
                               <StockBucketBadge
                                 symbol={sym}
                                 companyName={stockData.stock.company_name}
@@ -618,7 +616,7 @@ export const App: React.FC = () => {
 
                               <button
                                 onClick={() => setIsExportMemoModalOpen(true)}
-                                className="h-8 px-3 bg-surface border border-border-subtle hover:border-brand text-brand rounded-xl text-xs font-bold transition-all inline-flex items-center gap-1.5 cursor-pointer shadow-sm box-border"
+                                className="h-8 px-3 bg-surface border border-border-subtle hover:border-brand text-brand rounded text-xs font-medium transition-colors inline-flex items-center gap-1.5 cursor-pointer"
                                 title={t.exportMemoTitle}
                               >
                                 <FileText className="w-3.5 h-3.5" />
@@ -627,7 +625,7 @@ export const App: React.FC = () => {
 
                               <button
                                 onClick={() => setIsSoulCheckOpen(true)}
-                                className="h-8 px-3 bg-surface border border-border-subtle hover:border-positive text-positive rounded-xl text-xs font-bold transition-all inline-flex items-center gap-1.5 cursor-pointer shadow-sm box-border"
+                                className="h-8 px-3 bg-surface border border-border-subtle hover:border-positive text-positive rounded text-xs font-medium transition-colors inline-flex items-center gap-1.5 cursor-pointer"
                                 title={language === 'zh' ? '投前灵魂四问与先验记录' : 'Pre-Trade Soul Check & Prior'}
                               >
                                 <Compass className="w-3.5 h-3.5 text-positive" />
@@ -637,9 +635,9 @@ export const App: React.FC = () => {
                           );
                         })()}
                       </div>
-                      <div className="text-xs text-content-muted flex items-center gap-3">
+                      <div className="text-xs font-mono text-content-muted flex items-center gap-3">
                         <span>{t.source}: <span className="text-content-secondary font-medium">{stockData.stock.source}</span></span>
-                        <span>•</span>
+                        <span>·</span>
                         <span>Ground Truth: <span className="text-positive font-semibold">{t.groundTruthVerified}</span></span>
                       </div>
                     </div>
@@ -652,14 +650,14 @@ export const App: React.FC = () => {
                             href={`https://finance.yahoo.com/quote/${encodeURIComponent(stockData.stock.symbol)}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand hover:text-brand-hover hover:underline transition-colors ml-0.5"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-brand hover:text-brand-hover hover:underline transition-colors ml-0.5"
                             title={t.verifyOnYahoo}
                           >
                             <span>Yahoo Finance</span>
                             <ExternalLink className="w-3 h-3 inline opacity-80" />
                           </a>
                         </div>
-                        <div className="text-xl font-extrabold text-content-primary">
+                        <div className="text-xl font-semibold font-mono text-content-primary">
                           ${stockData.stock.current_price} <span className="text-xs font-normal text-content-muted">{stockData.stock.currency}</span>
                         </div>
                       </div>
@@ -669,7 +667,7 @@ export const App: React.FC = () => {
                             {t.freeCashFlow}
                           </BilingualHoverCard>
                         </div>
-                        <div className="text-base font-bold text-positive">
+                        <div className="text-base font-semibold font-mono text-positive">
                           {stockData.stock.free_cash_flow && Math.abs(stockData.stock.free_cash_flow) >= 1e9
                             ? `$${(stockData.stock.free_cash_flow / 1e9).toFixed(2)}B ${stockData.stock.currency || 'USD'}`
                             : (stockData.stock.free_cash_flow && Math.abs(stockData.stock.free_cash_flow) >= 1e6
@@ -683,7 +681,7 @@ export const App: React.FC = () => {
                             {t.peRatio}
                           </BilingualHoverCard>
                         </div>
-                        <div className="text-base font-bold text-brand">
+                        <div className="text-base font-semibold font-mono text-brand">
                           {stockData.stock.pe_ratio ? `${stockData.stock.pe_ratio}x` : 'N/A'}
                         </div>
                       </div>
@@ -730,65 +728,65 @@ export const App: React.FC = () => {
                     if (!background && catalysts.length === 0 && drivers.length === 0) return null;
 
                     return (
-                      <div className="prism-card p-6 mb-6 space-y-4">
-                        <div className="prism-surface-subtle p-4 border-l-4 border-l-brand">
-                          <div className="flex items-center gap-2 text-xs font-extrabold text-brand mb-1.5">
+                      <div className="prism-card p-6 mb-6 space-y-5">
+                        <div className="p-4 rounded bg-surface-subtle border border-border-strong">
+                          <div className="flex items-center gap-2 text-xs font-semibold text-brand mb-1.5">
                             <TrendingUp className="w-4 h-4" />
                             <span>{t.whyInvestNow}</span>
                           </div>
-                          <p className="text-xs text-content-primary leading-relaxed font-medium">
+                          <p className="text-sm text-content-primary leading-relaxed">
                             {whyInvest}
                           </p>
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
                           {/* 1. Core Business Background */}
-                          <div className="prism-surface-subtle p-4 flex flex-col justify-between">
+                          <div className="p-4 rounded bg-surface-subtle border border-border-subtle flex flex-col justify-between">
                             <div>
-                              <div className="flex items-center gap-2 font-bold text-content-primary mb-2">
+                              <div className="flex items-center gap-2 font-semibold text-sm text-content-primary mb-2">
                                 <Layers className="w-4 h-4 text-brand" />
                                 <span>{t.companyBackground}</span>
                               </div>
-                              <p className="text-xs text-content-secondary leading-relaxed">
+                              <p className="text-xs md:text-sm text-content-secondary leading-relaxed">
                                 {background}
                               </p>
                             </div>
-                            <div className="mt-3 pt-2 border-t border-border-subtle flex items-center justify-between text-[11px] text-content-muted">
+                            <div className="mt-3 pt-2.5 border-t border-border-subtle flex items-center justify-between text-xs font-mono text-content-muted">
                               <span>Sector: <span className="text-content-primary font-medium">{stockData.profile?.sector || stockData.stock.market}</span></span>
                               <span className="text-positive font-semibold">Verified Registry</span>
                             </div>
                           </div>
 
                           {/* 2. Key Growth Catalysts */}
-                          <div className="prism-surface-subtle p-4">
-                            <div className="flex items-center gap-2 font-bold text-warning mb-2">
-                              <Sparkles className="w-4 h-4" />
+                          <div className="p-4 rounded bg-surface-subtle border border-border-subtle">
+                            <div className="flex items-center gap-2 font-semibold text-sm text-warning-text mb-2.5">
+                              <Sparkles className="w-4 h-4 text-warning" />
                               <span>{t.growthCatalysts}</span>
                             </div>
-                            <div className="space-y-2">
+                            <ul className="divide-y divide-border-subtle">
                               {catalysts.map((cat: string, idx: number) => (
-                                <div key={idx} className="p-2 bg-surface border border-border-subtle text-content-primary rounded-xl text-xs flex items-start gap-2 shadow-sm">
-                                  <span className="text-warning font-bold leading-tight">▸</span>
-                                  <span className="leading-snug">{cat}</span>
-                                </div>
+                                <li key={idx} className="py-2 first:pt-0 last:pb-0 text-xs text-content-primary flex items-start gap-2 leading-relaxed">
+                                  <span className="text-warning font-semibold">▸</span>
+                                  <span>{cat}</span>
+                                </li>
                               ))}
-                            </div>
+                            </ul>
                           </div>
 
                           {/* 3. Revenue Drivers & Segments */}
-                          <div className="prism-surface-subtle p-4">
-                            <div className="flex items-center gap-2 font-bold text-brand mb-2">
-                              <BarChart3 className="w-4 h-4" />
+                          <div className="p-4 rounded bg-surface-subtle border border-border-subtle">
+                            <div className="flex items-center gap-2 font-semibold text-sm text-brand-text mb-2.5">
+                              <BarChart3 className="w-4 h-4 text-brand" />
                               <span>{t.revenueDrivers}</span>
                             </div>
-                            <div className="space-y-2">
+                            <ul className="divide-y divide-border-subtle">
                               {drivers.map((drv: string, idx: number) => (
-                                <div key={idx} className="p-2 bg-surface border border-border-subtle text-content-primary rounded-xl text-xs flex items-start gap-2 shadow-sm">
-                                  <span className="text-brand font-bold leading-tight">•</span>
-                                  <span className="leading-snug">{drv}</span>
-                                </div>
+                                <li key={idx} className="py-2 first:pt-0 last:pb-0 text-xs text-content-primary flex items-start gap-2 leading-relaxed">
+                                  <span className="text-brand font-semibold">•</span>
+                                  <span>{drv}</span>
+                                </li>
                               ))}
-                            </div>
+                            </ul>
                           </div>
                         </div>
                       </div>
@@ -811,12 +809,10 @@ export const App: React.FC = () => {
                   />
                   <BacktestViewer symbol={stockData.stock.symbol} />
 
-                  <div className="prism-card p-5 transition-all">
-                    <div className="flex items-center justify-between text-sm font-bold text-content-primary mb-3">
-                      <div className="flex items-center gap-2">
-                        <ShieldCheck className="w-5 h-5 text-brand" />
-                        <span>{t.fundamentalReportTitle}</span>
-                      </div>
+                  <div className="prism-card p-5">
+                    <div className="prism-section-head flex items-center gap-2 text-sm font-semibold text-content-primary">
+                      <ShieldCheck className="w-4 h-4 text-brand" />
+                      <span>{t.fundamentalReportTitle}</span>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
                       <div className="prism-surface-subtle p-3.5">
@@ -825,7 +821,7 @@ export const App: React.FC = () => {
                             {t.fcfQualityAssessment}
                           </BilingualHoverCard>:
                         </span>
-                        <span className="font-semibold text-positive">{stockData.fundamentals.fcf_quality}</span>
+                        <span className="font-semibold text-sm text-positive">{stockData.fundamentals.fcf_quality}</span>
                       </div>
                       <div className="prism-surface-subtle p-3.5">
                         <span className="text-content-muted block mb-1">
@@ -833,7 +829,7 @@ export const App: React.FC = () => {
                             {t.moatRating}
                           </BilingualHoverCard>:
                         </span>
-                        <span className="font-semibold text-brand">{stockData.fundamentals.moat_rating}</span>
+                        <span className="font-semibold text-sm text-brand">{stockData.fundamentals.moat_rating}</span>
                       </div>
                       <div className="prism-surface-subtle p-3.5">
                         <span className="text-content-muted block mb-1">
@@ -841,7 +837,7 @@ export const App: React.FC = () => {
                             {t.guidanceShiftDeltas}
                           </BilingualHoverCard>:
                         </span>
-                        <span className="font-semibold text-warning">{stockData.fundamentals.guidance_shift_deltas[0].added_disclaimer}</span>
+                        <span className="font-semibold text-sm text-warning-text">{stockData.fundamentals.guidance_shift_deltas[0].added_disclaimer}</span>
                       </div>
                     </div>
                   </div>
@@ -854,7 +850,7 @@ export const App: React.FC = () => {
         
         {/* TAB 5: TOO BUSY — STANDALONE 10-MINUTE EOD SYSTEMATIC INDEX TOOL */}
         {activeTab === 'toobusy' && (
-          <Suspense fallback={<div className="prism-card p-8 text-center text-sm text-slate-400 animate-pulse">Loading Too Busy 10-Min EOD Engine...</div>}>
+          <Suspense fallback={<div className="prism-card p-8 text-center text-sm text-content-muted">Loading Too Busy 10-Min EOD Engine...</div>}>
             <TooBusyView />
           </Suspense>
         )}

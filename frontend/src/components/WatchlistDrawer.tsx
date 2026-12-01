@@ -261,24 +261,24 @@ export const WatchlistDrawer: React.FC<WatchlistDrawerProps> = ({
 
   return (
     <div 
-      className="fixed inset-0 z-50 overflow-hidden bg-slate-950/70 backdrop-blur-sm animate-fade-in flex justify-end"
+      className="fixed inset-0 z-50 overflow-hidden bg-black/60 animate-fade-in flex justify-end"
       role="dialog"
       aria-modal="true"
       aria-labelledby="stock-tracker-drawer-title"
     >
-      <div className="w-full max-w-lg bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 h-full p-6 shadow-2xl flex flex-col justify-between overflow-y-auto z-10 transition-colors duration-150">
+      <div className="w-full max-w-lg prism-modal-content rounded-none border-y-0 border-r-0 border-l border-border-subtle h-full p-6 flex flex-col justify-between overflow-y-auto z-10 transition-colors duration-150">
         <div>
           {/* Header */}
-          <div className="flex items-center justify-between border-b border-border-subtle pb-4 mb-4">
+          <div className="flex items-center justify-between border-b-2 border-border-ink pb-4 mb-4">
             <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-brand/10 text-brand">
+              <div className="p-2 rounded-[4px] bg-brand-bg text-brand">
                 <Briefcase className="w-5 h-5" />
               </div>
               <div>
-                <h2 id="stock-tracker-drawer-title" className="text-base font-bold text-content-primary">
+                <h2 id="stock-tracker-drawer-title" className="text-base font-semibold text-content-primary">
                   {t.watchlistTitle || "Stock Tracker & Alert Hub"}
                 </h2>
-                <p className="text-[11px] text-content-muted">
+                <p className="text-xs text-content-muted">
                   3-Bucket Architecture • Holdings, Watchlist & Regular
                 </p>
               </div>
@@ -286,20 +286,20 @@ export const WatchlistDrawer: React.FC<WatchlistDrawerProps> = ({
             <button 
               onClick={onClose} 
               aria-label="Close Drawer" 
-              className="p-1 text-content-muted hover:text-content-primary cursor-pointer rounded-lg"
+              className="p-1 text-content-muted hover:text-content-primary cursor-pointer rounded-[4px]"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
 
           {/* 3-Tab Segmented Switcher */}
-          <div className="grid grid-cols-3 gap-1 p-1 bg-surface-subtle border border-border-subtle rounded-xl mb-5 text-xs font-bold">
+          <div className="grid grid-cols-3 gap-1 p-1 bg-surface-subtle border border-border-subtle rounded-[6px] mb-5 text-xs font-semibold">
             <button
               type="button"
               onClick={() => setActiveTab('HOLDINGS')}
-              className={`py-2 px-2 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+              className={`py-2 px-2 rounded-[4px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                 activeTab === 'HOLDINGS'
-                  ? 'bg-brand text-white shadow-xs'
+                  ? 'bg-brand text-white'
                   : 'text-content-muted hover:text-content-primary'
               }`}
             >
@@ -310,9 +310,9 @@ export const WatchlistDrawer: React.FC<WatchlistDrawerProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('WATCHLIST')}
-              className={`py-2 px-2 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+              className={`py-2 px-2 rounded-[4px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                 activeTab === 'WATCHLIST'
-                  ? 'bg-warning/20 text-warning-dark dark:text-warning border border-warning/30 shadow-xs'
+                  ? 'bg-warning-bg text-warning border border-warning-border'
                   : 'text-content-muted hover:text-content-primary'
               }`}
             >
@@ -323,25 +323,25 @@ export const WatchlistDrawer: React.FC<WatchlistDrawerProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('REGULAR')}
-              className={`py-2 px-2 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+              className={`py-2 px-2 rounded-[4px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                 activeTab === 'REGULAR'
-                  ? 'bg-surface text-content-primary border border-border-subtle shadow-xs'
+                  ? 'bg-surface text-content-primary border border-border-subtle'
                   : 'text-content-muted hover:text-content-primary'
               }`}
             >
-              <Sparkles className="w-3.5 h-3.5 text-sky-500" />
+              <Sparkles className="w-3.5 h-3.5 text-positive" />
               <span>{t.bucketRegularOpp}</span>
             </button>
           </div>
 
           {/* Quick Add Form */}
-          <form onSubmit={handleAddSubmit} className="prism-surface-subtle p-3.5 rounded-xl border border-border-subtle mb-5 space-y-2.5">
-            <div className="flex items-center justify-between text-xs font-bold text-content-primary">
+          <form onSubmit={handleAddSubmit} className="prism-surface-subtle p-3.5 mb-5 space-y-2.5">
+            <div className="flex items-center justify-between text-xs font-semibold text-content-primary">
               <span className="flex items-center gap-1.5 text-brand">
                 <Plus className="w-4 h-4" />
                 <span>Track New Stock</span>
               </span>
-              <div className="flex items-center gap-1 text-[11px]">
+              <div className="flex items-center gap-1 text-xs">
                 <button
                   type="button"
                   onClick={() => {
@@ -366,7 +366,7 @@ export const WatchlistDrawer: React.FC<WatchlistDrawerProps> = ({
             </div>
 
             {formError && (
-              <div className="p-2 rounded-xl bg-negative/10 border border-negative/20 text-negative text-[11px] font-semibold">
+              <div className="p-2.5 rounded-[4px] bg-negative-bg border border-negative-border text-negative text-xs font-semibold">
                 {formError}
               </div>
             )}
@@ -444,7 +444,7 @@ export const WatchlistDrawer: React.FC<WatchlistDrawerProps> = ({
 
           {/* Sync notification */}
           {syncNotice && (
-            <div className="prism-badge-positive p-2 rounded-xl text-[11px] font-semibold flex items-center gap-1.5 mb-3 animate-fade-in">
+            <div className="prism-badge-positive p-2 text-xs font-semibold flex items-center gap-1.5 mb-3 animate-fade-in">
               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
               <span>{syncNotice}</span>
             </div>
@@ -454,35 +454,35 @@ export const WatchlistDrawer: React.FC<WatchlistDrawerProps> = ({
           {activeTab === 'HOLDINGS' && (
             <div className="space-y-4">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-content-muted uppercase tracking-wider">
+                <span className="text-xs font-semibold text-content-muted uppercase tracking-wider">
                   Active Holdings ({holdings.length})
                 </span>
-                <span className="text-[10px] text-content-muted">
+                <span className="text-xs text-content-muted">
                   🛡️ Thesis Falsification Active
                 </span>
               </div>
 
               {/* Portfolio Value Summary Card */}
               {holdings.length > 0 && (
-                <div className="p-4 rounded-2xl bg-gradient-to-br from-surface to-surface-subtle border border-border-subtle shadow-sm space-y-3">
+                <div className="prism-card p-4 space-y-3">
                   <div className="flex items-center justify-between text-xs font-semibold text-content-muted">
-                    <span className="flex items-center gap-1.5 text-content-primary font-bold">
+                    <span className="flex items-center gap-1.5 text-content-primary font-semibold">
                       <Briefcase className="w-4 h-4 text-brand" />
                       <span>Total Portfolio Value</span>
                     </span>
-                    <span className="prism-badge-neutral text-[10px]">
+                    <span className="prism-badge-neutral font-mono">
                       {holdings.length} {holdings.length === 1 ? 'Position' : 'Positions'}
                     </span>
                   </div>
 
                   <div className="flex items-baseline justify-between flex-wrap gap-2">
-                    <div className="text-2xl font-black tracking-tight text-content-primary">
+                    <div className="text-2xl font-semibold font-mono tracking-tight text-content-primary">
                       ${portfolioTotalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </div>
-                    <div className={`px-2.5 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1 ${
+                    <div className={`px-2.5 py-1 rounded-[4px] text-xs font-semibold font-mono inline-flex items-center gap-1 ${
                       isPortfolioPositive 
-                        ? 'bg-positive/10 text-positive border border-positive/20' 
-                        : 'bg-negative/10 text-negative border border-negative/20'
+                        ? 'bg-positive-bg text-positive border border-positive-border' 
+                        : 'bg-negative-bg text-negative border border-negative-border'
                     }`}>
                       <TrendingUp className={`w-3.5 h-3.5 ${!isPortfolioPositive ? 'rotate-180' : ''}`} />
                       <span>
@@ -491,9 +491,9 @@ export const WatchlistDrawer: React.FC<WatchlistDrawerProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between text-[11px] text-content-muted pt-2 border-t border-border-subtle">
+                  <div className="flex items-center justify-between text-xs text-content-muted pt-2 border-t border-border-subtle">
                     <span>Total Cost Basis:</span>
-                    <span className="font-semibold text-content-secondary">
+                    <span className="font-semibold font-mono text-content-secondary">
                       ${portfolioTotalCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
@@ -503,7 +503,7 @@ export const WatchlistDrawer: React.FC<WatchlistDrawerProps> = ({
               {loading && holdings.length === 0 ? (
                 <div className="text-center py-6 text-xs text-content-muted">Loading holdings...</div>
               ) : holdings.length === 0 ? (
-                <div className="prism-surface-subtle p-6 text-center text-xs text-content-muted rounded-xl">
+                <div className="prism-surface-subtle p-6 text-center text-xs text-content-muted">
                   No active holdings recorded. Buy in from your Watchlist or use the form above to track a real position.
                 </div>
               ) : (
@@ -518,7 +518,7 @@ export const WatchlistDrawer: React.FC<WatchlistDrawerProps> = ({
                   return (
                     <div
                       key={item.symbol}
-                      className="prism-card p-3.5 hover:border-brand transition-all flex flex-col gap-3 rounded-xl border border-border-subtle bg-surface"
+                      className="prism-card p-3.5 hover:border-brand transition-colors flex flex-col gap-3"
                     >
                       {/* Top Row: Symbol, Market, Company & Unrealized Return */}
                       <div className="flex items-start justify-between">
@@ -530,10 +530,10 @@ export const WatchlistDrawer: React.FC<WatchlistDrawerProps> = ({
                           }}
                         >
                           <div className="flex items-center gap-2">
-                            <span className="font-bold text-sm text-content-primary hover:text-brand">
+                            <span className="font-semibold font-mono text-sm text-content-primary hover:text-brand">
                               {item.symbol}
                             </span>
-                            <span className="prism-badge-neutral text-[10px]">
+                            <span className="prism-badge-neutral font-mono">
                               {item.symbol.endsWith('.TO') ? 'CA' : 'US'}
                             </span>
                           </div>
@@ -541,39 +541,39 @@ export const WatchlistDrawer: React.FC<WatchlistDrawerProps> = ({
                         </div>
 
                         {/* Realized / Unrealized P&L */}
-                        <div className="text-right">
-                          <div className={`text-sm font-black ${isPositive ? 'text-positive' : 'text-negative'}`}>
+                        <div className="text-right font-mono">
+                          <div className={`text-sm font-semibold ${isPositive ? 'text-positive' : 'text-negative'}`}>
                             {isPositive ? '+' : ''}${pnlDollar.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </div>
-                          <div className={`text-[11px] font-semibold ${isPositive ? 'text-positive' : 'text-negative'}`}>
+                          <div className={`text-xs font-semibold ${isPositive ? 'text-positive' : 'text-negative'}`}>
                             {isPositive ? '+' : ''}{pnl.toFixed(2)}%
                           </div>
                         </div>
                       </div>
 
                       {/* Position Value and Shares Matrix */}
-                      <div className="grid grid-cols-2 gap-2 p-2.5 rounded-xl bg-surface-subtle border border-border-subtle text-xs">
+                      <div className="grid grid-cols-2 gap-2 p-2.5 prism-surface-subtle text-xs">
                         <div>
-                          <span className="text-[10px] text-content-muted block">Position Value</span>
-                          <span className="font-bold text-content-primary">
+                          <span className="text-xs text-content-muted block">Position Value</span>
+                          <span className="font-semibold font-mono text-content-primary">
                             ${stockValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </span>
                         </div>
                         <div>
-                          <span className="text-[10px] text-content-muted block">Shares Held</span>
-                          <span className="font-semibold text-content-secondary">
+                          <span className="text-xs text-content-muted block">Shares Held</span>
+                          <span className="font-semibold font-mono text-content-secondary">
                             {item.shares_held != null ? `${item.shares_held} sh` : '--'}
                           </span>
                         </div>
                         <div>
-                          <span className="text-[10px] text-content-muted block">Avg Cost</span>
-                          <span className="font-semibold text-content-secondary">
+                          <span className="text-xs text-content-muted block">Avg Cost</span>
+                          <span className="font-semibold font-mono text-content-secondary">
                             ${item.buy_in_price?.toFixed(2) || '--'}
                           </span>
                         </div>
                         <div>
-                          <span className="text-[10px] text-content-muted block">Current Price</span>
-                          <span className="font-semibold text-content-secondary">
+                          <span className="text-xs text-content-muted block">Current Price</span>
+                          <span className="font-semibold font-mono text-content-secondary">
                             ${item.current_price?.toFixed(2) || '--'}
                           </span>
                         </div>
@@ -581,9 +581,9 @@ export const WatchlistDrawer: React.FC<WatchlistDrawerProps> = ({
 
                       {/* Dynamic Portfolio Allocation Bar */}
                       <div className="space-y-1">
-                        <div className="flex items-center justify-between text-[11px]">
+                        <div className="flex items-center justify-between text-xs">
                           <span className="text-content-muted">Portfolio Allocation</span>
-                          <span className="font-bold text-brand">{allocPct.toFixed(1)}%</span>
+                          <span className="font-semibold font-mono text-brand">{allocPct.toFixed(1)}%</span>
                         </div>
                         <div className="h-1.5 w-full bg-surface-subtle border border-border-subtle rounded-full overflow-hidden">
                           <div
@@ -594,9 +594,9 @@ export const WatchlistDrawer: React.FC<WatchlistDrawerProps> = ({
                       </div>
 
                       {/* Floor & Action Buttons */}
-                      <div className="flex items-center justify-between text-[11px] pt-2 border-t border-border-subtle">
-                        <div className="flex items-center gap-1.5 text-content-secondary">
-                          <ShieldAlert className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                      <div className="flex items-center justify-between text-xs pt-2 border-t border-border-subtle">
+                        <div className="flex items-center gap-1.5 text-content-secondary font-mono">
+                          <ShieldAlert className="w-3.5 h-3.5 text-negative shrink-0" />
                           <span>
                             Floor: ${item.falsification_floor?.toFixed(2) || '--'}
                           </span>
@@ -606,7 +606,7 @@ export const WatchlistDrawer: React.FC<WatchlistDrawerProps> = ({
                           <button
                             type="button"
                             onClick={() => openBuyInModal(item)}
-                            className="px-2.5 py-1 text-[11px] font-bold bg-brand/10 hover:bg-brand text-brand hover:text-white rounded-lg transition-all cursor-pointer flex items-center gap-1"
+                            className="px-2.5 py-1 text-xs font-semibold bg-brand-bg hover:bg-brand text-brand hover:text-white rounded-[4px] transition-colors cursor-pointer flex items-center gap-1"
                             title="Execute additional buy-in to blend cost basis"
                           >
                             <Plus className="w-3 h-3" />
@@ -615,7 +615,7 @@ export const WatchlistDrawer: React.FC<WatchlistDrawerProps> = ({
                           <button
                             type="button"
                             onClick={() => openSellOffModal(item)}
-                            className="px-2.5 py-1 text-[11px] font-bold bg-negative/10 hover:bg-negative text-negative hover:text-white rounded-lg transition-all cursor-pointer"
+                            className="px-2.5 py-1 text-xs font-semibold bg-negative-bg hover:bg-negative text-negative hover:text-white rounded-[4px] transition-colors cursor-pointer"
                           >
                             {t.sellOffBtn}
                           </button>
@@ -632,14 +632,14 @@ export const WatchlistDrawer: React.FC<WatchlistDrawerProps> = ({
           {activeTab === 'WATCHLIST' && (
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-content-muted uppercase tracking-wider">
+                <span className="text-xs font-semibold text-content-muted uppercase tracking-wider">
                   Watched Candidates ({watchlist.length})
                 </span>
                 <button
                   type="button"
                   onClick={handleSyncTargets}
                   disabled={isSyncing}
-                  className="text-[10px] font-semibold text-brand hover:text-brand-dark transition-colors inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  className="text-xs font-semibold text-brand hover:text-brand-hover transition-colors inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                   title="Re-anchor all targets to 95% of ideal buy ceiling"
                 >
                   <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin' : ''}`} />
@@ -667,20 +667,20 @@ export const WatchlistDrawer: React.FC<WatchlistDrawerProps> = ({
                       }}
                     >
                       <div className="flex items-center gap-2 mb-0.5">
-                        <span className="font-bold text-sm text-content-primary group-hover:text-brand">
+                        <span className="font-semibold font-mono text-sm text-content-primary group-hover:text-brand">
                           {item.symbol}
                         </span>
-                        <span className="prism-badge-neutral text-[10px]">
+                        <span className="prism-badge-neutral font-mono">
                           {item.symbol.endsWith('.TO') ? 'CA' : 'US'}
                         </span>
                         {item.batting_zone === 'RIGHT_SIDE' && (
-                          <span className="text-[10px] text-positive font-bold flex items-center gap-0.5">
+                          <span className="text-xs text-positive font-semibold flex items-center gap-0.5">
                             {language === 'zh' ? '🎯 右侧' : '🎯 Right Side'}
                           </span>
                         )}
                       </div>
                       <div className="text-xs text-content-muted">{item.company_name}</div>
-                      <div className="flex items-center gap-3 text-[11px] mt-1 flex-wrap">
+                      <div className="flex items-center gap-3 text-xs font-mono mt-1 flex-wrap">
                         <span className="text-positive flex items-center gap-1 font-semibold">
                           <Bell className="w-3 h-3 text-warning" />
                           Target: ${item.target_buy_price || '--'}
@@ -689,7 +689,7 @@ export const WatchlistDrawer: React.FC<WatchlistDrawerProps> = ({
                           Curr: ${item.current_price?.toFixed(2) || '--'}
                         </span>
                         {item.dcf_fair_value && (
-                          <span className="text-content-muted text-[10px]">
+                          <span className="text-content-muted text-xs">
                             (DCF: ${item.dcf_fair_value.toFixed(2)})
                           </span>
                         )}
@@ -700,7 +700,7 @@ export const WatchlistDrawer: React.FC<WatchlistDrawerProps> = ({
                       <button
                         type="button"
                         onClick={() => openBuyInModal(item)}
-                        className="px-2.5 py-1 text-[11px] font-bold bg-brand/10 hover:bg-brand text-brand hover:text-white rounded-lg transition-all cursor-pointer"
+                        className="px-2.5 py-1 text-xs font-semibold bg-brand-bg hover:bg-brand text-brand hover:text-white rounded-[4px] transition-colors cursor-pointer"
                         title="Execute buy-in and promote to Holding"
                       >
                         {t.buyInBtn}
@@ -710,7 +710,7 @@ export const WatchlistDrawer: React.FC<WatchlistDrawerProps> = ({
                         type="button"
                         onClick={() => handleDelete(item.symbol)}
                         aria-label={`Remove ${item.symbol}`}
-                        className="p-1.5 text-content-muted hover:text-negative transition-colors rounded-lg cursor-pointer"
+                        className="p-1.5 text-content-muted hover:text-negative transition-colors rounded-[4px] cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -725,21 +725,21 @@ export const WatchlistDrawer: React.FC<WatchlistDrawerProps> = ({
           {activeTab === 'REGULAR' && (
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-content-muted uppercase tracking-wider">
+                <span className="text-xs font-semibold text-content-muted uppercase tracking-wider">
                   Deep Value Discoveries (P ≤ 90% Ceiling)
                 </span>
-                <span className="text-[10px] text-sky-500 font-bold">
+                <span className="text-xs font-mono text-positive font-semibold">
                   💎 10%+ Discount
                 </span>
               </div>
 
               {isFetchingOpps ? (
-                <div className="prism-surface-subtle p-6 text-center text-xs text-content-muted rounded-xl flex items-center justify-center gap-2">
+                <div className="prism-surface-subtle p-6 text-center text-xs text-content-muted flex items-center justify-center gap-2">
                   <RefreshCw className="w-3.5 h-3.5 animate-spin text-brand" />
                   <span>Scanning North American universe for deep value setups with right-side momentum...</span>
                 </div>
               ) : displayedOpportunities.length === 0 ? (
-                <div className="prism-surface-subtle p-6 text-center text-xs text-content-muted rounded-xl">
+                <div className="prism-surface-subtle p-6 text-center text-xs text-content-muted">
                   {regularOpportunities.length > 0
                     ? 'All discovered deep value setups have been added to your Watchlist or Holdings.'
                     : 'Scanning North American universe for deep value setups with right-side momentum...'}
@@ -748,7 +748,7 @@ export const WatchlistDrawer: React.FC<WatchlistDrawerProps> = ({
                 displayedOpportunities.map((opp) => (
                   <div
                     key={opp.symbol}
-                    className="prism-card p-3.5 hover:border-brand transition-all flex items-center justify-between rounded-xl border border-border-subtle bg-surface"
+                    className="prism-card p-3.5 hover:border-brand transition-colors flex items-center justify-between"
                   >
                     <div 
                       className="cursor-pointer flex-1"
@@ -758,18 +758,18 @@ export const WatchlistDrawer: React.FC<WatchlistDrawerProps> = ({
                       }}
                     >
                       <div className="flex items-center gap-2 mb-0.5">
-                        <span className="font-bold text-sm text-content-primary hover:text-brand">
+                        <span className="font-semibold font-mono text-sm text-content-primary hover:text-brand">
                           {opp.symbol}
                         </span>
-                        <span className="prism-badge-neutral text-[10px]">
+                        <span className="prism-badge-neutral font-mono">
                           {opp.symbol.endsWith('.TO') ? 'CA' : 'US'}
                         </span>
-                        <span className="text-[10px] text-sky-500 font-bold">
+                        <span className="text-xs font-mono text-positive font-semibold">
                           -{opp.upside_discount_pct || 12}% below ceiling
                         </span>
                       </div>
                       <div className="text-xs text-content-muted">{opp.company_name}</div>
-                      <div className="text-[11px] text-content-muted mt-1">
+                      <div className="text-xs font-mono text-content-muted mt-1">
                         Price: ${opp.current_price?.toFixed(2) || opp.current_price} • Buy Max: ${opp.ideal_buy_range_max || '--'}
                       </div>
                     </div>
@@ -778,7 +778,7 @@ export const WatchlistDrawer: React.FC<WatchlistDrawerProps> = ({
                       <button
                         type="button"
                         onClick={() => handleAddOpportunityToWatchlist(opp)}
-                        className="px-2 py-1 text-[11px] font-bold bg-warning/15 text-warning-dark dark:text-warning hover:bg-warning hover:text-white rounded-lg transition-all cursor-pointer"
+                        className="px-2 py-1 text-xs font-semibold bg-warning-bg text-warning border border-warning-border hover:bg-warning hover:text-white rounded-[4px] transition-colors cursor-pointer"
                       >
                         + Watchlist
                       </button>
@@ -791,12 +791,12 @@ export const WatchlistDrawer: React.FC<WatchlistDrawerProps> = ({
         </div>
 
         {/* Footer info */}
-        <div className="mt-6 pt-4 border-t border-border-subtle text-[11px] text-content-muted flex items-center justify-between">
+        <div className="mt-6 pt-4 border-t border-border-subtle text-xs text-content-muted flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <ShieldCheck className="w-4 h-4 text-positive" />
             <span>{t.dbStorageNotice}</span>
           </div>
-          <span className="text-[10px] font-semibold text-content-muted">
+          <span className="text-xs font-mono font-semibold text-content-muted">
             PL-721 Active
           </span>
         </div>

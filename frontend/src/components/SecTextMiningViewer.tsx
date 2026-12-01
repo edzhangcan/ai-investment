@@ -84,26 +84,26 @@ export const SecTextMiningViewer: React.FC<SecTextMiningViewerProps> = ({
   return (
     <div className="prism-card p-6 md:p-8 mb-8">
       {/* Header Bar */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 pb-6 border-b border-border-subtle">
-        <div>
-          <div className="flex items-center gap-2.5 mb-1 flex-wrap">
-            <span className="p-2 prism-badge-brand rounded-xl">
-              <FileDiff className="w-5 h-5" />
-            </span>
-            <h3 className="text-xl font-extrabold text-content-primary">
-              <BilingualHoverCard termKey="SEC10K">
-                {t.secTitle}
-              </BilingualHoverCard>
-            </h3>
-            <ProvenanceBadge provenance={effectiveProvenance} />
+      <div className="prism-section-head flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="flex items-start gap-2.5">
+          <FileDiff className="w-5 h-5 text-brand mt-1 shrink-0" />
+          <div>
+            <div className="flex items-center gap-2.5 mb-1 flex-wrap">
+              <h3 className="text-xl font-semibold text-content-primary">
+                <BilingualHoverCard termKey="SEC10K">
+                  {t.secTitle}
+                </BilingualHoverCard>
+              </h3>
+              <ProvenanceBadge provenance={effectiveProvenance} />
+            </div>
+            <p className="text-xs md:text-sm text-content-secondary">
+              {t.secSubtitle}
+            </p>
           </div>
-          <p className="text-xs text-content-muted">
-            {t.secSubtitle}
-          </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-medium text-content-secondary flex items-center gap-1.5 bg-surface-subtle px-3 py-1.5 rounded-xl border border-border-subtle shadow-sm">
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="text-xs font-mono text-content-secondary flex items-center gap-1.5 bg-surface-subtle px-3 py-1.5 rounded border border-border-subtle">
             <Database className="w-3.5 h-3.5 text-positive shrink-0" />
             <BilingualHoverCard termKey={data.filing_repository.includes("SEDAR") ? "SEDAR" : "SEC10K"}>
               {data.filing_repository}
@@ -114,14 +114,14 @@ export const SecTextMiningViewer: React.FC<SecTextMiningViewerProps> = ({
 
       {/* Fallback Warning Callout Banner */}
       {isFallback && (
-        <div className="mb-6 p-4 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 flex items-start gap-3 text-xs text-rose-900 dark:text-rose-200 shadow-sm">
-          <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+        <div className="mb-6 p-4 rounded bg-brand-bg border border-brand-border flex items-start gap-3 text-xs text-brand-text">
+          <AlertTriangle className="w-5 h-5 text-brand shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <div className="font-extrabold flex items-center gap-2">
-              <span>{language === 'zh' ? '⚠️ 模拟降级模式警示 (Simulated Fallback)' : '⚠️ Simulated Fallback Warning'}</span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-200 dark:bg-rose-900/60 font-mono">UNLISTED / MOCK</span>
+            <div className="font-semibold flex items-center gap-2">
+              <span>{language === 'zh' ? '模拟降级模式警示 (Simulated Fallback)' : 'Simulated Fallback Warning'}</span>
+              <span className="prism-badge-brand text-xs">UNLISTED / MOCK</span>
             </div>
-            <p className="leading-relaxed opacity-90">
+            <p className="text-xs md:text-sm leading-relaxed text-content-primary">
               {effectiveProvenance?.warning_banner || (language === 'zh'
                 ? '此标的缺少真实的 SEC EDGAR 10-K 或 SEDAR+ 年度 MD&A 归档文本，当前展示基于同业基准与动量特征生成的模拟 MD&A 风险警示，请勿作为单一审计依据。'
                 : 'Live regulatory filings are unavailable for this ticker. Displaying dynamically calibrated heuristic MD&A risk shifts. Verify with audited statutory filings.')}
@@ -132,99 +132,95 @@ export const SecTextMiningViewer: React.FC<SecTextMiningViewerProps> = ({
 
       {/* Accounting Forensics & Earnings Quality Summary Bar */}
       {effectiveEarningsQuality && (
-        <div className="mb-6 p-4 rounded-xl bg-surface-subtle border border-border-subtle shadow-sm space-y-3">
-          <div className="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-border-subtle">
+        <div className="mb-6 p-4 rounded bg-surface-subtle border border-border-subtle space-y-3">
+          <div className="flex items-center justify-between flex-wrap gap-2 pb-2.5 border-b border-border-subtle">
             <div className="flex items-center gap-2">
               <Activity className="w-4 h-4 text-brand" />
-              <span className="text-xs font-bold text-content-primary">
+              <span className="text-sm font-semibold text-content-primary">
                 {language === 'zh' ? '会计法证与财报质量审计 (Earnings Quality Forensics)' : 'Accounting Forensics & Earnings Quality Audit'}
               </span>
             </div>
-            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${
+            <span className={`text-xs ${
               effectiveEarningsQuality.quality_rating === 'HIGH'
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800'
+                ? 'prism-badge-positive'
                 : effectiveEarningsQuality.quality_rating === 'MODERATE'
-                ? 'bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-800'
-                : 'bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/40 dark:text-rose-400 dark:border-rose-800'
+                ? 'prism-badge-warning'
+                : 'prism-badge-brand'
             }`}>
               Rating: {effectiveEarningsQuality.quality_rating}
             </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-            {/* Cash Conversion */}
-            <div className="p-3 rounded-xl bg-surface border border-border-subtle">
-              <span className="text-[10px] text-content-muted block mb-1">
+            <div className="p-3 rounded bg-surface border border-border-subtle">
+              <span className="text-xs text-content-muted block mb-1">
                 {language === 'zh' ? '现金转换率 (OCF / 净利润)' : 'Cash Conversion (OCF / NI)'}
               </span>
               <div className="flex items-baseline gap-2">
-                <span className={`text-base font-extrabold font-mono ${
+                <span className={`text-base font-semibold font-mono ${
                   effectiveEarningsQuality.cash_conversion_ratio >= 1.0
                     ? 'text-positive'
                     : effectiveEarningsQuality.cash_conversion_ratio >= 0.7
-                    ? 'text-warning'
+                    ? 'text-warning-text'
                     : 'text-negative'
                 }`}>
                   {effectiveEarningsQuality.cash_conversion_ratio.toFixed(2)}x
                 </span>
-                <span className="text-[10px] text-content-muted">
-                  {effectiveEarningsQuality.cash_conversion_ratio >= 1.0 ? '✓ High Quality Cash' : '⚠ Accrual Drag'}
+                <span className="text-xs text-content-muted">
+                  {effectiveEarningsQuality.cash_conversion_ratio >= 1.0 ? '✓ High Quality' : 'Accrual Drag'}
                 </span>
               </div>
             </div>
 
-            {/* Sloan Accruals Ratio */}
-            <div className="p-3 rounded-xl bg-surface border border-border-subtle">
-              <span className="text-[10px] text-content-muted block mb-1">
+            <div className="p-3 rounded bg-surface border border-border-subtle">
+              <span className="text-xs text-content-muted block mb-1">
                 {language === 'zh' ? '斯隆应计比率 (Sloan Accruals)' : 'Sloan Accruals Ratio'}
               </span>
               <div className="flex items-baseline gap-2">
-                <span className={`text-base font-extrabold font-mono ${
+                <span className={`text-base font-semibold font-mono ${
                   Math.abs(effectiveEarningsQuality.sloan_accruals_ratio) <= 0.10
                     ? 'text-positive'
                     : Math.abs(effectiveEarningsQuality.sloan_accruals_ratio) <= 0.15
-                    ? 'text-warning'
+                    ? 'text-warning-text'
                     : 'text-negative'
                 }`}>
                   {(effectiveEarningsQuality.sloan_accruals_ratio * 100).toFixed(1)}%
                 </span>
-                <span className="text-[10px] text-content-muted">
-                  {Math.abs(effectiveEarningsQuality.sloan_accruals_ratio) <= 0.10 ? '✓ Low Accrual Risk' : '⚠ Manipulative Risk'}
+                <span className="text-xs text-content-muted">
+                  {Math.abs(effectiveEarningsQuality.sloan_accruals_ratio) <= 0.10 ? '✓ Low Accrual Risk' : 'Manipulative Risk'}
                 </span>
               </div>
             </div>
 
-            {/* SBC % of FCF */}
-            <div className="p-3 rounded-xl bg-surface border border-border-subtle">
-              <span className="text-[10px] text-content-muted block mb-1">
+            <div className="p-3 rounded bg-surface border border-border-subtle">
+              <span className="text-xs text-content-muted block mb-1">
                 {language === 'zh' ? '股权激励占 FCF 比重 (SBC / FCF)' : 'SBC % of Free Cash Flow'}
               </span>
               <div className="flex items-baseline gap-2">
-                <span className={`text-base font-extrabold font-mono ${
+                <span className={`text-base font-semibold font-mono ${
                   effectiveEarningsQuality.sbc_pct_of_fcf <= 0.20
                     ? 'text-positive'
                     : effectiveEarningsQuality.sbc_pct_of_fcf <= 0.40
-                    ? 'text-warning'
+                    ? 'text-warning-text'
                     : 'text-negative'
                 }`}>
                   {(effectiveEarningsQuality.sbc_pct_of_fcf * 100).toFixed(1)}%
                 </span>
-                <span className="text-[10px] text-content-muted">
-                  {effectiveEarningsQuality.sbc_pct_of_fcf > 0.35 ? '⚠ Heavy Dilution' : '✓ Manageable'}
+                <span className="text-xs text-content-muted">
+                  {effectiveEarningsQuality.sbc_pct_of_fcf > 0.35 ? 'Heavy Dilution' : '✓ Manageable'}
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Forensic Warning Badges */}
           {effectiveEarningsQuality.forensic_flags && effectiveEarningsQuality.forensic_flags.length > 0 && (
             <div className="flex flex-wrap gap-2 pt-1">
               {effectiveEarningsQuality.forensic_flags.map((flag, idx) => (
                 <span
                   key={idx}
-                  className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800 flex items-center gap-1"
+                  className="prism-badge-brand text-xs flex items-center gap-1"
                 >
-                  <ShieldAlert className="w-3 h-3 text-rose-600 dark:text-rose-400" />
+                  <ShieldAlert className="w-3 h-3" />
                   <span>{flag.replace(/_/g, ' ').toUpperCase()}</span>
                 </span>
               ))}
@@ -234,65 +230,63 @@ export const SecTextMiningViewer: React.FC<SecTextMiningViewerProps> = ({
       )}
 
       {/* Summary Note Banner */}
-      <div className="prism-surface-subtle p-4 mb-6 text-xs text-content-secondary font-medium leading-relaxed flex items-start gap-2.5 shadow-sm">
-        <ShieldCheck className="w-4 h-4 text-positive shrink-0 mt-0.5" />
-        <div>{data.summary_note}</div>
+      <div className="prism-surface-subtle p-4 mb-6 flex items-start gap-2.5">
+        <ShieldCheck className="w-4 h-4 text-positive shrink-0 mt-1" />
+        <p className="text-sm text-content-secondary leading-relaxed">{data.summary_note}</p>
       </div>
 
-      {/* Timeline Selector Buttons */}
-      <div className="flex items-center gap-2 mb-6 overflow-x-auto pb-2">
+      {/* Timeline Selector Tabs */}
+      <div className="flex items-center gap-4 mb-5 border-b border-border-subtle overflow-x-auto">
         {data.text_mining_timeline.map((entry, idx) => (
           <button
             key={entry.year}
             onClick={() => setActiveYearIndex(idx)}
-            className={`h-8 px-4 rounded-xl text-xs font-extrabold transition-all inline-flex items-center gap-2 cursor-pointer shrink-0 box-border ${
+            className={`px-1 py-2 text-xs md:text-sm inline-flex items-center gap-2 cursor-pointer shrink-0 border-b-2 -mb-[1px] transition-colors ${
               activeYearIndex === idx
-                ? 'bg-brand text-white shadow-sm'
-                : 'bg-surface border border-border-subtle text-content-secondary hover:text-content-primary hover:bg-surface-subtle'
+                ? 'border-brand text-content-primary font-semibold'
+                : 'border-transparent text-content-muted hover:text-content-primary font-normal'
             }`}
           >
-            <span>{entry.year}</span>
-            <span className={`text-[10px] px-1.5 py-0.5 rounded font-mono ${
-              activeYearIndex === idx ? 'bg-white/20 text-white' : 'bg-surface-subtle text-content-muted'
-            }`}>
+            <span className="font-mono">{entry.year}</span>
+            <span className="prism-badge-neutral text-xs">
               Similarity: {Math.round(entry.similarity_score * 100)}%
             </span>
           </button>
         ))}
       </div>
 
-      {/* Timeline Detail Card */}
-      <div className="prism-surface-subtle p-5 mb-6 shadow-sm">
+      {/* Timeline Detail Document Card */}
+      <div className="prism-surface-subtle p-5">
         <div className="flex items-center justify-between mb-4 border-b border-border-subtle pb-3">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-content-primary">{t.comparisonPeriod}:</span>
-            <span className="text-xs font-extrabold text-positive font-mono">{currentEntry.year}</span>
+            <span className="text-xs font-semibold text-content-primary">{t.comparisonPeriod}:</span>
+            <span className="text-sm font-semibold text-positive font-mono">{currentEntry.year}</span>
           </div>
           <span className="prism-badge-warning text-xs">
             {currentEntry.severity}
           </span>
         </div>
 
-        {/* Added vs Removed Disclaimers Grid */}
+        {/* Added vs Removed Disclaimers Archival Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
           {/* Added Disclaimer */}
-          <div className="prism-surface-subtle p-4 border-l-4 border-l-negative shadow-sm">
-            <div className="text-xs font-bold text-negative mb-2 flex items-center gap-1.5">
-              <AlertTriangle className="w-4 h-4" />
+          <div className="p-4 rounded bg-surface border border-brand-border">
+            <div className="text-xs font-semibold text-brand-text mb-2 flex items-center gap-1.5">
+              <AlertTriangle className="w-4 h-4 text-brand" />
               <span>{t.insertedDisclaimer}</span>
             </div>
-            <p className="text-xs text-content-primary leading-relaxed font-medium">
+            <p className="text-xs md:text-sm text-content-primary leading-relaxed">
               {currentEntry.added_disclaimer}
             </p>
           </div>
 
           {/* Removed Disclaimer */}
-          <div className="prism-surface-subtle p-4 border-l-4 border-l-positive shadow-sm">
-            <div className="text-xs font-bold text-positive mb-2 flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4" />
+          <div className="p-4 rounded bg-surface border border-positive-border">
+            <div className="text-xs font-semibold text-positive-text mb-2 flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-positive" />
               <span>{t.removedDisclaimer}</span>
             </div>
-            <p className="text-xs text-content-secondary leading-relaxed font-medium">
+            <p className="text-xs md:text-sm text-content-secondary leading-relaxed">
               {currentEntry.removed_disclaimer}
             </p>
           </div>
@@ -300,7 +294,7 @@ export const SecTextMiningViewer: React.FC<SecTextMiningViewerProps> = ({
 
         {/* Extracted Keyword Trend Cloud */}
         <div>
-          <div className="text-xs font-bold text-content-muted uppercase tracking-wider mb-3 flex items-center gap-1.5">
+          <div className="text-xs font-semibold text-content-muted mb-3 flex items-center gap-1.5">
             <TrendingUp className="w-3.5 h-3.5 text-brand" />
             <span>{t.extractedKeywordTrends}</span>
           </div>
@@ -308,16 +302,16 @@ export const SecTextMiningViewer: React.FC<SecTextMiningViewerProps> = ({
             {currentEntry.keywords_trend.map((kw, idx) => (
               <div
                 key={idx}
-                className="bg-surface border border-border-subtle px-3 py-1.5 rounded-xl text-xs flex items-center gap-2 shadow-sm"
+                className="bg-surface border border-border-subtle px-3 py-1.5 rounded text-xs flex items-center gap-2"
               >
-                <span className="font-semibold text-content-primary">{kw.keyword}</span>
-                <span className="font-mono font-bold text-brand">({kw.count}x)</span>
-                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                <span className="font-medium text-content-primary">{kw.keyword}</span>
+                <span className="font-mono font-semibold text-brand">({kw.count}x)</span>
+                <span className={`text-xs ${
                   kw.trend.startsWith('+')
-                    ? 'prism-badge-negative text-[10px]'
+                    ? 'prism-badge-negative'
                     : kw.trend.startsWith('-')
-                    ? 'prism-badge-positive text-[10px]'
-                    : 'prism-badge-neutral text-[10px]'
+                    ? 'prism-badge-positive'
+                    : 'prism-badge-neutral'
                 }`}>
                   {kw.trend}
                 </span>

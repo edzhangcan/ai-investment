@@ -89,30 +89,30 @@ export const PreTradeSoulCheckModal: React.FC<PreTradeSoulCheckModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="soul-check-modal-title"
     >
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl p-6 md:p-8 relative text-content-primary z-10 transition-colors duration-150">
+      <div className="prism-modal-content w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 md:p-8 relative text-content-primary z-10 transition-colors duration-150">
         {/* Close Button */}
         <button
           onClick={onClose}
           aria-label="Close Soul Check Modal"
-          className="absolute right-6 top-6 p-2 text-content-muted hover:text-content-primary hover:bg-surface-subtle rounded-xl transition-all cursor-pointer"
+          className="absolute right-6 top-6 p-2 text-content-muted hover:text-content-primary hover:bg-surface-subtle rounded-[4px] transition-colors cursor-pointer"
         >
           <X className="w-5 h-5" />
         </button>
 
         {/* Modal Header */}
-        <div className="flex items-center gap-3 mb-6 pb-4 border-b border-border-subtle">
-          <span className="p-3 prism-badge-brand rounded-2xl">
+        <div className="flex items-center gap-3 mb-6 pb-4 border-b-2 border-border-ink">
+          <span className="p-3 prism-badge-brand rounded-[6px]">
             <Compass className="w-6 h-6" />
           </span>
           <div>
-            <h2 id="soul-check-modal-title" className="text-xl font-extrabold text-content-primary flex items-center gap-2">
+            <h2 id="soul-check-modal-title" className="text-xl font-semibold text-content-primary flex items-center gap-2 font-editorial">
               <span>{language === 'zh' ? '投前灵魂四问与贝叶斯先验记录' : 'Pre-Trade Soul Check & Bayesian Prior Journal'}</span>
-              <span className="prism-badge-brand text-xs font-mono">${symbol}</span>
+              <span className="prism-badge-brand font-mono">${symbol}</span>
             </h2>
             <p className="text-xs text-content-muted">
               {language === 'zh'
@@ -124,7 +124,7 @@ export const PreTradeSoulCheckModal: React.FC<PreTradeSoulCheckModalProps> = ({
 
         {/* Error Banner */}
         {errorMessage && (
-          <div className="p-3.5 mb-5 rounded-xl bg-negative/10 border border-negative/30 text-negative text-xs flex items-center gap-2">
+          <div className="p-3.5 mb-5 rounded-[6px] bg-negative-bg border border-negative-border text-negative text-xs flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>{errorMessage}</span>
           </div>
@@ -132,8 +132,8 @@ export const PreTradeSoulCheckModal: React.FC<PreTradeSoulCheckModalProps> = ({
 
         <form onSubmit={handleSubmit} className="space-y-6">
           {/* Question 1: Emotional FOMO */}
-          <div className="prism-surface-subtle p-4 rounded-2xl border border-border-subtle">
-            <label className="block text-xs font-bold text-content-primary mb-2 flex items-center justify-between">
+          <div className="prism-surface-subtle p-4">
+            <label className="block text-xs font-semibold text-content-primary mb-2 flex items-center justify-between">
               <span>
                 {language === 'zh' ? '1. 情绪自省：入场是否夹杂怕踏空 (FOMO) 或急迫心理？' : '1. Emotional FOMO Check: Are you entering out of anxiety or fear of missing out?'}
               </span>
@@ -142,9 +142,9 @@ export const PreTradeSoulCheckModal: React.FC<PreTradeSoulCheckModalProps> = ({
               <button
                 type="button"
                 onClick={() => setQ1Fomo(false)}
-                className={`p-3 rounded-xl border text-xs font-bold transition-all text-left flex items-center gap-2 cursor-pointer ${
+                className={`p-3 rounded-[4px] border text-xs font-semibold transition-colors text-left flex items-center gap-2 cursor-pointer ${
                   !q1Fomo
-                    ? 'prism-badge-positive border-positive shadow-sm'
+                    ? 'prism-badge-positive border-positive'
                     : 'bg-surface text-content-secondary border-border-subtle'
                 }`}
               >
@@ -154,9 +154,9 @@ export const PreTradeSoulCheckModal: React.FC<PreTradeSoulCheckModalProps> = ({
               <button
                 type="button"
                 onClick={() => setQ1Fomo(true)}
-                className={`p-3 rounded-xl border text-xs font-bold transition-all text-left flex items-center gap-2 cursor-pointer ${
+                className={`p-3 rounded-[4px] border text-xs font-semibold transition-colors text-left flex items-center gap-2 cursor-pointer ${
                   q1Fomo
-                    ? 'prism-badge-negative border-negative shadow-sm'
+                    ? 'prism-badge-negative border-negative'
                     : 'bg-surface text-content-secondary border-border-subtle'
                 }`}
               >
@@ -165,7 +165,7 @@ export const PreTradeSoulCheckModal: React.FC<PreTradeSoulCheckModalProps> = ({
               </button>
             </div>
             {q1Fomo && (
-              <div className="mt-2.5 p-2.5 bg-negative/10 rounded-lg text-negative text-[11px] flex items-center gap-1.5">
+              <div className="mt-2.5 p-2.5 bg-negative-bg border border-negative-border rounded-[4px] text-negative text-xs flex items-center gap-1.5 font-editorial">
                 <ShieldAlert className="w-4 h-4 shrink-0" />
                 <span>
                   {language === 'zh'
@@ -177,39 +177,39 @@ export const PreTradeSoulCheckModal: React.FC<PreTradeSoulCheckModalProps> = ({
           </div>
 
           {/* Question 2: Trend Temperature */}
-          <div className="prism-surface-subtle p-4 rounded-2xl border border-border-subtle">
-            <label className="block text-xs font-bold text-content-primary mb-2 flex items-center justify-between">
+          <div className="prism-surface-subtle p-4">
+            <label className="block text-xs font-semibold text-content-primary mb-2 flex items-center justify-between">
               <span>
                 {language === 'zh' ? '2. 量价温度：当前标的技术面处于何种温度状态？' : '2. Trend Temperature: What is the technical volume-price regime?'}
               </span>
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {[
-                { key: 'FREEZE', icon: Snowflake, labelZh: '❄️ 冻 (血筹左侧)', labelEn: '❄️ Freeze', color: 'text-blue-500' },
+                { key: 'FREEZE', icon: Snowflake, labelZh: '❄️ 冻 (血筹左侧)', labelEn: '❄️ Freeze', color: 'text-content-muted' },
                 { key: 'FLAT', icon: Minus, labelZh: '➖ 平 (震荡蓄势)', labelEn: '➖ Flat', color: 'text-content-secondary' },
-                { key: 'WARM', icon: Sun, labelZh: '🌤️ 温 (右侧击球)', labelEn: '🌤️ Warm', color: 'text-amber-500' },
-                { key: 'HOT', icon: Flame, labelZh: '🔥 热 (主升浪潮)', labelEn: '🔥 Hot', color: 'text-rose-500' }
+                { key: 'WARM', icon: Sun, labelZh: '🌤️ 温 (右侧击球)', labelEn: '🌤️ Warm', color: 'text-warning' },
+                { key: 'HOT', icon: Flame, labelZh: '🔥 热 (主升浪潮)', labelEn: '🔥 Hot', color: 'text-negative' }
               ].map((item) => (
                 <button
                   key={item.key}
                   type="button"
                   onClick={() => setQ2Trend(item.key as any)}
-                  className={`p-2.5 rounded-xl border text-xs font-bold transition-all text-center flex flex-col items-center gap-1 cursor-pointer ${
+                  className={`p-2.5 rounded-[4px] border text-xs font-semibold transition-colors text-center flex flex-col items-center gap-1 cursor-pointer ${
                     q2Trend === item.key
-                      ? 'bg-brand text-white border-brand shadow-sm'
+                      ? 'bg-brand text-white border-brand'
                       : 'bg-surface text-content-secondary border-border-subtle'
                   }`}
                 >
                   <item.icon className="w-4 h-4" />
-                  <span className="text-[11px]">{language === 'zh' ? item.labelZh : item.labelEn}</span>
+                  <span className="text-xs">{language === 'zh' ? item.labelZh : item.labelEn}</span>
                 </button>
               ))}
             </div>
           </div>
 
           {/* Question 3: Non-Consensus Variant View */}
-          <div className="prism-surface-subtle p-4 rounded-2xl border border-border-subtle">
-            <label className="block text-xs font-bold text-content-primary mb-1.5 flex items-center justify-between">
+          <div className="prism-surface-subtle p-4">
+            <label className="block text-xs font-semibold text-content-primary mb-1.5 flex items-center justify-between">
               <span>
                 {language === 'zh' ? '3. 非共识论点：市场大众共识是什么？你的差异化见解是什么？' : '3. Non-Consensus Variant View: What is the consensus, and what do you see differently?'}
               </span>
@@ -223,17 +223,17 @@ export const PreTradeSoulCheckModal: React.FC<PreTradeSoulCheckModalProps> = ({
                   ? '例如：市场认为 AI 资本开支见顶，但我们观察到自研 ASIC 与推理侧边际需求持续爆发...'
                   : 'E.g., Consensus expects capex digestion, but channel checks reveal accelerating custom silicon inference demand...'
               }
-              className="w-full bg-surface border border-border-subtle rounded-xl p-3 text-xs text-content-primary placeholder-content-muted focus:outline-none focus:border-brand"
+              className="w-full bg-surface border border-border-subtle rounded-[4px] p-3 text-xs text-content-primary placeholder-content-muted focus:outline-none focus:border-brand font-editorial"
             />
           </div>
 
           {/* Question 4: Bayesian Prior */}
-          <div className="prism-surface-subtle p-4 rounded-2xl border border-border-subtle">
+          <div className="prism-surface-subtle p-4">
             <div className="flex items-center justify-between mb-2">
-              <label className="text-xs font-bold text-content-primary">
+              <label className="text-xs font-semibold text-content-primary">
                 {language === 'zh' ? '4. 贝叶斯先验置信度 (Prior Probability, ≤95%)' : '4. Bayesian Prior Probability (Prior ≤ 95%)'}
               </label>
-              <span className="text-sm font-extrabold text-brand font-mono">{q4Prior}%</span>
+              <span className="text-sm font-semibold text-brand font-mono">{q4Prior}%</span>
             </div>
             <input
               type="range"
@@ -244,7 +244,7 @@ export const PreTradeSoulCheckModal: React.FC<PreTradeSoulCheckModalProps> = ({
               onChange={(e) => setQ4Prior(Number(e.target.value))}
               className="w-full accent-brand cursor-pointer"
             />
-            <div className="flex justify-between text-[10px] text-content-muted mt-1">
+            <div className="flex justify-between text-xs text-content-muted mt-1 font-mono">
               <span>10% (低把握试探)</span>
               <span>50% (中性)</span>
               <span>95% (宪法置信度上限，绝不可达 100%)</span>
@@ -252,12 +252,12 @@ export const PreTradeSoulCheckModal: React.FC<PreTradeSoulCheckModalProps> = ({
           </div>
 
           {/* Falsification Trigger (Required) */}
-          <div className="prism-surface-subtle p-4 rounded-2xl border border-border-subtle">
-            <label className="block text-xs font-bold text-negative mb-1.5 flex items-center justify-between">
+          <div className="prism-surface-subtle p-4">
+            <label className="block text-xs font-semibold text-negative mb-1.5 flex items-center justify-between">
               <span>
                 {language === 'zh' ? '⚠️ 铁律必填 · 证伪条件与离场信号 (Falsification Trigger)' : '⚠️ Mandatory: Falsification Trigger & Exit Rule'}
               </span>
-              <span className="text-[10px] text-negative font-mono">* 必填 (Required)</span>
+              <span className="text-xs text-negative font-mono">* 必填 (Required)</span>
             </label>
             <input
               type="text"
@@ -269,7 +269,7 @@ export const PreTradeSoulCheckModal: React.FC<PreTradeSoulCheckModalProps> = ({
                   ? '例如：季报 FCF 跌入负值 / 毛利率跌破 45% / 股价有效跌破 200 日均线且无法回踩...'
                   : 'E.g., FCF turns negative / Gross margin breaks below 45% / Closes below 200D SMA...'
               }
-              className="w-full bg-surface border border-border-subtle rounded-xl p-3 text-xs text-content-primary placeholder-content-muted focus:outline-none focus:border-negative"
+              className="w-full bg-surface border border-border-subtle rounded-[4px] p-3 text-xs text-content-primary placeholder-content-muted focus:outline-none focus:border-negative font-editorial"
             />
           </div>
 
@@ -278,14 +278,14 @@ export const PreTradeSoulCheckModal: React.FC<PreTradeSoulCheckModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-2.5 bg-surface-subtle hover:bg-surface border border-border-subtle text-content-secondary font-bold rounded-xl text-xs transition-all cursor-pointer"
+              className="px-5 py-2.5 bg-surface-subtle hover:bg-surface border border-border-subtle text-content-secondary font-semibold rounded-[4px] text-xs transition-colors cursor-pointer"
             >
               {language === 'zh' ? '取消放弃' : 'Cancel'}
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="px-6 py-2.5 bg-brand hover:bg-brand-hover text-white font-extrabold rounded-xl text-xs transition-all cursor-pointer shadow-md disabled:opacity-50"
+              className="px-6 py-2.5 bg-brand hover:bg-brand-hover text-white font-semibold rounded-[4px] text-xs transition-colors cursor-pointer disabled:opacity-50"
             >
               {submitting
                 ? (language === 'zh' ? '保存日志中...' : 'Saving...')

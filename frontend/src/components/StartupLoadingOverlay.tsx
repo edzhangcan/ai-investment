@@ -157,11 +157,11 @@ export const StartupLoadingOverlay: React.FC<StartupLoadingOverlayProps> = ({ is
         </div>
 
         {/* Footer percentage */}
-        <div className="mt-6 flex items-center justify-between text-[11px]">
+        <div className="mt-6 flex items-center justify-between text-xs">
           <span className="text-content-muted font-medium">
             {t.loadingStepCounter} {Math.min(currentStep + 1, loadingSteps.length)} {t.loadingOf} {loadingSteps.length}
           </span>
-          <span className="font-extrabold text-brand font-mono">
+          <span className="font-semibold text-brand font-mono">
             {displayPercent}%
           </span>
         </div>

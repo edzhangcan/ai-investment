@@ -85,23 +85,23 @@ export const BuyInHoldingModal: React.FC<BuyInHoldingModalProps> = ({
 
   return (
     <div 
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm animate-fade-in p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 animate-fade-in p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="buy-in-modal-title"
     >
-      <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-6 transition-all">
+      <div className="w-full max-w-md prism-modal-content p-6 transition-colors">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-border-subtle pb-3 mb-4">
+        <div className="flex items-center justify-between border-b-2 border-border-ink pb-3 mb-4">
           <div className="flex items-center gap-2">
-            <div className="p-2 rounded-xl bg-brand/10 text-brand">
+            <div className="p-2 rounded-[4px] bg-brand-bg text-brand">
               <Briefcase className="w-5 h-5" />
             </div>
             <div>
-              <h3 id="buy-in-modal-title" className="text-base font-bold text-content-primary">
+              <h3 id="buy-in-modal-title" className="text-base font-semibold text-content-primary">
                 {isAdditionalBuy ? "Additional Buy-In (Scale-In)" : t.logHoldingTitle}
               </h3>
-              <p className="text-xs text-content-muted">
+              <p className="text-xs font-mono text-content-muted">
                 {symbol} • {companyName}
               </p>
             </div>
@@ -109,7 +109,7 @@ export const BuyInHoldingModal: React.FC<BuyInHoldingModalProps> = ({
           <button 
             type="button" 
             onClick={onClose} 
-            className="p-1 text-content-muted hover:text-content-primary rounded-lg cursor-pointer"
+            className="p-1 text-content-muted hover:text-content-primary rounded-[4px] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -117,28 +117,28 @@ export const BuyInHoldingModal: React.FC<BuyInHoldingModalProps> = ({
 
         {/* Existing Position Card if Additional Buy */}
         {isAdditionalBuy && (
-          <div className="p-3 mb-4 rounded-xl bg-surface-subtle border border-border-subtle flex items-center justify-between text-xs">
+          <div className="p-3 mb-4 rounded-[6px] prism-surface-subtle flex items-center justify-between text-xs">
             <div className="flex items-center gap-2">
               <Layers className="w-4 h-4 text-brand shrink-0" />
               <div>
                 <span className="font-semibold text-content-primary">Current Position:</span>
-                <span className="text-content-secondary ml-1">{prevShares} shares @ ${prevPrice.toFixed(2)}</span>
+                <span className="text-content-secondary font-mono ml-1">{prevShares} shares @ ${prevPrice.toFixed(2)}</span>
               </div>
             </div>
-            <span className="font-bold text-brand">
+            <span className="font-semibold font-mono text-brand">
               ${(prevShares * (currentPrice || prevPrice)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
           </div>
         )}
 
         {/* Informative Discipline Callout */}
-        <div className="p-3 mb-4 rounded-xl bg-brand/5 border border-brand/20 text-xs text-content-secondary flex items-start gap-2">
+        <div className="p-3 mb-4 rounded-[6px] bg-brand-bg border border-brand-border text-xs text-content-secondary flex items-start gap-2 font-editorial">
           <ShieldAlert className="w-4 h-4 text-brand shrink-0 mt-0.5" />
           <span>{t.logHoldingSubtitle}</span>
         </div>
 
         {errorMsg && (
-          <div className="p-2.5 mb-4 rounded-xl bg-negative/10 border border-negative/20 text-negative text-xs font-semibold">
+          <div className="p-2.5 mb-4 rounded-[6px] bg-negative-bg border border-negative-border text-negative text-xs font-semibold">
             {errorMsg}
           </div>
         )}
@@ -147,7 +147,7 @@ export const BuyInHoldingModal: React.FC<BuyInHoldingModalProps> = ({
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-content-primary mb-1.5 flex items-center gap-1">
+              <label className="block text-xs font-semibold text-content-primary mb-1.5 flex items-center gap-1">
                 <DollarSign className="w-3.5 h-3.5 text-brand" />
                 <span>{isAdditionalBuy ? "Buy Price ($)" : t.buyInPrice}</span>
               </label>
@@ -158,13 +158,13 @@ export const BuyInHoldingModal: React.FC<BuyInHoldingModalProps> = ({
                 required
                 value={buyPrice}
                 onChange={(e) => setBuyPrice(e.target.value)}
-                className="w-full bg-surface border border-border-subtle rounded-xl px-3 py-2 text-sm text-content-primary focus:outline-none focus:border-brand shadow-sm font-semibold"
+                className="w-full bg-surface border border-border-subtle rounded-[4px] px-3 py-2 text-sm text-content-primary focus:outline-none focus:border-brand font-mono font-semibold"
                 placeholder="0.00"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-content-primary mb-1.5 flex items-center gap-1">
+              <label className="block text-xs font-semibold text-content-primary mb-1.5 flex items-center gap-1">
                 <Calendar className="w-3.5 h-3.5 text-brand" />
                 <span>{t.buyInDate}</span>
               </label>
@@ -173,19 +173,19 @@ export const BuyInHoldingModal: React.FC<BuyInHoldingModalProps> = ({
                 required
                 value={buyDate}
                 onChange={(e) => setBuyDate(e.target.value)}
-                className="w-full bg-surface border border-border-subtle rounded-xl px-3 py-2 text-sm text-content-primary focus:outline-none focus:border-brand shadow-sm"
+                className="w-full bg-surface border border-border-subtle rounded-[4px] px-3 py-2 text-sm font-mono text-content-primary focus:outline-none focus:border-brand"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-content-primary mb-1.5 flex items-center justify-between">
+            <label className="block text-xs font-semibold text-content-primary mb-1.5 flex items-center justify-between">
               <span className="flex items-center gap-1">
                 <TrendingUp className="w-3.5 h-3.5 text-brand" />
                 <span>{isAdditionalBuy ? "Additional Shares to Buy" : "Number of Shares to Buy"}</span>
               </span>
               {transactionTotal > 0 && (
-                <span className="text-[11px] text-content-muted">
+                <span className="text-xs font-mono text-content-muted">
                   Outlay: ${transactionTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               )}
@@ -199,15 +199,15 @@ export const BuyInHoldingModal: React.FC<BuyInHoldingModalProps> = ({
               value={shares}
               onChange={(e) => setShares(e.target.value)}
               placeholder="e.g. 50"
-              className="w-full bg-surface border border-border-subtle rounded-xl px-3 py-2 text-sm text-content-primary focus:outline-none focus:border-brand shadow-sm font-bold"
+              className="w-full bg-surface border border-border-subtle rounded-[4px] px-3 py-2 text-sm text-content-primary focus:outline-none focus:border-brand font-mono font-semibold"
             />
           </div>
 
           {/* Live Position Impact Preview */}
-          <div className="p-3 rounded-xl bg-surface-subtle border border-border-subtle text-xs space-y-1.5">
+          <div className="p-3 rounded-[6px] prism-surface-subtle text-xs space-y-1.5">
             <div className="flex items-center justify-between text-content-secondary">
               <span>Transaction Value:</span>
-              <span className="font-bold text-content-primary">
+              <span className="font-semibold font-mono text-content-primary">
                 ${transactionTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </span>
             </div>
@@ -215,13 +215,13 @@ export const BuyInHoldingModal: React.FC<BuyInHoldingModalProps> = ({
               <>
                 <div className="flex items-center justify-between text-content-secondary">
                   <span>Resulting Total Shares:</span>
-                  <span className="font-bold text-brand">
+                  <span className="font-semibold font-mono text-brand">
                     {newTotalShares} shares (+{sharesNum})
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-content-secondary">
                   <span>Blended Cost Basis:</span>
-                  <span className="font-bold text-content-primary">
+                  <span className="font-semibold font-mono text-content-primary">
                     ${blendedAvgPrice.toFixed(2)} / share
                   </span>
                 </div>
@@ -230,7 +230,7 @@ export const BuyInHoldingModal: React.FC<BuyInHoldingModalProps> = ({
             {!isAdditionalBuy && (
               <div className="flex items-center justify-between text-content-secondary">
                 <span>Initial Position Value:</span>
-                <span className="font-bold text-brand">
+                <span className="font-semibold font-mono text-brand">
                   ${transactionTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               </div>
@@ -241,14 +241,14 @@ export const BuyInHoldingModal: React.FC<BuyInHoldingModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-bold text-content-muted hover:text-content-primary rounded-xl cursor-pointer"
+              className="px-4 py-2 text-xs font-semibold text-content-muted hover:text-content-primary rounded-[4px] cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting || sharesNum <= 0 || priceNum <= 0}
-              className="px-5 py-2 text-xs font-bold bg-brand text-white hover:bg-brand/90 rounded-xl flex items-center gap-1.5 shadow-sm disabled:opacity-50 cursor-pointer transition-all"
+              className="px-5 py-2 text-xs font-semibold bg-brand text-white hover:bg-brand-hover rounded-[4px] flex items-center gap-1.5 disabled:opacity-50 cursor-pointer transition-colors"
             >
               <Check className="w-4 h-4" />
               <span>

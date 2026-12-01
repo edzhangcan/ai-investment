@@ -56,14 +56,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   return (
     <div 
-      className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 bg-black/60 animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-label="Command Palette Quick Search"
     >
-      <div className="w-full max-w-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden z-10 transition-colors duration-150">
+      <div className="w-full max-w-xl prism-modal-content overflow-hidden z-10 transition-colors duration-150">
         {/* Search Input Bar */}
-        <div className="relative border-b border-border-subtle p-4 flex items-center gap-3">
+        <div className="relative border-b-2 border-border-ink p-4 flex items-center gap-3">
           <Search className="w-5 h-5 text-brand" />
           <input
             type="text"
@@ -81,7 +81,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
         {/* Command Menu Items */}
         <div className="max-h-80 overflow-y-auto p-3 space-y-2 text-xs">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-content-muted px-2 py-1">
+          <div className="text-xs font-semibold uppercase tracking-wider text-content-muted px-2 py-1">
             快捷操作命令 (Actions)
           </div>
 
@@ -92,19 +92,19 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 onOpenWatchlist();
                 onClose();
               }}
-              className="w-full flex items-center justify-between p-2.5 rounded-xl prism-surface-subtle hover:bg-surface text-content-primary transition-all text-left cursor-pointer shadow-sm"
+              className="w-full flex items-center justify-between p-2.5 rounded-[6px] prism-surface-subtle hover:bg-surface text-content-primary transition-colors text-left cursor-pointer"
             >
               <div className="flex items-center gap-2">
                 <Star className="w-4 h-4 text-warning" />
                 <span>打开自选股与价格提醒抽屉 (Watchlist)</span>
               </div>
-              <span className="text-[10px] px-2 py-0.5 rounded prism-badge-neutral font-mono">
+              <span className="prism-badge-neutral font-mono">
                 Drawer
               </span>
             </button>
           )}
 
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-content-muted px-2 py-1 pt-2">
+          <div className="text-xs font-semibold uppercase tracking-wider text-content-muted px-2 py-1 pt-2">
             热门美股与加拿大标的 (Stocks)
           </div>
 
@@ -112,16 +112,16 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             <button
               key={t.symbol}
               onClick={() => handleSelect(t.symbol)}
-              className="w-full flex items-center justify-between p-2.5 rounded-xl bg-surface hover:bg-surface-subtle text-content-primary transition-all text-left cursor-pointer"
+              className="w-full flex items-center justify-between p-2.5 rounded-[6px] bg-surface hover:bg-surface-subtle border border-transparent hover:border-border-subtle text-content-primary transition-colors text-left cursor-pointer"
             >
               <div className="flex items-center gap-2.5">
                 <Sparkles className="w-4 h-4 text-brand" />
                 <div>
-                  <span className="font-bold text-content-primary mr-2">{t.symbol}</span>
+                  <span className="font-semibold font-mono text-content-primary mr-2">{t.symbol}</span>
                   <span className="text-content-muted">{t.name}</span>
                 </div>
               </div>
-              <span className="prism-badge-brand text-[10px]">
+              <span className="prism-badge-brand font-mono">
                 {t.market}
               </span>
             </button>
@@ -130,7 +130,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           {query.trim() && !filteredTickers.some((t) => t.symbol.toLowerCase() === query.trim().toLowerCase()) && (
             <button
               onClick={() => handleSelect(query.trim())}
-              className="w-full p-2.5 rounded-xl prism-badge-brand transition-all text-left flex items-center gap-2 cursor-pointer"
+              className="w-full p-2.5 rounded-[6px] prism-badge-brand transition-colors text-left flex items-center gap-2 cursor-pointer"
             >
               <Search className="w-4 h-4" />
               <span>搜索并深度分析股票 "${query.toUpperCase()}"</span>
@@ -139,9 +139,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         </div>
 
         {/* Footer Hint */}
-        <div className="p-3 bg-surface-subtle border-t border-border-subtle flex items-center justify-between text-[11px] text-content-muted">
-          <span>提示：按 <kbd className="px-1.5 py-0.5 bg-surface rounded border border-border-subtle font-mono text-content-primary">Esc</kbd> 退出</span>
-          <span className="text-brand font-medium">Ctrl + K 随时唤起</span>
+        <div className="p-3 bg-surface-subtle border-t border-border-subtle flex items-center justify-between text-xs text-content-muted">
+          <span>提示：按 <kbd className="px-1.5 py-0.5 bg-surface rounded-[4px] border border-border-subtle font-mono text-content-primary">Esc</kbd> 退出</span>
+          <span className="text-brand font-medium font-mono">Ctrl + K</span>
         </div>
       </div>
     </div>

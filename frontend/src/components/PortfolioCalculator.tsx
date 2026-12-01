@@ -202,28 +202,28 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="portfolio-calc-title"
     >
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-4xl max-h-[90vh] overflow-y-auto shadow-2xl p-6 md:p-8 relative text-content-primary z-10 transition-colors duration-150">
+      <div className="prism-modal-content w-full max-w-4xl max-h-[90vh] overflow-y-auto p-6 md:p-8 relative text-content-primary z-10 transition-colors duration-150">
         {/* Close Button */}
         <button
           onClick={onClose}
           aria-label="Close Position Sizing Calculator"
-          className="absolute right-6 top-6 p-2 text-content-muted hover:text-content-primary hover:bg-surface-subtle rounded-xl transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-brand"
+          className="absolute right-6 top-6 p-2 text-content-muted hover:text-content-primary hover:bg-surface-subtle rounded-[4px] transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-brand"
         >
           <X className="w-5 h-5" />
         </button>
 
         {/* Modal Header */}
-        <div className="flex items-center gap-3 mb-6 pb-4 border-b border-border-subtle">
-          <span className="p-3 prism-badge-brand rounded-2xl">
+        <div className="flex items-center gap-3 mb-6 pb-4 border-b-2 border-border-ink">
+          <span className="p-3 prism-badge-brand rounded-[6px]">
             <Calculator className="w-6 h-6" />
           </span>
           <div>
-            <h2 id="portfolio-calc-title" className="text-xl md:text-2xl font-extrabold text-content-primary">
+            <h2 id="portfolio-calc-title" className="text-xl md:text-2xl font-semibold text-content-primary font-editorial">
               <BilingualHoverCard termKey="PositionSizing">
                 {t.calcTitle}
               </BilingualHoverCard>
@@ -238,9 +238,9 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
         <div className="flex flex-wrap gap-2 mb-6 border-b border-border-subtle pb-3">
           <button
             onClick={() => setActiveTab('sizing')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-[4px] text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'sizing'
-                ? 'bg-brand text-white shadow-sm'
+                ? 'bg-brand text-white'
                 : 'bg-surface-subtle text-content-secondary hover:text-content-primary hover:bg-surface'
             }`}
           >
@@ -249,9 +249,9 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
           </button>
           <button
             onClick={() => setActiveTab('kelly')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-[4px] text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'kelly'
-                ? 'bg-brand text-white shadow-sm'
+                ? 'bg-brand text-white'
                 : 'bg-surface-subtle text-content-secondary hover:text-content-primary hover:bg-surface'
             }`}
           >
@@ -260,9 +260,9 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
           </button>
           <button
             onClick={() => setActiveTab('frontier')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-[4px] text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'frontier'
-                ? 'bg-brand text-white shadow-sm'
+                ? 'bg-brand text-white'
                 : 'bg-surface-subtle text-content-secondary hover:text-content-primary hover:bg-surface'
             }`}
           >
@@ -271,9 +271,9 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
           </button>
           <button
             onClick={() => setActiveTab('liability')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-[4px] text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'liability'
-                ? 'bg-brand text-white shadow-sm'
+                ? 'bg-brand text-white'
                 : 'bg-surface-subtle text-content-secondary hover:text-content-primary hover:bg-surface'
             }`}
           >
@@ -286,10 +286,10 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
         {activeTab === 'sizing' && (
           <div>
             {/* Controls Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6 prism-surface-subtle p-5 shadow-sm rounded-2xl">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6 prism-surface-subtle p-5">
               {/* Capital Input & Presets */}
               <div>
-                <label className="block text-xs font-bold text-content-primary mb-2 flex items-center gap-1.5">
+                <label className="block text-xs font-semibold text-content-primary mb-2 flex items-center gap-1.5">
                   <DollarSign className="w-4 h-4 text-positive" />
                   <span>{t.calcCapitalLabel} ({currency})</span>
                 </label>
@@ -297,14 +297,14 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
                   type="number"
                   value={cashBalance}
                   onChange={(e) => setCashBalance(Math.max(100, Number(e.target.value)))}
-                  className="w-full bg-surface border border-border-subtle rounded-xl px-3.5 py-2 text-sm font-bold text-positive focus:outline-none focus:border-brand transition-all mb-2 shadow-sm"
+                  className="w-full bg-surface border border-border-subtle rounded-[4px] px-3.5 py-2 text-sm font-mono font-semibold text-positive focus:outline-none focus:border-brand transition-colors mb-2"
                 />
                 <div className="flex flex-wrap gap-1">
                   {[5000, 10000, 25000, 50000, 100000, 250000].map((preset) => (
                     <button
                       key={preset}
                       onClick={() => setCashBalance(preset)}
-                      className={`px-2 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                      className={`px-2 py-1 rounded-[4px] text-xs font-mono font-semibold border transition-colors cursor-pointer ${
                         cashBalance === preset
                           ? 'prism-badge-positive'
                           : 'bg-surface text-content-secondary border-border-subtle hover:text-content-primary'
@@ -318,7 +318,7 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
 
               {/* Risk Profile Selector */}
               <div>
-                <label className="block text-xs font-bold text-content-primary mb-2 flex items-center gap-1.5">
+                <label className="block text-xs font-semibold text-content-primary mb-2 flex items-center gap-1.5">
                   <Sliders className="w-4 h-4 text-brand" />
                   <span>{t.calcRiskModelLabel}</span>
                 </label>
@@ -327,9 +327,9 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
                     <button
                       key={profile}
                       onClick={() => setRiskProfile(profile)}
-                      className={`w-full h-8 px-2.5 rounded-xl text-xs font-bold border transition-all inline-flex items-center justify-between cursor-pointer box-border ${
+                      className={`w-full h-8 px-2.5 rounded-[4px] text-xs font-semibold border transition-colors inline-flex items-center justify-between cursor-pointer box-border ${
                         riskProfile === profile
-                          ? 'bg-brand text-white border-brand shadow-sm'
+                          ? 'bg-brand text-white border-brand'
                           : 'bg-surface text-content-secondary border-border-subtle hover:text-content-primary'
                       }`}
                     >
@@ -339,7 +339,7 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
                         {profile === 'BALANCED' && t.calcBalanced}
                         {profile === 'AGGRESSIVE' && t.calcAggressive}
                       </span>
-                      <span className="text-[10px] opacity-80 font-mono shrink-0">
+                      <span className="text-xs opacity-80 font-mono shrink-0">
                         {profile === 'BARBELL_80_20' ? '2%–4% Cap' : profile === 'CONSERVATIVE' ? '3% Max' : profile === 'BALANCED' ? '5% Max' : '8% Max'}
                       </span>
                     </button>
@@ -413,14 +413,14 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
                 Calculating optimal share allocations...
               </div>
             ) : data && data.position_breakdown.length > 0 ? (
-              <div className="overflow-x-auto border border-border-subtle rounded-2xl mb-6 shadow-sm">
+              <div className="overflow-x-auto border border-border-subtle rounded-[6px] mb-6">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-surface-subtle text-content-muted uppercase tracking-wider text-[10px] border-b border-border-subtle">
+                  <thead className="bg-surface-subtle text-content-muted uppercase tracking-wider text-xs border-b-2 border-border-ink">
                     <tr>
                       <th className="p-3.5">{t.calcTableAsset}</th>
                       <th className="p-3.5">{t.calcTablePrice}</th>
                       <th className="p-3.5">{t.calcTableWeight}</th>
-                      <th className="p-3.5 text-positive font-bold">{t.calcTableShares}</th>
+                      <th className="p-3.5 text-positive font-semibold">{t.calcTableShares}</th>
                       <th className="p-3.5 text-right">{t.calcTableDollar}</th>
                     </tr>
                   </thead>
@@ -429,7 +429,7 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
                       <tr key={item.symbol} className="hover:bg-surface-subtle transition-colors">
                         <td className="p-3.5">
                           <div className="flex items-center gap-2">
-                            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                            <span className={`font-mono ${
                               item.allocation_tier === 'CORE_SAA'
                                 ? 'prism-badge-brand'
                                 : 'prism-badge-neutral'
@@ -444,26 +444,26 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
                                     onClose();
                                   }
                                 }}
-                                className="font-bold text-content-primary hover:text-brand cursor-pointer block"
+                                className="font-semibold font-mono text-content-primary hover:text-brand cursor-pointer block"
                               >
                                 {item.symbol}
                               </span>
                               <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                                <span className="text-[10px] text-content-muted truncate max-w-[140px] block">
+                                <span className="text-xs text-content-muted truncate max-w-[140px] block">
                                   {item.company_name}
                                 </span>
                                 {item.readiness_status === 'BUY_READY' && (
-                                  <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800" title={item.execution_advice}>
+                                  <span className="prism-badge-positive" title={item.execution_advice}>
                                     {language === 'zh' ? '右侧买点' : 'BUY READY'}
                                   </span>
                                 )}
                                 {item.readiness_status === 'LEFT_SIDE_AWAIT' && (
-                                  <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-50 text-amber-700 border border-amber-300 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-800" title={item.execution_advice}>
+                                  <span className="prism-badge-warning" title={item.execution_advice}>
                                     {language === 'zh' ? '左侧探底' : 'LEFT SIDE'}
                                   </span>
                                 )}
                                 {item.readiness_status === 'WAIT_PULLBACK' && (
-                                  <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-100 text-slate-700 border border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700" title={item.execution_advice}>
+                                  <span className="prism-badge-neutral" title={item.execution_advice}>
                                     {language === 'zh' ? '等待回调' : 'PULLBACK'}
                                   </span>
                                 )}
@@ -472,7 +472,7 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
                           </div>
                         </td>
                         <td className="p-3.5 font-mono text-content-primary">
-                          ${item.current_price} <span className="text-[10px] text-content-muted">{item.currency}</span>
+                          ${item.current_price} <span className="text-xs text-content-muted">{item.currency}</span>
                         </td>
                         <td className="p-3.5 font-mono text-content-secondary">
                           {item.target_weight_pct}%
@@ -482,7 +482,7 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
                             {item.executable_shares} {t.calcSharesUnit}
                           </span>
                         </td>
-                        <td className="p-3.5 text-right font-mono font-bold text-content-primary">
+                        <td className="p-3.5 text-right font-mono font-semibold text-content-primary">
                           ${item.actual_allocated_amount.toLocaleString()}
                         </td>
                       </tr>
@@ -497,14 +497,14 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
         {/* TAB 2: KELLY SIZER */}
         {activeTab === 'kelly' && (
           <div className="space-y-6">
-            <div className="prism-surface-subtle p-5 rounded-2xl shadow-sm border border-border-subtle">
+            <div className="prism-surface-subtle p-5">
               <div className="flex items-center gap-2 mb-3">
                 <Scale className="w-5 h-5 text-brand" />
-                <h3 className="text-base font-bold text-content-primary">
+                <h3 className="text-base font-semibold text-content-primary font-editorial">
                   {language === 'zh' ? '四分之一凯利有限下注模型 (2%–4% Finite Bet)' : 'Quarter-Kelly Finite Bet Sizer'}
                 </h3>
               </div>
-              <p className="text-xs text-content-muted mb-4">
+              <p className="text-xs text-content-muted mb-4 font-editorial leading-relaxed">
                 {language === 'zh'
                   ? '在 80/20 哑铃体系中，20% 卫星战术仓位绝不对单一个股梭哈重仓。通过四分之一凯利公式严格计算胜率与赔率，单票试仓 2.0%，重仓上限严格锁死在 4.0%，彻底杜绝爆仓本金永久损失。'
                   : 'In the 80/20 Barbell architecture, speculative or tactical bets never exceed 2% (trial) to 4% (max cap). Quarter-Kelly scaling prevents geometric ruin while harvesting positive expected value.'}
@@ -523,9 +523,9 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
                     step="1"
                     value={Math.round(winProb * 100)}
                     onChange={(e) => setWinProb(Math.max(1, Math.min(99, Number(e.target.value))) / 100.0)}
-                    className="w-full bg-surface border border-border-subtle rounded-xl px-3 py-2 text-sm font-bold text-content-primary"
+                    className="w-full bg-surface border border-border-subtle rounded-[4px] px-3 py-2 text-sm font-mono font-semibold text-content-primary"
                   />
-                  <span className="text-[10px] text-content-muted">{language === 'zh' ? '通常建议 45%–65%' : 'Typical 45%–65%'}</span>
+                  <span className="text-xs text-content-muted">{language === 'zh' ? '通常建议 45%–65%' : 'Typical 45%–65%'}</span>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-content-secondary mb-1">
@@ -537,9 +537,9 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
                     step="1"
                     value={upsidePct}
                     onChange={(e) => setUpsidePct(Math.max(1, Number(e.target.value)))}
-                    className="w-full bg-surface border border-border-subtle rounded-xl px-3 py-2 text-sm font-bold text-positive"
+                    className="w-full bg-surface border border-border-subtle rounded-[4px] px-3 py-2 text-sm font-mono font-semibold text-positive"
                   />
-                  <span className="text-[10px] text-content-muted">{language === 'zh' ? 'DCF或目标价潜在涨幅' : 'To target / fair value'}</span>
+                  <span className="text-xs text-content-muted">{language === 'zh' ? 'DCF或目标价潜在涨幅' : 'To target / fair value'}</span>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-content-secondary mb-1">
@@ -552,9 +552,9 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
                     step="0.5"
                     value={stopLossPct}
                     onChange={(e) => setStopLossPct(Math.max(0.5, Number(e.target.value)))}
-                    className="w-full bg-surface border border-border-subtle rounded-xl px-3 py-2 text-sm font-bold text-negative"
+                    className="w-full bg-surface border border-border-subtle rounded-[4px] px-3 py-2 text-sm font-mono font-semibold text-negative"
                   />
-                  <span className="text-[10px] text-content-muted">{language === 'zh' ? '技术面或宪法硬止损' : 'Discipline stop level'}</span>
+                  <span className="text-xs text-content-muted">{language === 'zh' ? '技术面或宪法硬止损' : 'Discipline stop level'}</span>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-content-secondary mb-1">
@@ -567,58 +567,58 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
                     step="1"
                     value={sameSectorCount}
                     onChange={(e) => setSameSectorCount(Math.max(0, Number(e.target.value)))}
-                    className="w-full bg-surface border border-border-subtle rounded-xl px-3 py-2 text-sm font-bold text-amber-600 dark:text-amber-400"
+                    className="w-full bg-surface border border-border-subtle rounded-[4px] px-3 py-2 text-sm font-mono font-semibold text-warning"
                   />
-                  <span className="text-[10px] text-content-muted">{language === 'zh' ? '惩罚因子 1/(1+0.25k)' : 'Penalty: 1/(1+0.25k)'}</span>
+                  <span className="text-xs font-mono text-content-muted">{language === 'zh' ? '惩罚因子 1/(1+0.25k)' : 'Penalty: 1/(1+0.25k)'}</span>
                 </div>
               </div>
 
               {/* Kelly Output Cards */}
               {kellyResult && (
                 <div className="space-y-3">
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-surface p-4 rounded-xl border border-border-subtle">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-surface p-4 rounded-[6px] border border-border-subtle font-mono">
                     <div>
-                      <span className="text-[10px] text-content-muted block">{language === 'zh' ? '赔率比 (b)' : 'Payoff Ratio (b)'}</span>
-                      <span className="text-base font-extrabold text-content-primary">{kellyResult.payoff_ratio_b}x</span>
+                      <span className="text-xs font-sans text-content-muted block">{language === 'zh' ? '赔率比 (b)' : 'Payoff Ratio (b)'}</span>
+                      <span className="text-base font-semibold text-content-primary">{kellyResult.payoff_ratio_b}x</span>
                     </div>
                     <div>
-                      <span className="text-[10px] text-content-muted block">{language === 'zh' ? '理论全凯利 (f*)' : 'Full Kelly (f*)'}</span>
-                      <span className={`text-base font-extrabold ${kellyResult.full_kelly_pct > 0 ? 'text-positive' : 'text-negative'}`}>
+                      <span className="text-xs font-sans text-content-muted block">{language === 'zh' ? '理论全凯利 (f*)' : 'Full Kelly (f*)'}</span>
+                      <span className={`text-base font-semibold ${kellyResult.full_kelly_pct > 0 ? 'text-positive' : 'text-negative'}`}>
                         {kellyResult.full_kelly_pct}%
                       </span>
                     </div>
                     <div>
-                      <span className="text-[10px] text-content-muted block">{language === 'zh' ? '四分之一凯利 (f/4)' : 'Quarter-Kelly'}</span>
-                      <span className="text-base font-extrabold text-brand">{kellyResult.quarter_kelly_pct}%</span>
+                      <span className="text-xs font-sans text-content-muted block">{language === 'zh' ? '四分之一凯利 (f/4)' : 'Quarter-Kelly'}</span>
+                      <span className="text-base font-semibold text-brand">{kellyResult.quarter_kelly_pct}%</span>
                     </div>
                     <div>
-                      <span className="text-[10px] text-content-muted block">{language === 'zh' ? '建议仓位 (4%封顶)' : 'Capped Weight (Max 4%)'}</span>
-                      <span className="text-base font-extrabold text-warning">{kellyResult.recommended_weight_pct}%</span>
+                      <span className="text-xs font-sans text-content-muted block">{language === 'zh' ? '建议仓位 (4%封顶)' : 'Capped Weight (Max 4%)'}</span>
+                      <span className="text-base font-semibold text-warning">{kellyResult.recommended_weight_pct}%</span>
                     </div>
                   </div>
 
                   {/* Institutional Kelly Telemetry: Bayesian Shrinkage & Sector Correlation Penalty */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="p-3 rounded-xl bg-surface border border-border-subtle flex items-center justify-between">
+                    <div className="p-3 rounded-[6px] bg-surface border border-border-subtle flex items-center justify-between">
                       <div>
-                        <span className="text-[10px] text-content-muted block">{language === 'zh' ? '贝叶斯收缩后胜率 (Bayesian Win Prob)' : 'Bayesian-Shrunk Win Probability'}</span>
+                        <span className="text-xs text-content-muted block">{language === 'zh' ? '贝叶斯收缩后胜率 (Bayesian Win Prob)' : 'Bayesian-Shrunk Win Probability'}</span>
                         <span className="text-xs font-semibold text-content-secondary">
-                          {Math.round(winProb * 100)}% Raw → <span className="text-brand font-bold font-mono">{Math.round((kellyResult.calibrated_win_prob ?? winProb) * 100)}%</span>
+                          {Math.round(winProb * 100)}% Raw → <span className="text-brand font-semibold font-mono">{Math.round((kellyResult.calibrated_win_prob ?? winProb) * 100)}%</span>
                         </span>
                       </div>
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-brand/10 text-brand font-bold">
+                      <span className="prism-badge-brand font-mono">
                         P_shrunk
                       </span>
                     </div>
 
-                    <div className="p-3 rounded-xl bg-surface border border-border-subtle flex items-center justify-between">
+                    <div className="p-3 rounded-[6px] bg-surface border border-border-subtle flex items-center justify-between">
                       <div>
-                        <span className="text-[10px] text-content-muted block">{language === 'zh' ? '行业相关性折减因子 (Sector Penalty)' : 'Correlation Penalty Factor'}</span>
+                        <span className="text-xs text-content-muted block">{language === 'zh' ? '行业相关性折减因子 (Sector Penalty)' : 'Correlation Penalty Factor'}</span>
                         <span className="text-xs font-semibold text-content-secondary">
-                          Overlap ({sameSectorCount}x) → <span className={`font-bold font-mono ${(kellyResult.correlation_penalty_factor ?? 1.0) < 1.0 ? 'text-amber-600 dark:text-amber-400' : 'text-positive'}`}>{(kellyResult.correlation_penalty_factor ?? 1.0).toFixed(3)}x</span>
+                          Overlap ({sameSectorCount}x) → <span className={`font-semibold font-mono ${(kellyResult.correlation_penalty_factor ?? 1.0) < 1.0 ? 'text-warning' : 'text-positive'}`}>{(kellyResult.correlation_penalty_factor ?? 1.0).toFixed(3)}x</span>
                         </span>
                       </div>
-                      <span className={`text-[10px] font-mono px-2 py-0.5 rounded font-bold ${(kellyResult.correlation_penalty_factor ?? 1.0) < 1.0 ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'}`}>
+                      <span className={`font-mono ${(kellyResult.correlation_penalty_factor ?? 1.0) < 1.0 ? 'prism-badge-warning' : 'prism-badge-positive'}`}>
                         {(kellyResult.correlation_penalty_factor ?? 1.0) < 1.0 ? 'Penalized' : 'No Overlap'}
                       </span>
                     </div>
@@ -640,13 +640,13 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
               <>
                 {/* Decoupling Alerts Banner */}
                 {frontierData.correlation_decoupling_alerts.length > 0 ? (
-                  <div className="prism-surface-warning p-4 rounded-2xl border border-warning/30 flex items-start gap-3">
+                  <div className="prism-surface-warning p-4 flex items-start gap-3">
                     <AlertTriangle className="w-5 h-5 text-warning shrink-0 mt-0.5" />
                     <div>
-                      <h4 className="text-xs font-bold text-content-primary mb-1">
+                      <h4 className="text-xs font-semibold text-content-primary mb-1">
                         {language === 'zh' ? '相关性脱钩警报 (|ρ(60D) - ρ(3Y)| ≥ 0.35)' : 'Correlation Decoupling Alerts (|ρ_60D - ρ_3Y| ≥ 0.35)'}
                       </h4>
-                      <ul className="text-xs text-content-secondary space-y-1">
+                      <ul className="text-xs text-content-secondary space-y-1 font-editorial">
                         {frontierData.correlation_decoupling_alerts.map((al, idx) => (
                           <li key={idx}>
                             {language === 'zh' ? al.alert_zh : al.alert_en}
@@ -656,20 +656,20 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
                     </div>
                   </div>
                 ) : (
-                  <div className="prism-surface-subtle p-3.5 rounded-xl border border-border-subtle text-xs text-content-secondary flex items-center gap-2">
+                  <div className="prism-surface-subtle p-3.5 text-xs text-content-secondary flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-positive" />
                     <span>{language === 'zh' ? '资产相关性状态稳定：近 60 日未发生异常脱钩。' : 'Asset correlations stable: No extreme 60D vs 3Y decoupling detected.'}</span>
                   </div>
                 )}
 
                 {/* Risk-Return Scatter Chart */}
-                <div className="prism-surface-subtle p-4 rounded-2xl border border-border-subtle shadow-sm">
+                <div className="prism-surface-subtle p-4">
                   <div className="flex items-center justify-between mb-3">
-                    <h4 className="text-xs font-bold text-content-primary flex items-center gap-1.5">
+                    <h4 className="text-xs font-semibold text-content-primary flex items-center gap-1.5">
                       <TrendingUp className="w-4 h-4 text-brand" />
                       <span>{language === 'zh' ? '有效前沿散点图 (波动率 vs 预期收益率)' : 'Efficient Frontier Scatter (Volatility vs Return)'}</span>
                     </h4>
-                    <div className="flex items-center gap-3 text-[10px] text-content-muted">
+                    <div className="flex items-center gap-3 text-xs font-mono text-content-muted">
                       <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-brand"></span> Max Sharpe ({frontierData.max_sharpe_portfolio.sharpe_ratio})</span>
                       <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-positive"></span> Min Volatility ({frontierData.min_variance_portfolio.volatility_pct}%)</span>
                     </div>
@@ -678,13 +678,13 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
                   <div className="h-60 w-full">
                     <ResponsiveContainer width="100%" height="100%">
                       <ScatterChart margin={{ top: 10, right: 20, bottom: 20, left: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+                        <CartesianGrid vertical={false} stroke="var(--border-subtle)" strokeDasharray="3 3" />
                         <XAxis
                           type="number"
                           dataKey="volatility_pct"
                           name="Volatility"
                           unit="%"
-                          tick={{ fontSize: 10 }}
+                          tick={{ fontSize: 12, fill: 'var(--text-muted)' }}
                           domain={['dataMin - 1', 'dataMax + 1']}
                         />
                         <YAxis
@@ -692,18 +692,18 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
                           dataKey="return_pct"
                           name="Return"
                           unit="%"
-                          tick={{ fontSize: 10 }}
+                          tick={{ fontSize: 12, fill: 'var(--text-muted)' }}
                           domain={['dataMin - 2', 'dataMax + 2']}
                         />
                         <ZAxis range={[20, 60]} />
                         <RechartsTooltip
-                          cursor={{ strokeDasharray: '3 3' }}
+                          cursor={{ strokeDasharray: '3 3', stroke: 'var(--border-ink)' }}
                           content={({ active, payload }) => {
                             if (active && payload && payload.length) {
                               const d = payload[0].payload;
                               return (
-                                <div className="bg-slate-900 text-white p-2.5 rounded-xl text-[10px] border border-slate-700 shadow-xl">
-                                  <div className="font-bold text-brand mb-1">Portfolio Point</div>
+                                <div className="prism-modal-content p-2.5 text-xs font-mono">
+                                  <div className="font-semibold text-brand mb-1">Portfolio Point</div>
                                   <div>Return: +{d.return_pct}%</div>
                                   <div>Volatility: {d.volatility_pct}%</div>
                                   <div>Sharpe: {d.sharpe_ratio}</div>
@@ -713,32 +713,32 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
                             return null;
                           }}
                         />
-                        <Scatter data={frontierData.frontier_points} fill="#3b82f6" opacity={0.6} />
+                        <Scatter data={frontierData.frontier_points} fill="var(--accent-brand)" opacity={0.7} />
                       </ScatterChart>
                     </ResponsiveContainer>
                   </div>
                 </div>
 
                 {/* Correlation Matrix Heatmap Table */}
-                <div className="prism-surface-subtle p-4 rounded-2xl border border-border-subtle shadow-sm">
+                <div className="prism-surface-subtle p-4">
                   <div className="flex items-center justify-between mb-3">
-                    <h4 className="text-xs font-bold text-content-primary flex items-center gap-1.5">
+                    <h4 className="text-xs font-semibold text-content-primary flex items-center gap-1.5">
                       <Layers className="w-4 h-4 text-brand" />
                       <span>{language === 'zh' ? '资产相关性矩阵' : 'Asset Correlation Matrix'}</span>
                     </h4>
                     <div className="flex gap-1">
                       <button
                         onClick={() => setCorrPeriod('3y')}
-                        className={`px-2.5 py-1 text-[10px] font-bold rounded-lg border transition-all ${
-                          corrPeriod === '3y' ? 'bg-brand text-white' : 'bg-surface text-content-secondary'
+                        className={`px-2.5 py-1 text-xs font-semibold rounded-[4px] border transition-colors cursor-pointer ${
+                          corrPeriod === '3y' ? 'bg-brand text-white border-brand' : 'bg-surface text-content-secondary border-border-subtle'
                         }`}
                       >
                         3-Year Mean
                       </button>
                       <button
                         onClick={() => setCorrPeriod('60d')}
-                        className={`px-2.5 py-1 text-[10px] font-bold rounded-lg border transition-all ${
-                          corrPeriod === '60d' ? 'bg-brand text-white' : 'bg-surface text-content-secondary'
+                        className={`px-2.5 py-1 text-xs font-semibold rounded-[4px] border transition-colors cursor-pointer ${
+                          corrPeriod === '60d' ? 'bg-brand text-white border-brand' : 'bg-surface text-content-secondary border-border-subtle'
                         }`}
                       >
                         Recent 60D
@@ -747,12 +747,12 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
                   </div>
 
                   <div className="overflow-x-auto">
-                    <table className="w-full text-center text-[10px] font-mono border-collapse">
+                    <table className="w-full text-center text-xs font-mono border-collapse">
                       <thead>
-                        <tr className="border-b border-border-subtle">
+                        <tr className="border-b-2 border-border-ink">
                           <th className="p-2 text-left font-sans text-content-muted">Ticker</th>
                           {frontierData.symbols.map((s) => (
-                            <th key={s} className="p-2 font-bold text-content-primary">{s}</th>
+                            <th key={s} className="p-2 font-semibold text-content-primary">{s}</th>
                           ))}
                         </tr>
                       </thead>
@@ -760,8 +760,8 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
                         {frontierData.symbols.map((s1) => {
                           const matrix = corrPeriod === '3y' ? frontierData.correlation_matrix_3y : frontierData.correlation_matrix_60d;
                           return (
-                            <tr key={s1} className="border-b border-border-subtle/50">
-                              <td className="p-2 text-left font-bold text-content-primary">{s1}</td>
+                            <tr key={s1} className="border-b border-border-subtle/60">
+                              <td className="p-2 text-left font-semibold text-content-primary">{s1}</td>
                               {frontierData.symbols.map((s2) => {
                                 const val = matrix[s1]?.[s2] ?? 0;
                                 const isSelf = s1 === s2;
@@ -772,7 +772,7 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
                                       isSelf
                                         ? 'text-content-muted'
                                         : val < 0.2
-                                        ? 'text-positive font-bold'
+                                        ? 'text-positive font-semibold'
                                         : val > 0.7
                                         ? 'text-warning font-bold'
                                         : 'text-content-secondary'
@@ -797,14 +797,14 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
         {/* TAB 4: LIABILITY STRESS TEST */}
         {activeTab === 'liability' && (
           <div className="space-y-6">
-            <div className="prism-surface-subtle p-5 rounded-2xl shadow-sm border border-border-subtle">
+            <div className="prism-surface-subtle p-5">
               <div className="flex items-center gap-2 mb-2">
                 <ShieldAlert className="w-5 h-5 text-positive" />
-                <h3 className="text-base font-bold text-content-primary">
+                <h3 className="text-base font-semibold text-content-primary font-editorial">
                   {language === 'zh' ? '负债端四笔钱压力测试 (Liability Runway & Passive Coverage)' : 'Liability Runway & Four-Money Stress Tester'}
                 </h3>
               </div>
-              <p className="text-xs text-content-muted mb-4">
+              <p className="text-xs text-content-muted mb-4 font-editorial leading-relaxed">
                 {language === 'zh'
                   ? '只做合格持有人：资产端无论遇到 20% 还是 40% 的黑天鹅回撤，只要负债端（家庭现金流缓冲）保有至少 2 年以上的开支保障，就不会被迫在市场底部割肉斩仓。'
                   : 'Qualified Holder mindset: No matter the portfolio drawdown, ensuring at least 24 months of household living expense runway prevents forced liquidation at market bottoms.'}
@@ -821,7 +821,7 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
                     step="5000"
                     value={liabilityCapital}
                     onChange={(e) => setLiabilityCapital(Math.max(1000, Number(e.target.value)))}
-                    className="w-full bg-surface border border-border-subtle rounded-xl px-3 py-2 text-sm font-bold text-content-primary"
+                    className="w-full bg-surface border border-border-subtle rounded-[4px] px-3 py-2 text-sm font-mono font-semibold text-content-primary"
                   />
                 </div>
                 <div>
@@ -835,7 +835,7 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
                     step="5"
                     value={estDrawdownPct}
                     onChange={(e) => setEstDrawdownPct(Math.max(5, Math.min(80, Number(e.target.value))))}
-                    className="w-full bg-surface border border-border-subtle rounded-xl px-3 py-2 text-sm font-bold text-negative"
+                    className="w-full bg-surface border border-border-subtle rounded-[4px] px-3 py-2 text-sm font-mono font-semibold text-negative"
                   />
                 </div>
                 <div>
@@ -847,7 +847,7 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
                     step="500"
                     value={monthlyExpense}
                     onChange={(e) => setMonthlyExpense(Math.max(100, Number(e.target.value)))}
-                    className="w-full bg-surface border border-border-subtle rounded-xl px-3 py-2 text-sm font-bold text-warning"
+                    className="w-full bg-surface border border-border-subtle rounded-[4px] px-3 py-2 text-sm font-mono font-semibold text-warning"
                   />
                 </div>
                 <div>
@@ -859,7 +859,7 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
                     step="1000"
                     value={annualPassive}
                     onChange={(e) => setAnnualPassive(Math.max(0, Number(e.target.value)))}
-                    className="w-full bg-surface border border-border-subtle rounded-xl px-3 py-2 text-sm font-bold text-positive"
+                    className="w-full bg-surface border border-border-subtle rounded-[4px] px-3 py-2 text-sm font-mono font-semibold text-positive"
                   />
                 </div>
               </div>
@@ -867,28 +867,28 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
               {/* Stress Test Results */}
               {stressResult && (
                 <div className="space-y-4">
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-surface p-4 rounded-xl border border-border-subtle">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-surface p-4 rounded-[6px] border border-border-subtle font-mono">
                     <div>
-                      <span className="text-[10px] text-content-muted block">{language === 'zh' ? '极端回撤损失' : 'Drawdown Loss ($)'}</span>
-                      <span className="text-base font-extrabold text-negative">-${stressResult.max_drawdown_usd.toLocaleString()}</span>
+                      <span className="text-xs font-sans text-content-muted block">{language === 'zh' ? '极端回撤损失' : 'Drawdown Loss ($)'}</span>
+                      <span className="text-base font-semibold text-negative">-${stressResult.max_drawdown_usd.toLocaleString()}</span>
                     </div>
                     <div>
-                      <span className="text-[10px] text-content-muted block">{language === 'zh' ? '折合家庭月支出' : 'Cost in Months'}</span>
-                      <span className="text-base font-extrabold text-warning">{stressResult.drawdown_months_of_living_expenses} m</span>
+                      <span className="text-xs font-sans text-content-muted block">{language === 'zh' ? '折合家庭月支出' : 'Cost in Months'}</span>
+                      <span className="text-base font-semibold text-warning">{stressResult.drawdown_months_of_living_expenses} m</span>
                     </div>
                     <div>
-                      <span className="text-[10px] text-content-muted block">{language === 'zh' ? '被动收入覆盖率' : 'Passive Coverage'}</span>
-                      <span className="text-base font-extrabold text-brand">{stressResult.passive_income_coverage_pct}%</span>
+                      <span className="text-xs font-sans text-content-muted block">{language === 'zh' ? '被动收入覆盖率' : 'Passive Coverage'}</span>
+                      <span className="text-base font-semibold text-brand">{stressResult.passive_income_coverage_pct}%</span>
                     </div>
                     <div>
-                      <span className="text-[10px] text-content-muted block">{language === 'zh' ? '回撤后安全跑道' : 'Post-DD Runway'}</span>
-                      <span className={`text-base font-extrabold ${stressResult.is_runway_secure ? 'text-positive' : 'text-negative'}`}>
+                      <span className="text-xs font-sans text-content-muted block">{language === 'zh' ? '回撤后安全跑道' : 'Post-DD Runway'}</span>
+                      <span className={`text-base font-semibold ${stressResult.is_runway_secure ? 'text-positive' : 'text-negative'}`}>
                         {stressResult.runway_months} {language === 'zh' ? '个月' : 'months'}
                       </span>
                     </div>
                   </div>
 
-                  <div className="bg-surface p-4 rounded-xl border border-border-subtle text-xs text-content-secondary flex items-start gap-2.5">
+                  <div className="bg-surface p-4 rounded-[6px] border border-border-subtle text-xs text-content-secondary flex items-start gap-2.5 font-editorial">
                     <CheckCircle2 className={`w-4 h-4 shrink-0 mt-0.5 ${stressResult.is_runway_secure ? 'text-positive' : 'text-warning'}`} />
                     <div>{language === 'zh' ? stressResult.verdict_zh : stressResult.verdict_en}</div>
                   </div>
@@ -900,12 +900,12 @@ export const PortfolioCalculator: React.FC<PortfolioCalculatorProps> = ({
 
         {/* Modal Action Footer */}
         <div className="flex items-center justify-between pt-4 border-t border-border-subtle mt-6">
-          <span className="text-[11px] text-content-muted">
+          <span className="text-xs text-content-muted">
             {t.calcFooterNotice}
           </span>
           <button
             onClick={onClose}
-            className="px-6 py-2.5 bg-surface-subtle hover:bg-surface border border-border-subtle text-content-primary font-extrabold rounded-xl text-xs transition-all cursor-pointer"
+            className="px-6 py-2.5 bg-surface-subtle hover:bg-surface border border-border-subtle text-content-primary font-semibold rounded-[4px] text-xs transition-colors cursor-pointer"
           >
             {t.calcCloseBtn}
           </button>

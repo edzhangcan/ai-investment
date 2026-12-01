@@ -106,25 +106,25 @@ export const DiscordAlertSettingsModal: React.FC<DiscordAlertSettingsModalProps>
 
   return (
     <div 
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="discord-modal-title"
     >
-      <div className="relative w-full max-w-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 md:p-8 shadow-2xl overflow-hidden max-h-[90vh] overflow-y-auto z-10 transition-colors duration-150">
+      <div className="relative w-full max-w-xl prism-modal-content p-6 md:p-8 overflow-hidden max-h-[90vh] overflow-y-auto z-10 transition-colors duration-150">
         {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-border-subtle mb-6">
+        <div className="flex items-center justify-between pb-4 border-b-2 border-border-ink mb-6">
           <div className="flex items-center gap-3">
-            <div className="p-3 prism-badge-brand rounded-2xl">
+            <div className="p-3 prism-badge-brand rounded-[6px]">
               <Bell className="w-6 h-6" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 id="discord-modal-title" className="text-lg md:text-xl font-extrabold text-content-primary">
+                <h2 id="discord-modal-title" className="text-lg md:text-xl font-semibold text-content-primary font-editorial">
                   {t.discordModalTitle}
                 </h2>
-                <span className="prism-badge-brand text-[10px] flex items-center gap-1">
-                  <Radio className="w-3 h-3 text-sky-400" />
+                <span className="prism-badge-brand flex items-center gap-1">
+                  <Radio className="w-3 h-3 text-brand" />
                   <span>{t.discordDirectWebhookBadge}</span>
                 </span>
               </div>
@@ -136,7 +136,7 @@ export const DiscordAlertSettingsModal: React.FC<DiscordAlertSettingsModalProps>
           <button
             onClick={onClose}
             aria-label="Close Discord Settings"
-            className="p-2 text-content-muted hover:text-content-primary hover:bg-surface-subtle rounded-xl transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-brand"
+            className="p-2 text-content-muted hover:text-content-primary hover:bg-surface-subtle rounded-[4px] transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-brand"
           >
             <X className="w-5 h-5" />
           </button>
@@ -144,7 +144,7 @@ export const DiscordAlertSettingsModal: React.FC<DiscordAlertSettingsModalProps>
 
         {/* Toast Feedback */}
         {toastMessage && (
-          <div className={`mb-6 p-3 rounded-2xl text-xs font-semibold border flex items-center gap-2 ${
+          <div className={`mb-6 p-3 rounded-[6px] text-xs font-semibold border flex items-center gap-2 ${
             toastMessage.type === 'success'
               ? 'prism-badge-positive'
               : 'prism-badge-negative'
@@ -154,12 +154,12 @@ export const DiscordAlertSettingsModal: React.FC<DiscordAlertSettingsModalProps>
         )}
 
         {/* Setup Guide Banner */}
-        <div className="prism-surface-subtle p-4 mb-6 shadow-sm">
-          <h3 className="text-xs font-bold text-content-primary mb-2 uppercase tracking-wider flex items-center gap-1.5">
+        <div className="prism-surface-subtle p-4 mb-6">
+          <h3 className="text-xs font-semibold text-content-primary mb-2 uppercase tracking-wider flex items-center gap-1.5">
             <CheckCircle2 className="w-4 h-4 text-brand" />
             <span>{t.discordGuideTitle}</span>
           </h3>
-          <ol className="text-xs text-content-secondary space-y-1.5 list-decimal list-inside leading-relaxed">
+          <ol className="text-xs text-content-secondary space-y-1.5 list-decimal list-inside leading-relaxed font-editorial">
             <li>{t.discordGuideStep1}</li>
             <li>{t.discordGuideStep2}</li>
             <li>{t.discordGuideStep3}</li>
@@ -169,9 +169,9 @@ export const DiscordAlertSettingsModal: React.FC<DiscordAlertSettingsModalProps>
         {/* Configuration Form */}
         <div className="space-y-5">
           {/* Status Badge */}
-          <div className="flex items-center justify-between p-3 prism-surface-subtle text-xs shadow-sm">
+          <div className="flex items-center justify-between p-3 prism-surface-subtle text-xs">
             <span className="text-content-secondary font-medium">{t.discordChannelStatus}</span>
-            <span className={`px-3 py-1 rounded-xl font-extrabold flex items-center gap-1.5 ${
+            <span className={`px-3 py-1 rounded-[4px] font-semibold flex items-center gap-1.5 ${
               isConfigured && isEnabled
                 ? 'prism-badge-positive'
                 : 'prism-badge-neutral'
@@ -182,7 +182,7 @@ export const DiscordAlertSettingsModal: React.FC<DiscordAlertSettingsModalProps>
 
           {/* Webhook URL Input */}
           <div>
-            <label className="block text-xs font-bold text-content-primary mb-2">
+            <label className="block text-xs font-semibold text-content-primary mb-2">
               {t.discordWebhookInputLabel}
             </label>
             <input
@@ -190,47 +190,47 @@ export const DiscordAlertSettingsModal: React.FC<DiscordAlertSettingsModalProps>
               value={webhookUrl}
               onChange={(e) => setWebhookUrl(e.target.value)}
               placeholder="https://discord.com/api/webhooks/123456789/AbCdEfGh..."
-              className="w-full bg-surface border border-border-subtle rounded-xl px-4 py-2.5 text-xs text-content-primary placeholder:text-content-muted focus:outline-none focus:border-brand transition-all font-mono shadow-sm"
+              className="w-full bg-surface border border-border-subtle rounded-[4px] px-4 py-2.5 text-xs text-content-primary placeholder:text-content-muted focus:outline-none focus:border-brand transition-colors font-mono"
             />
           </div>
 
           {/* Enable Toggle */}
-          <div className="flex items-center justify-between p-4 prism-surface-subtle shadow-sm">
+          <div className="flex items-center justify-between p-4 prism-surface-subtle">
             <div>
-              <div className="text-xs font-bold text-content-primary">
+              <div className="text-xs font-semibold text-content-primary">
                 {t.discordEnableToggleTitle}
               </div>
-              <div className="text-[11px] text-content-muted">
+              <div className="text-xs text-content-muted">
                 {t.discordEnableToggleDesc}
               </div>
             </div>
             <button
               onClick={() => setIsEnabled(!isEnabled)}
-              className={`w-12 h-6 rounded-full transition-all relative p-1 cursor-pointer ${
+              className={`w-12 h-6 rounded-full transition-colors relative p-1 cursor-pointer ${
                 isEnabled ? 'bg-positive' : 'bg-surface border border-border-subtle'
               }`}
             >
-              <div className={`w-4 h-4 rounded-full bg-white transition-all transform ${
+              <div className={`w-4 h-4 rounded-full bg-white transition-transform transform ${
                 isEnabled ? 'translate-x-6' : 'translate-x-0'
               }`} />
             </button>
           </div>
 
           {/* Test 4 Multi-Type Dispatchers Grid */}
-          <div className="p-4 prism-surface-subtle space-y-3 shadow-sm">
+          <div className="p-4 prism-surface-subtle space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-content-primary uppercase tracking-wider flex items-center gap-1.5">
+              <span className="text-xs font-semibold text-content-primary uppercase tracking-wider flex items-center gap-1.5">
                 <Send className="w-3.5 h-3.5 text-brand" />
                 <span>{t.discordTestChannelsTitle}</span>
               </span>
-              <span className="text-[10px] text-content-muted font-medium">{t.discordTestChannelsSub}</span>
+              <span className="text-xs text-content-muted font-medium">{t.discordTestChannelsSub}</span>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
               <button
                 onClick={() => handleRunTest('macro')}
                 disabled={Boolean(activeTest) || !isConfigured}
-                className="p-2.5 bg-surface hover:bg-surface-subtle border border-border-subtle hover:border-brand text-brand rounded-xl text-[11px] font-bold transition-all flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shadow-sm"
+                className="p-2.5 bg-surface hover:bg-surface-subtle border border-border-subtle hover:border-brand text-brand rounded-[4px] text-xs font-semibold transition-colors flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               >
                 {activeTest === 'macro' ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Newspaper className="w-3.5 h-3.5 text-brand" />}
                 <span className="truncate">{t.discordTestMacroBtn}</span>
@@ -239,7 +239,7 @@ export const DiscordAlertSettingsModal: React.FC<DiscordAlertSettingsModalProps>
               <button
                 onClick={() => handleRunTest('buy')}
                 disabled={Boolean(activeTest) || !isConfigured}
-                className="p-2.5 bg-surface hover:bg-surface-subtle border border-border-subtle hover:border-positive text-positive rounded-xl text-[11px] font-bold transition-all flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shadow-sm"
+                className="p-2.5 bg-surface hover:bg-surface-subtle border border-border-subtle hover:border-positive text-positive rounded-[4px] text-xs font-semibold transition-colors flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               >
                 {activeTest === 'buy' ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <TrendingUp className="w-3.5 h-3.5 text-positive" />}
                 <span className="truncate">{t.discordTestBuyBtn}</span>
@@ -248,7 +248,7 @@ export const DiscordAlertSettingsModal: React.FC<DiscordAlertSettingsModalProps>
               <button
                 onClick={() => handleRunTest('sell')}
                 disabled={Boolean(activeTest) || !isConfigured}
-                className="p-2.5 bg-surface hover:bg-surface-subtle border border-border-subtle hover:border-negative text-negative rounded-xl text-[11px] font-bold transition-all flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shadow-sm"
+                className="p-2.5 bg-surface hover:bg-surface-subtle border border-border-subtle hover:border-negative text-negative rounded-[4px] text-xs font-semibold transition-colors flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               >
                 {activeTest === 'sell' ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <ShieldAlert className="w-3.5 h-3.5 text-negative" />}
                 <span className="truncate">{t.discordTestSellBtn}</span>
@@ -257,7 +257,7 @@ export const DiscordAlertSettingsModal: React.FC<DiscordAlertSettingsModalProps>
               <button
                 onClick={() => handleRunTest('gold')}
                 disabled={Boolean(activeTest) || !isConfigured}
-                className="p-2.5 bg-surface hover:bg-surface-subtle border border-border-subtle hover:border-warning text-warning rounded-xl text-[11px] font-bold transition-all flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shadow-sm"
+                className="p-2.5 bg-surface hover:bg-surface-subtle border border-border-subtle hover:border-warning text-warning rounded-[4px] text-xs font-semibold transition-colors flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               >
                 {activeTest === 'gold' ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-warning" />}
                 <span className="truncate">{t.discordTestGoldBtn}</span>
@@ -270,7 +270,7 @@ export const DiscordAlertSettingsModal: React.FC<DiscordAlertSettingsModalProps>
             <button
               onClick={() => handleRunTest('conn')}
               disabled={Boolean(activeTest) || !isConfigured}
-              className="px-3.5 py-2 bg-surface border border-border-subtle hover:border-brand text-brand rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shadow-sm"
+              className="px-3.5 py-2 bg-surface border border-border-subtle hover:border-brand text-brand rounded-[4px] text-xs font-semibold transition-colors flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               {activeTest === 'conn' ? (
                 <RefreshCw className="w-3.5 h-3.5 animate-spin text-brand" />
@@ -283,7 +283,7 @@ export const DiscordAlertSettingsModal: React.FC<DiscordAlertSettingsModalProps>
             <button
               onClick={handleSave}
               disabled={isSaving}
-              className="px-5 py-2.5 bg-brand hover:opacity-90 text-white font-extrabold rounded-xl text-xs shadow-sm transition-all flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              className="px-5 py-2.5 bg-brand hover:bg-brand-hover text-white font-semibold rounded-[4px] text-xs transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
             >
               {isSaving ? (
                 <RefreshCw className="w-4 h-4 animate-spin" />

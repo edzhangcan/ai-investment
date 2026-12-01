@@ -134,21 +134,19 @@ export const DebateArena: React.FC<DebateArenaProps> = ({ debateData, stock, pri
   };
 
   return (
-    <div className="prism-card p-5 mb-6 transition-all">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-border-subtle pb-3 mb-5">
-        <div className="flex items-center gap-3 flex-wrap">
-          <div className="p-2.5 prism-badge-warning rounded-xl">
-            <Scale className="w-6 h-6" />
-          </div>
+    <div className="prism-card p-6 mb-6">
+      <div className="prism-section-head flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="flex items-start gap-2.5 flex-wrap">
+          <Scale className="w-5 h-5 text-brand mt-1 shrink-0" />
           <div>
-            <h3 className="text-base font-bold text-content-primary flex items-center gap-2 flex-wrap">
+            <h3 className="text-base md:text-lg font-semibold text-content-primary flex items-center gap-2 flex-wrap">
               <span>{t.debateTitle}</span>
               <ProvenanceBadge provenance={activeDebate?.provenance} />
               {isFallback && (
                 <button
                   onClick={handleManualFilingVerification}
                   disabled={isVerifyingFiling}
-                  className="h-6 px-2.5 rounded-lg border border-border-subtle bg-surface hover:bg-surface-subtle text-brand hover:border-brand text-[11px] font-bold inline-flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
+                  className="h-7 px-2.5 rounded border border-border-subtle bg-surface hover:bg-surface-subtle text-brand hover:border-brand text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                   title="Query SEC EDGAR / SEDAR+ live audited filings to verify ground truth"
                 >
                   <RefreshCw className={`w-3 h-3 text-brand ${isVerifyingFiling ? 'animate-spin' : ''}`} />
@@ -156,47 +154,47 @@ export const DebateArena: React.FC<DebateArenaProps> = ({ debateData, stock, pri
                 </button>
               )}
               {filingVerifiedSuccess && (
-                <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                  <CheckCircle2 className="w-3 h-3" />
+                <span className="text-xs font-medium text-positive flex items-center gap-1">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
                   <span>{t.groundTruthVerifiedSuccess}</span>
                 </span>
               )}
             </h3>
-            <p className="text-xs text-content-muted">
+            <p className="text-xs md:text-sm text-content-secondary mt-0.5">
               {t.debateSubtitle}
             </p>
           </div>
         </div>
 
         {/* Action Controls: 1-Click Sync Targets to Watchlist & Share Verdict */}
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap shrink-0">
           <button
             onClick={handleSyncTargetsToWatchlist}
             disabled={isSyncingWatchlist}
-            className={`h-8 px-3.5 border rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-all shadow-sm cursor-pointer box-border ${
+            className={`h-8 px-3.5 border rounded text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
               watchlistSynced
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800'
-                : 'bg-surface hover:bg-surface-subtle border-border-subtle hover:border-emerald-500 text-content-primary hover:text-emerald-600'
+                ? 'bg-positive-bg text-positive-text border-positive-border'
+                : 'bg-surface hover:bg-surface-subtle border-border-subtle hover:border-positive text-content-primary hover:text-positive'
             }`}
             title="Sync CIO Target Buy & Sell Prices directly to Watchlist & Price Alerts"
           >
             {isSyncingWatchlist ? (
-              <RefreshCw className="w-3.5 h-3.5 animate-spin text-emerald-600" />
+              <RefreshCw className="w-3.5 h-3.5 animate-spin text-positive" />
             ) : watchlistSynced ? (
-              <BookmarkCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <BookmarkCheck className="w-3.5 h-3.5 text-positive" />
             ) : (
-              <BookmarkPlus className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <BookmarkPlus className="w-3.5 h-3.5 text-positive" />
             )}
             <span>
               {watchlistSynced
-                ? (language === 'zh' ? '已同步至自选' : 'Targets Synced ✓')
+                ? (language === 'zh' ? '已同步至自选' : 'Targets Synced')
                 : (language === 'zh' ? '同步目标价至自选' : 'Sync Targets to Watchlist')}
             </span>
           </button>
 
           <button
             onClick={() => setIsShareModalOpen(true)}
-            className="h-8 px-3.5 bg-surface hover:bg-surface-subtle border border-border-subtle hover:border-brand text-content-primary rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-all shadow-sm cursor-pointer box-border"
+            className="h-8 px-3.5 bg-surface hover:bg-surface-subtle border border-border-subtle hover:border-brand text-content-primary rounded text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             title={t.shareVerdictTooltip}
           >
             <Share2 className="w-3.5 h-3.5 text-brand" />
@@ -205,14 +203,14 @@ export const DebateArena: React.FC<DebateArenaProps> = ({ debateData, stock, pri
         </div>
       </div>
 
-      {/* Arena Debate Grid */}
+      {/* Arena Debate Grid: Two-Column Research Essay Format */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-        {/* Bull Case Card */}
-        <div className="prism-surface-subtle p-4 border-l-4 border-l-positive flex flex-col justify-between shadow-sm">
+        {/* Bull Case Essay */}
+        <div className="p-5 rounded bg-surface-subtle border border-positive-border flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between text-xs font-bold text-positive mb-2 pb-2 border-b border-border-subtle">
+            <div className="flex items-center justify-between text-sm font-semibold text-positive-text mb-3 pb-2 border-b border-border-subtle">
               <span className="flex items-center gap-1.5">
-                <Award className="w-4 h-4" />
+                <Award className="w-4 h-4 text-positive" />
                 <span>
                   <BilingualHoverCard termKey="BullAgent">
                     {t.bullCase}
@@ -220,31 +218,31 @@ export const DebateArena: React.FC<DebateArenaProps> = ({ debateData, stock, pri
                 </span>
               </span>
             </div>
-            <ul className="space-y-2 text-xs text-content-secondary mb-4">
+            <ul className="space-y-2.5 text-xs md:text-sm text-content-secondary mb-4 leading-relaxed">
               {(bull.key_points || ["High Free Cash Flow conversion", "Dominant market leadership position"]).map((pt: string, idx: number) => (
                 <li key={idx} className="flex items-start gap-2">
-                  <span className="text-positive font-bold">•</span>
+                  <span className="text-positive font-semibold">•</span>
                   <span>{pt}</span>
                 </li>
               ))}
             </ul>
           </div>
           {bull.upside_catalyst && (
-            <div className="prism-badge-positive p-2.5 rounded-lg text-xs">
-              <span className="font-bold block mb-0.5 flex items-center gap-1">
+            <div className="p-3 rounded bg-positive-bg border border-positive-border text-xs">
+              <span className="font-semibold text-positive-text block mb-0.5 flex items-center gap-1">
                 <ArrowUpRight className="w-3.5 h-3.5" /> {t.keyUpsideCatalyst}:
               </span>
-              <span className="font-medium text-content-primary">{bull.upside_catalyst}</span>
+              <p className="text-xs md:text-sm text-content-primary leading-relaxed">{bull.upside_catalyst}</p>
             </div>
           )}
         </div>
 
-        {/* Bear Case Card */}
-        <div className="prism-surface-subtle p-4 border-l-4 border-l-negative flex flex-col justify-between shadow-sm">
+        {/* Bear Case Essay */}
+        <div className="p-5 rounded bg-surface-subtle border border-brand-border flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between text-xs font-bold text-negative mb-2 pb-2 border-b border-border-subtle">
+            <div className="flex items-center justify-between text-sm font-semibold text-brand-text mb-3 pb-2 border-b border-border-subtle">
               <span className="flex items-center gap-1.5">
-                <ShieldAlert className="w-4 h-4" />
+                <ShieldAlert className="w-4 h-4 text-brand" />
                 <span>
                   <BilingualHoverCard termKey="BearAgent">
                     {t.bearCase}
@@ -252,46 +250,46 @@ export const DebateArena: React.FC<DebateArenaProps> = ({ debateData, stock, pri
                 </span>
               </span>
             </div>
-            <ul className="space-y-2 text-xs text-content-secondary mb-4">
+            <ul className="space-y-2.5 text-xs md:text-sm text-content-secondary mb-4 leading-relaxed">
               {(bear.key_points || ["Macro headwinds & interest rate sensitivity", "Competitive margin compression risks"]).map((pt: string, idx: number) => (
                 <li key={idx} className="flex items-start gap-2">
-                  <span className="text-negative font-bold">•</span>
+                  <span className="text-brand font-semibold">•</span>
                   <span>{pt}</span>
                 </li>
               ))}
             </ul>
           </div>
           {bear.downside_risk && (
-            <div className="prism-badge-negative p-2.5 rounded-lg text-xs">
-              <span className="font-bold block mb-0.5 flex items-center gap-1">
+            <div className="p-3 rounded bg-brand-bg border border-brand-border text-xs">
+              <span className="font-semibold text-brand-text block mb-0.5 flex items-center gap-1">
                 <ShieldAlert className="w-3.5 h-3.5" /> {t.keyDownsideRisk}:
               </span>
-              <span className="font-medium text-content-primary">{bear.downside_risk}</span>
+              <p className="text-xs md:text-sm text-content-primary leading-relaxed">{bear.downside_risk}</p>
             </div>
           )}
         </div>
       </div>
 
-      {/* CIO Final Verdict Banner */}
-      <div className="prism-surface-subtle p-4 border-l-4 border-l-brand shadow-sm">
-        <div className="flex items-center justify-between mb-2">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-content-primary flex items-center gap-1.5">
-              <Award className="w-4 h-4 text-brand" />
+      {/* CIO Final Verdict Editorial Panel */}
+      <div className="p-5 rounded bg-surface-subtle border border-border-ink">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b-2 border-border-ink">
+          <div className="flex items-center gap-2 flex-wrap">
+            <Award className="w-4 h-4 text-brand" />
+            <span className="text-sm font-semibold text-content-primary">
               <BilingualHoverCard termKey="CIOVerdict">
                 {t.cioVerdict}
               </BilingualHoverCard>:
             </span>
-            <span className="text-xs font-extrabold text-positive">{cio.verdict || "ACCUMULATE ON PULLBACKS"}</span>
+            <span className="prism-badge-positive text-xs">{cio.verdict || "ACCUMULATE ON PULLBACKS"}</span>
           </div>
-          <span className="text-xs font-bold text-content-secondary">
+          <span className="text-xs font-medium text-content-secondary">
             <BilingualHoverCard termKey="RiskReward">
               {t.riskReward}
-            </BilingualHoverCard>: <span className="text-brand font-mono">{typeof cio.risk_reward_ratio === 'number' ? cio.risk_reward_ratio.toFixed(1) : (cio.risk_reward_ratio ?? '2.1')}:1</span>
+            </BilingualHoverCard>: <span className="text-brand font-semibold font-mono">{typeof cio.risk_reward_ratio === 'number' ? cio.risk_reward_ratio.toFixed(1) : (cio.risk_reward_ratio ?? '2.1')}:1</span>
           </span>
         </div>
 
-        <p className="text-xs text-content-primary leading-relaxed font-medium mb-3">
+        <p className="text-sm text-content-primary leading-relaxed mb-4">
           {cio.judge_summary || "Ground-truth audit confirms solid FCF conversion and wide economic moat, supporting disciplined DCA allocation."}
         </p>
 
@@ -344,34 +342,30 @@ export const DebateArena: React.FC<DebateArenaProps> = ({ debateData, stock, pri
           if (!bottomFloor && !falsificationCondition) return null;
 
           return (
-            <div className={`mb-3.5 p-3.5 rounded-xl border text-xs shadow-sm transition-all ${
+            <div className={`mb-4 p-4 rounded border text-xs ${
               isFalsified
-                ? 'border-negative bg-negative/10 dark:bg-negative/20 shadow-negative/10'
-                : 'border-rose-300 dark:border-rose-800 bg-rose-50/70 dark:bg-rose-950/30'
+                ? 'border-negative bg-negative-bg'
+                : 'border-brand-border bg-brand-bg'
             }`}>
-              {/* Header with Title, Status Badge, and Quantified Floor */}
               <div className="flex items-center justify-between flex-wrap gap-2 mb-2">
                 <div className="flex items-center gap-2 flex-wrap">
                   <BilingualHoverCard termKey="FalsificationTrigger">
-                    <span className="font-extrabold text-xs text-rose-700 dark:text-rose-400 flex items-center gap-1.5 cursor-help">
+                    <span className="font-semibold text-xs text-brand-text flex items-center gap-1.5 cursor-help">
                       {isFalsified ? (
-                        <AlertTriangle className="w-4 h-4 text-negative animate-bounce shrink-0" />
+                        <AlertTriangle className="w-4 h-4 text-negative shrink-0" />
                       ) : (
-                        <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                        <ShieldAlert className="w-4 h-4 text-brand shrink-0" />
                       )}
                       <span>
                         {language === 'zh'
-                          ? '⚡ 投资假说证伪熔断线与离场铁律 (Thesis Falsification Kill-Switch)'
-                          : '⚡ Thesis Falsification Kill-Switch & Exit Discipline'}
+                          ? '投资假说证伪熔断线与离场铁律 (Thesis Falsification Kill-Switch)'
+                          : 'Thesis Falsification Kill-Switch & Exit Discipline'}
                       </span>
                     </span>
                   </BilingualHoverCard>
 
-                  {/* Status Badge */}
-                  <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold flex items-center gap-1 ${
-                    isFalsified
-                      ? 'bg-negative text-white'
-                      : 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
+                  <span className={`text-xs flex items-center gap-1 ${
+                    isFalsified ? 'bg-negative text-white px-2 py-0.5 rounded font-mono' : 'prism-badge-positive'
                   }`}>
                     {isFalsified ? (
                       <>
@@ -381,48 +375,45 @@ export const DebateArena: React.FC<DebateArenaProps> = ({ debateData, stock, pri
                     ) : (
                       <>
                         <CheckCircle2 className="w-3 h-3 shrink-0" />
-                        <span>{language === 'zh' ? '🛡️ 运行在安全边界上方' : '🛡️ Above Floor (Valid)'}</span>
+                        <span>{language === 'zh' ? '运行在安全边界上方' : 'Above Floor (Valid)'}</span>
                       </>
                     )}
                   </span>
                 </div>
 
-                {/* Floor Badge */}
                 {bottomFloor !== null && (
-                  <span className={`px-2.5 py-0.5 rounded-md font-mono font-bold text-[11px] border ${
+                  <span className={`text-xs font-mono font-semibold ${
                     isFalsified
-                      ? 'bg-negative text-white border-negative'
-                      : 'bg-surface border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300'
+                      ? 'bg-negative text-white px-2.5 py-0.5 rounded border border-negative'
+                      : 'prism-badge-brand'
                   }`}>
                     {floorBadgeLabel}
                   </span>
                 )}
               </div>
 
-              {/* Body Condition / Breach Explanation */}
               {isFalsified ? (
                 <div className="space-y-2">
-                  <p className="text-negative font-semibold leading-relaxed">
+                  <p className="text-negative-text text-xs md:text-sm leading-relaxed">
                     {t.falsificationBreachedDesc || (language === 'zh'
                       ? '当前股价已跌破量化止损底线。恪守反破产投资宪法：破位机械离场，严禁左侧逆势加仓补仓！'
                       : 'Current price has decisively breached the quantitative falsification floor. Obey anti-ruin constitution: execute stop-loss discipline, never average down on the left side!')}
-                    {falsificationCondition && <span className="block mt-1 font-medium">({falsificationCondition})</span>}
+                    {falsificationCondition && <span className="block mt-1">({falsificationCondition})</span>}
                   </p>
 
-                  {/* Immediate Alert Dispatch Trigger */}
                   {bottomFloor !== null && (
-                    <div className="pt-2 border-t border-negative/20 flex items-center justify-between flex-wrap gap-2">
-                      <span className="text-[11px] text-negative font-mono font-medium">
+                    <div className="pt-2 border-t border-negative-border flex items-center justify-between flex-wrap gap-2">
+                      <span className="text-xs text-negative-text font-mono font-medium">
                         {currency} ${currPrice.toFixed(2)} &lt; Floor ${bottomFloor.toFixed(2)} ({currPrice && bottomFloor ? `-${(((bottomFloor - currPrice) / bottomFloor) * 100).toFixed(1)}%` : ''})
                       </span>
                       <button
                         type="button"
                         onClick={() => handleNotifyFalsification(bottomFloor, currPrice)}
                         disabled={isNotifyingFalsification || falsificationSent}
-                        className={`h-7 px-3 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 transition-all shadow-sm cursor-pointer ${
+                        className={`h-7 px-3 rounded text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                           falsificationSent 
                             ? 'bg-positive text-white' 
-                            : 'bg-negative hover:bg-negative/90 text-white'
+                            : 'bg-negative hover:opacity-90 text-white'
                         } disabled:opacity-70`}
                       >
                         {falsificationSent ? (
@@ -442,18 +433,18 @@ export const DebateArena: React.FC<DebateArenaProps> = ({ debateData, stock, pri
                 </div>
               ) : (
                 <div>
-                  <p className="text-content-primary font-medium leading-relaxed">
-                    <span className="font-bold text-rose-600 dark:text-rose-400">
-                      {language === 'zh' ? '核心证伪诱因 (Trigger Condition): ' : 'Trigger Condition: '}
-                    </span>
+                  <p className="text-xs md:text-sm text-content-primary leading-relaxed">
+                    <strong className="font-semibold text-brand-text mr-1">
+                      {language === 'zh' ? '核心证伪诱因：' : 'Trigger Condition:'}
+                    </strong>
                     {falsificationCondition || (language === 'zh'
                       ? '跌破200日均线支撑（-3%缓冲带）或核心内生自由现金流转负。'
                       : 'Decisive breach below 200D SMA support (-3% buffer) or fundamental FCF collapse.')}
                   </p>
-                  <p className="text-[11px] text-content-muted mt-1">
+                  <p className="text-xs text-content-secondary mt-1 leading-relaxed">
                     {language === 'zh'
-                      ? '💡 当前股价运行于证伪底线上方，假说逻辑保持健康。若后续破位触发熔断，系统将自动锁定加仓权限并向 Discord 推送危险告警。'
-                      : '💡 Current price trades safely above the falsification floor. If breached, the platform enforces cut-loss discipline and broadcasts an immediate Discord danger alert.'}
+                      ? '当前股价运行于证伪底线上方，假说逻辑保持健康。若后续破位触发熔断，系统将自动锁定加仓权限并向 Discord 推送危险告警。'
+                      : 'Current price trades safely above the falsification floor. If breached, the platform enforces cut-loss discipline and broadcasts an immediate Discord danger alert.'}
                   </p>
                 </div>
               )}
@@ -463,21 +454,21 @@ export const DebateArena: React.FC<DebateArenaProps> = ({ debateData, stock, pri
 
         {/* Pre-Trade Soul Check & Prior Audit Framework */}
         {cio.mianji_framework && (
-          <div className="mb-3 p-3 rounded-xl bg-surface/70 border border-border-subtle text-xs space-y-2">
+          <div className="mb-4 p-4 rounded bg-surface border border-border-subtle text-xs space-y-2.5">
             <div className="flex items-center justify-between flex-wrap gap-1.5 pb-2 border-b border-border-subtle">
-              <span className="font-bold text-content-primary flex items-center gap-1.5 text-[11px]">
+              <span className="font-semibold text-content-primary flex items-center gap-1.5 text-xs">
                 <Scale className="w-3.5 h-3.5 text-brand shrink-0" />
                 <span>{t.soulCheckTitle || "投前灵魂四问与先验审计"}</span>
               </span>
               <div className="flex items-center gap-1.5 flex-wrap">
                 {cio.mianji_framework.taxonomy_label && (
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-brand/10 text-brand border border-brand/20">
+                  <span className="prism-badge-brand text-xs">
                     {cio.mianji_framework.taxonomy_label}
                   </span>
                 )}
                 {cio.mianji_framework.barbell_allocation && (
                   <BilingualHoverCard termKey="CoreSAA">
-                    <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-surface-subtle text-content-secondary border border-border-subtle cursor-help">
+                    <span className="prism-badge-neutral text-xs cursor-help">
                       {cio.mianji_framework.barbell_allocation}
                     </span>
                   </BilingualHoverCard>
@@ -485,17 +476,16 @@ export const DebateArena: React.FC<DebateArenaProps> = ({ debateData, stock, pri
               </div>
             </div>
 
-            {/* Real Stock Asset Taxonomy Diagnosis */}
             {cio.mianji_framework.taxonomy_diagnosis && (
-              <div className="p-2.5 rounded-lg bg-surface-subtle/80 border border-border-subtle text-[11px] leading-relaxed">
-                <div className="font-bold text-brand mb-1 flex items-center gap-1.5">
+              <div className="p-3 rounded bg-surface-subtle border border-border-subtle text-xs leading-relaxed">
+                <div className="font-semibold text-brand mb-1 flex items-center gap-1.5">
                   <BilingualHoverCard termKey="AssetDiagnosis">
-                    <span className="cursor-help flex items-center gap-1">
-                      <span>🎯 {t.assetDiagnosisTitle || "标的定性归因"}:</span>
+                    <span className="cursor-help">
+                      {t.assetDiagnosisTitle || "标的定性归因"}:
                     </span>
                   </BilingualHoverCard>
                 </div>
-                <p className="text-content-primary font-medium leading-relaxed">
+                <p className="text-xs md:text-sm text-content-primary leading-relaxed">
                   {cio.mianji_framework.taxonomy_diagnosis}
                 </p>
               </div>
@@ -503,23 +493,18 @@ export const DebateArena: React.FC<DebateArenaProps> = ({ debateData, stock, pri
 
             {cio.mianji_framework.soul_check && (() => {
               const sc = cio.mianji_framework.soul_check;
-              const currPrice = Number(stock?.current_price ?? pricing?.current_price ?? 0);
-              const bottomFloor = sc.bottom_threshold ? Number(sc.bottom_threshold) : null;
-              const isFalsified = Boolean(sc.is_falsified || (bottomFloor && currPrice > 0 && currPrice < bottomFloor));
-              const currency = sc.threshold_currency || stock?.currency || 'USD';
-
               return (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] pt-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs pt-1">
                   <div className="text-content-secondary">
                     <span className="text-content-muted">
                       <BilingualHoverCard termKey="TrendTemperature">
                         <span className="cursor-help">{t.trendTemperatureTitle || "量价温度 / 击球区"}: </span>
                       </BilingualHoverCard>
                     </span>
-                    <span className="font-bold text-content-primary">
+                    <span className="font-semibold text-content-primary">
                       {sc.trend_temperature} (
                       <BilingualHoverCard termKey="BattingZone">
-                        <span className="cursor-help underline decoration-dotted decoration-border-subtle">
+                        <span className="cursor-help underline decoration-dotted decoration-border-strong">
                           {sc.hitting_zone === 'RIGHT_SIDE' 
                             ? (t.rightSideBattingZone || "右侧击球区") 
                             : (t.leftSideObservation || "左侧观察")}
@@ -535,7 +520,7 @@ export const DebateArena: React.FC<DebateArenaProps> = ({ debateData, stock, pri
                         <span className="cursor-help">{t.bayesianPriorTitle || "贝叶斯先验置信度"}: </span>
                       </BilingualHoverCard>
                     </span>
-                    <span className="font-bold text-brand font-mono">
+                    <span className="font-semibold text-brand font-mono">
                       {sc.bayesian_prior}
                     </span>
                   </div>
@@ -550,13 +535,13 @@ export const DebateArena: React.FC<DebateArenaProps> = ({ debateData, stock, pri
                       {sc.implied_ceiling_mult !== undefined ? (
                         <span className="inline-flex items-center gap-1.5 flex-wrap">
                           <BilingualHoverCard termKey="Implied10YCeiling">
-                            <span className="font-semibold text-content-primary underline decoration-dotted decoration-border-subtle cursor-help">
+                            <span className="font-medium font-mono text-content-primary underline decoration-dotted decoration-border-strong cursor-help">
                               {t.implied10YCeilingLabel || "逆向10年利润天花板"}: {sc.implied_ceiling_mult}x
                             </span>
                           </BilingualHoverCard>
                           <span className="text-content-muted">|</span>
                           <BilingualHoverCard termKey="ProsperityTrap">
-                            <span className={`font-semibold underline decoration-dotted decoration-border-subtle cursor-help ${sc.is_prosperity_trap ? 'text-negative font-bold' : 'text-positive'}`}>
+                            <span className={`font-semibold underline decoration-dotted decoration-border-strong cursor-help ${sc.is_prosperity_trap ? 'text-negative' : 'text-positive'}`}>
                               {t.prosperityTrapLabel || "景气度陷阱"}: {sc.is_prosperity_trap ? (t.trapTriggered || "已触发") : (t.trapSafe || "安全")}
                             </span>
                           </BilingualHoverCard>
@@ -574,14 +559,14 @@ export const DebateArena: React.FC<DebateArenaProps> = ({ debateData, stock, pri
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs border-t border-border-subtle pt-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs border-t border-border-subtle pt-3">
           <div className="text-content-secondary">
             <span className="text-content-muted">
               <BilingualHoverCard termKey="IdealBuyZone">
                 {t.recommendedBuyBracket}
               </BilingualHoverCard>: 
             </span>
-            <span className="font-bold text-warning"> {cio.recommended_buy_bracket || "Ideal Buy Zone"}</span>
+            <span className="font-mono font-semibold text-warning-text"> {cio.recommended_buy_bracket || "Ideal Buy Zone"}</span>
           </div>
           <div className="text-content-secondary">
             <span className="text-content-muted">

@@ -39,7 +39,7 @@ const getAlertConfig = (status: string | undefined, language: string): AlertBadg
             : language === 'hybrid'
             ? '💎 价值发现 (Value Discovery)'
             : '💎 Value Discovery (Regular)',
-        badgeClass: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30',
+        badgeClass: 'prism-badge-positive',
         priceLabel: language === 'zh' ? '现价' : 'Price',
         targetLabel:
           language === 'zh'
@@ -57,7 +57,7 @@ const getAlertConfig = (status: string | undefined, language: string): AlertBadg
             : language === 'hybrid'
             ? '🚨 证伪破位 (Falsification Breach)'
             : '🚨 Falsification Breach (Holding)',
-        badgeClass: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30',
+        badgeClass: 'prism-badge-negative',
         priceLabel: language === 'zh' ? '现价' : 'Price',
         targetLabel:
           language === 'zh'
@@ -74,7 +74,7 @@ const getAlertConfig = (status: string | undefined, language: string): AlertBadg
             : language === 'hybrid'
             ? '⚠️ 纪律止损 (Stop-Loss)'
             : '⚠️ Stop-Loss (Holding)',
-        badgeClass: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30',
+        badgeClass: 'prism-badge-warning',
         priceLabel: language === 'zh' ? '现价' : 'Price',
         targetLabel:
           language === 'zh'
@@ -91,7 +91,7 @@ const getAlertConfig = (status: string | undefined, language: string): AlertBadg
             : language === 'hybrid'
             ? '💰 止盈目标 (Profit Target)'
             : '💰 Profit Target (Holding)',
-        badgeClass: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30',
+        badgeClass: 'prism-badge-positive',
         priceLabel: language === 'zh' ? '现价' : 'Price',
         targetLabel:
           language === 'zh'
@@ -110,7 +110,7 @@ const getAlertConfig = (status: string | undefined, language: string): AlertBadg
             : language === 'hybrid'
             ? '🎯 自选买入 (Watchlist Buy-In)'
             : '🎯 Watchlist Buy-In',
-        badgeClass: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/30',
+        badgeClass: 'prism-badge-brand',
         priceLabel: language === 'zh' ? '现价' : 'Price',
         targetLabel:
           language === 'zh'
@@ -272,7 +272,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onSelect
       >
         <Bell className="w-4 h-4" />
         {unreadCount > 0 && (
-          <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 bg-brand text-white text-[10px] font-black rounded-full flex items-center justify-center shadow-md animate-in zoom-in-50">
+          <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-[20px] px-1 bg-brand text-white text-xs font-mono font-semibold rounded-full flex items-center justify-center animate-in zoom-in-50">
             {unreadCount > 99 ? '99+' : unreadCount}
           </span>
         )}
@@ -280,25 +280,25 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onSelect
 
       {/* Popover Dropdown Panel */}
       {isOpen && (
-        <div className="absolute right-0 top-full mt-2 w-80 sm:w-96 md:w-[440px] bg-white dark:bg-slate-900 border border-border-subtle rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in-50 slide-in-from-top-2 duration-150">
+        <div className="absolute right-0 top-full mt-2 w-80 sm:w-96 md:w-[440px] prism-modal-content z-50 overflow-hidden animate-in fade-in-50 slide-in-from-top-2 duration-150">
           {/* Header Bar */}
-          <div className="p-4 border-b border-border-subtle flex items-center justify-between gap-3 bg-surface-subtle">
+          <div className="p-4 border-b-2 border-border-ink flex items-center justify-between gap-3 bg-surface-subtle">
             <div className="flex items-center gap-2">
-              <div className="p-1.5 rounded-lg bg-brand/10 text-brand">
+              <div className="p-1.5 rounded-[4px] bg-brand-bg text-brand">
                 <Bell className="w-4 h-4" />
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h3 className="text-xs font-bold text-content-primary">
+                  <h3 className="text-xs font-semibold text-content-primary">
                     {t.notificationCenterTitle}
                   </h3>
                   {unreadCount > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full bg-brand/10 text-brand text-[10px] font-extrabold">
+                    <span className="prism-badge-brand font-mono">
                       {unreadCount}
                     </span>
                   )}
                 </div>
-                <p className="text-[10px] text-content-muted">
+                <p className="text-xs text-content-muted">
                   {unreadCount > 0
                     ? `${unreadCount} ${t.unreadCountBadge}`
                     : t.noNotificationsTitle}
@@ -313,7 +313,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onSelect
                 disabled={isChecking}
                 aria-label={t.checkAlertsNow}
                 title={t.checkAlertsNow}
-                className="p-1.5 text-content-muted hover:text-brand hover:bg-surface rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                className="p-1.5 text-content-muted hover:text-brand hover:bg-surface rounded-[4px] transition-colors cursor-pointer disabled:opacity-50"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isChecking ? 'animate-spin text-brand' : ''}`} />
               </button>
@@ -322,7 +322,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onSelect
                 <button
                   onClick={handleClearAll}
                   disabled={isClearing}
-                  className="px-2 py-1 text-[11px] font-bold text-negative hover:bg-negative/10 rounded-lg transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  className="px-2 py-1 text-xs font-semibold text-negative hover:bg-negative-bg rounded-[4px] transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-50"
                   title={t.clearAllNotifications}
                 >
                   <Trash2 className="w-3 h-3" />
@@ -339,16 +339,16 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onSelect
                 <div className="p-3 rounded-full bg-surface-subtle text-content-muted">
                   <CheckCircle2 className="w-6 h-6 text-positive" />
                 </div>
-                <h4 className="text-xs font-bold text-content-primary mt-1">
+                <h4 className="text-xs font-semibold text-content-primary mt-1">
                   {t.noNotificationsTitle}
                 </h4>
-                <p className="text-[11px] text-content-secondary max-w-[260px] leading-relaxed">
+                <p className="text-xs text-content-secondary max-w-[260px] leading-relaxed">
                   {t.noNotificationsDesc}
                 </p>
                 <button
                   onClick={handleCheckNow}
                   disabled={isChecking}
-                  className="mt-3 px-3 py-1.5 bg-surface-subtle hover:bg-surface border border-border-subtle text-content-primary rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-sm disabled:opacity-50"
+                  className="mt-3 px-3 py-1.5 bg-surface-subtle hover:bg-surface border border-border-subtle text-content-primary rounded-[4px] text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <RefreshCw className={`w-3 h-3 ${isChecking ? 'animate-spin text-brand' : ''}`} />
                   <span>{isChecking ? t.checkingAlerts : t.checkAlertsNow}</span>
@@ -364,23 +364,23 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onSelect
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-black text-content-primary tracking-tight">
+                        <span className="text-xs font-semibold font-mono text-content-primary tracking-tight">
                           ${alert.symbol}
                         </span>
-                        <span className={`text-[10px] px-2 py-0.5 rounded-md font-bold ${config.badgeClass}`}>
+                        <span className={`font-semibold ${config.badgeClass}`}>
                           {config.badgeText}
                         </span>
                       </div>
 
                       <div className="flex items-center gap-1 shrink-0">
                         {alert.triggered_at && (
-                          <span className="text-[10px] text-content-muted">
+                          <span className="text-xs font-mono text-content-muted">
                             {formatTimestamp(alert.triggered_at)}
                           </span>
                         )}
                         <button
                           onClick={(e) => handleDeleteItem(e, alert.id)}
-                          className="p-1 text-content-muted hover:text-negative hover:bg-negative/10 rounded-md transition-colors cursor-pointer"
+                          className="p-1 text-content-muted hover:text-negative hover:bg-negative-bg rounded-[4px] transition-colors cursor-pointer"
                           title={t.dismissNotification}
                           aria-label={t.dismissNotification}
                         >
@@ -389,27 +389,27 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onSelect
                       </div>
                     </div>
 
-                    <p className="text-[11px] text-content-secondary line-clamp-1 font-medium">
+                    <p className="text-xs text-content-secondary line-clamp-1 font-medium">
                       {alert.company_name}
                     </p>
 
                     {/* Detailed Rationale Message */}
                     {alert.message && (
-                      <div className="text-[11px] text-content-secondary bg-surface dark:bg-slate-800/80 p-2 rounded-lg border border-border-subtle/60 leading-relaxed font-normal">
+                      <div className="text-xs text-content-secondary bg-surface-subtle p-2.5 rounded-[4px] border border-border-subtle leading-relaxed font-normal font-editorial">
                         {alert.message}
                       </div>
                     )}
 
                     {/* Price & Target Trigger Information */}
                     <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
-                      <div className="text-[11px] font-semibold text-content-muted flex items-center gap-1.5 flex-wrap">
+                      <div className="text-xs font-medium text-content-muted flex items-center gap-1.5 flex-wrap">
                         <span>{config.priceLabel}:</span>
-                        <span className="font-extrabold text-content-primary">
+                        <span className="font-semibold font-mono text-content-primary">
                           ${Number(alert.current_price).toFixed(2)}
                         </span>
                         <span className="text-content-muted/60">•</span>
                         <span>{config.targetLabel}:</span>
-                        <span className="font-bold text-warning">
+                        <span className="font-semibold font-mono text-warning">
                           ${Number(alert.target_buy_price).toFixed(2)}
                         </span>
                       </div>
@@ -419,12 +419,12 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onSelect
                           <button
                             onClick={(e) => handleAddToWatchlist(e, alert.symbol, alert.id)}
                             disabled={addingSymbols.includes(alert.symbol) || addedSymbols.includes(alert.symbol)}
-                            className="px-2 py-1 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-bold rounded-lg text-[10px] transition-all flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                            className="px-2 py-1 bg-positive-bg hover:bg-positive/20 text-positive border border-positive-border font-semibold rounded-[4px] text-xs transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-50"
                             title={language === 'zh' ? '移至自选股观察池' : 'Move to Watchlist'}
                           >
                             {addedSymbols.includes(alert.symbol) ? (
                               <>
-                                <CheckCircle2 className="w-3 h-3 text-emerald-500" />
+                                <CheckCircle2 className="w-3 h-3 text-positive" />
                                 <span>{language === 'zh' ? '已加入自选' : 'Added ✓'}</span>
                               </>
                             ) : (
@@ -438,7 +438,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onSelect
 
                         <button
                           onClick={() => handleDeepDive(alert.symbol)}
-                          className="px-2.5 py-1 bg-brand hover:opacity-90 text-white font-bold rounded-lg text-[11px] transition-all flex items-center gap-1 cursor-pointer shadow-sm shrink-0"
+                          className="px-2.5 py-1 bg-brand hover:opacity-90 text-white font-semibold rounded-[4px] text-xs transition-opacity flex items-center gap-1 cursor-pointer shrink-0"
                         >
                           <Sparkles className="w-3 h-3" />
                           <span>{t.viewDeepDive}</span>
@@ -453,7 +453,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onSelect
           </div>
 
           {/* Footer Bar */}
-          <div className="p-2.5 bg-surface-subtle border-t border-border-subtle flex items-center justify-between text-[10px] text-content-muted px-4">
+          <div className="p-2.5 bg-surface-subtle border-t border-border-subtle flex items-center justify-between text-xs text-content-muted px-4">
             <span>{t.notificationInbox}</span>
             <span>
               {language === 'zh'
