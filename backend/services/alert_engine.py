@@ -10,6 +10,7 @@ import logging
 import json
 from datetime import datetime, timezone, timedelta
 from typing import List, Dict, Any, Optional
+from zoneinfo import ZoneInfo
 from sqlmodel import Session, select
 
 from backend.models.db_models import UserWatchlistDB, PriceAlertLogDB, ValuationAlertSettingsDB, get_utc_now
@@ -537,44 +538,94 @@ class PriceAlertEngine:
         results.extend(await self.evaluate_regular_universe_alerts(session))
         return results
 
-    def evaluate_scheduled_triggers(self, session: Session) -> Dict[str, Any]:
+    def evaluate_scheduled_triggers(
+        self,
+        session: Session,
+        now_override: Optional[datetime] = None,
+    ) -> Dict[str, Any]:
         """
-        Evaluates time-based scheduled triggers:
-        - Daily 8:00 AM EST Macro Digest
-        - Midday 12:00 PM EST Gold Nuggets Discovery
+        Evaluates timezone-accurate EOD Kanban scheduled trigger:
+        - US market weekdays (Mon–Fri) between 15:50 and 15:59 America/New_York (EST/EDT).
+        - Respects `enable_eod_kanban_alerts` and `eod_kanban_mode` ("DAILY_1550" vs "CHANGE_ONLY").
+        - Retires legacy morning Macro Digest and midday Gold Nuggets newsletters.
         """
         from backend.models.db_models import PushAlertConfigDB
         from backend.engines.push_notifier import PushNotifier
+        from backend.engines.too_busy_engine import TooBusyEngine
 
         config = session.exec(select(PushAlertConfigDB)).first()
         if not config or not config.is_discord_enabled or not config.discord_webhook_url:
-            return {"status": "skipped", "reason": "Discord webhook not configured or disabled"}
+            return {"status": "skipped", "reason": "Discord webhook not configured or disabled", "dispatched": []}
 
-        now_utc = get_utc_now()
-        today_str = now_utc.strftime("%Y-%m-%d")
-        current_hour = now_utc.hour
+        if not getattr(config, "enable_eod_kanban_alerts", True):
+            return {"status": "skipped", "reason": "EOD Kanban Discord channel disabled", "dispatched": []}
 
-        dispatched = []
+        ref_dt = now_override or get_utc_now()
+        if ref_dt.tzinfo is None:
+            ref_dt = ref_dt.replace(tzinfo=timezone.utc)
+        now_et = ref_dt.astimezone(ZoneInfo("America/New_York"))
+        today_et = now_et.strftime("%Y-%m-%d")
 
-        # 1. Macro Digest (8:00 AM EST = 12:00-14:00 UTC)
-        if 12 <= current_hour <= 14 and self._last_scheduled_dispatch.get("macro_digest") != today_str:
-            res = PushNotifier.send_macro_digest_alert(config.discord_webhook_url, lang="en")
-            if res.get("success"):
-                self._last_scheduled_dispatch["macro_digest"] = today_str
-                dispatched.append("macro_digest")
+        is_weekday = now_et.weekday() < 5
+        in_eod_window = (now_et.hour == 15 and 50 <= now_et.minute <= 59)
 
-        # 2. Gold Nuggets (12:00 PM EST = 16:00-18:00 UTC)
-        if 16 <= current_hour <= 18 and self._last_scheduled_dispatch.get("gold_nuggets") != today_str:
-            res = PushNotifier.send_gold_nuggets_alert(config.discord_webhook_url, lang="en")
-            if res.get("success"):
-                self._last_scheduled_dispatch["gold_nuggets"] = today_str
-                dispatched.append("gold_nuggets")
+        dispatched: List[str] = []
+        if not (is_weekday and in_eod_window):
+            return {
+                "status": "ok",
+                "dispatched": dispatched,
+                "date": today_et,
+                "et_time": now_et.strftime("%H:%M"),
+            }
+
+        if self._last_scheduled_dispatch.get("eod_kanban") == today_et:
+            return {
+                "status": "ok",
+                "dispatched": dispatched,
+                "date": today_et,
+                "et_time": now_et.strftime("%H:%M"),
+            }
+
+        mkt_pref = (getattr(config, "eod_kanban_market", None) or "US").upper()
+        base_mkt = "CA" if mkt_pref == "CA" else "US"
+        regime = TooBusyEngine.evaluate_live_regime(
+            strategy_mode="TOO_BUSY_LONG_ONLY",
+            market=base_mkt,
+            lang="en",
+            use_live=True,
+        )
+        regime_hash = f"{regime.get('regime_code')}:{regime.get('target_long_pct')}:{regime.get('target_short_pct')}"
+        mode = (getattr(config, "eod_kanban_mode", None) or "DAILY_1550").upper()
+
+        if mode == "CHANGE_ONLY" and config.last_eod_regime_hash == regime_hash:
+            self._last_scheduled_dispatch["eod_kanban"] = today_et
+            return {
+                "status": "skipped_unchanged",
+                "dispatched": dispatched,
+                "date": today_et,
+                "regime_hash": regime_hash,
+            }
+
+        res = PushNotifier.send_eod_kanban_alert(
+            config.discord_webhook_url,
+            market=mkt_pref,
+            lang="en",
+            is_test=False,
+        )
+        if res.get("success"):
+            self._last_scheduled_dispatch["eod_kanban"] = today_et
+            config.last_eod_regime_hash = regime_hash
+            config.updated_at = get_utc_now()
+            session.add(config)
+            session.commit()
+            dispatched.append("eod_kanban")
 
         return {
             "status": "ok",
             "dispatched": dispatched,
-            "date": today_str,
-            "hour_utc": current_hour
+            "date": today_et,
+            "et_time": now_et.strftime("%H:%M"),
+            "regime_hash": regime_hash,
         }
 
     async def evaluate_scheduled_and_conditional_alerts(self, session: Session) -> Dict[str, Any]:

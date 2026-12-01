@@ -299,10 +299,9 @@ export interface Translations {
   discordEnableToggleDesc: string;
   discordTestChannelsTitle: string;
   discordTestChannelsSub: string;
-  discordTestMacroBtn: string;
   discordTestBuyBtn: string;
   discordTestSellBtn: string;
-  discordTestGoldBtn: string;
+  discordTestEodBtn: string;
   discordConnTestBtn: string;
   discordSaveConfigBtn: string;
   discordSavingBtn: string;
@@ -310,10 +309,9 @@ export interface Translations {
   discordSaveFailed: string;
   discordEnterUrlFirst: string;
   discordConnTestSuccess: string;
-  discordMacroSuccess: string;
   discordBuySuccess: string;
   discordSellSuccess: string;
-  discordGoldSuccess: string;
+  discordEodSuccess: string;
   discordDispatchFailed: string;
 
   // In-App Notification Center & Alerts
@@ -745,13 +743,12 @@ export const TRANSLATIONS: Record<LanguageMode, Translations> = {
     discordNotConfigured: "Not Configured",
     discordWebhookInputLabel: "Discord Webhook URL",
     discordEnableToggleTitle: "Enable Automatic Push Alerts",
-    discordEnableToggleDesc: "Dispatches embed cards when Macro Digest, Right Side Buy-In, Falsification Breaches, or Gold Nuggets triggers fire.",
-    discordTestChannelsTitle: "Test Dispatch Channels",
-    discordTestChannelsSub: "Click to send sample alert embed card to your Discord channel",
-    discordTestMacroBtn: "1. Macro Digest",
-    discordTestBuyBtn: "2. Right Side Buy-In",
-    discordTestSellBtn: "3. Falsification Breached",
-    discordTestGoldBtn: "4. Gold Nuggets",
+    discordEnableToggleDesc: "Dispatches high-signal cards for Watchlist Right-Side Buy-In, Holdings Exit & Profit Guard, and 15:50 EST EOD Kanban.",
+    discordTestChannelsTitle: "Action Channels & Preview Dispatch",
+    discordTestChannelsSub: "Toggle channels individually or send a labeled [TEST PREVIEW] card",
+    discordTestBuyBtn: "1. Watchlist Right-Side Buy",
+    discordTestSellBtn: "2. Holdings Exit & Profit Guard",
+    discordTestEodBtn: "3. EOD Kanban 15:50 EST",
     discordConnTestBtn: "Connection Test",
     discordSaveConfigBtn: "Save Configuration",
     discordSavingBtn: "Saving...",
@@ -759,10 +756,9 @@ export const TRANSLATIONS: Record<LanguageMode, Translations> = {
     discordSaveFailed: "Save failed:",
     discordEnterUrlFirst: "Please enter a valid Discord Webhook URL first.",
     discordConnTestSuccess: "Connection test alert sent! Check your Discord channel.",
-    discordMacroSuccess: "Daily Macro & Policy Digest alert sent to Discord!",
-    discordBuySuccess: "Bundled Buy-In alert (In Buy Zone + Right Side Batting Zone) sent to Discord!",
-    discordSellSuccess: "Thesis Falsification Threshold Breach alert sent to Discord!",
-    discordGoldSuccess: "Gold Nuggets Discovery alert sent to Discord!",
+    discordBuySuccess: "[TEST PREVIEW] Watchlist Right-Side Buy-In preview sent to Discord!",
+    discordSellSuccess: "[TEST PREVIEW] Holdings Exit & Profit Guard preview sent to Discord!",
+    discordEodSuccess: "[TEST PREVIEW] EOD Kanban 15:50 EST signal preview sent to Discord!",
     discordDispatchFailed: "Alert dispatch failed:",
 
     // In-App Notification Center & Alerts
@@ -794,10 +790,10 @@ export const TRANSLATIONS: Record<LanguageMode, Translations> = {
     navCoreModules: "Core Tools & Modules",
     navPreferences: "Preferences & Appearance",
     navQuickTabs: "Quick Jump Perspectives",
-    navWatchlistDesc: "Tracked tickers & live entry triggers",
-    navDiscordDesc: "Webhook alerts & automated push",
-    navValuationDesc: "Margin of Safety (MoS) & moving average anchors",
-    navCalcDesc: "80/20 Barbell & fractional Kelly sizing",
+    navWatchlistDesc: "Full-page 3-bucket ledger & inline price alerts",
+    navDiscordDesc: "Right-Side Buy, Holdings Exit & 15:50 EST EOD Kanban",
+    navValuationDesc: "Global Margin of Safety (MoS) & anchor mode",
+    navCalcDesc: "Beginner 3-step share sizer & risk guardrails",
     navCommandDesc: "Search universe & keyboard shortcuts",
     navCloseDrawer: "Close navigation drawer",
 
@@ -1195,13 +1191,12 @@ export const TRANSLATIONS: Record<LanguageMode, Translations> = {
     discordNotConfigured: "未配置",
     discordWebhookInputLabel: "Discord Webhook URL",
     discordEnableToggleTitle: "开启 Discord Webhook 自动推送",
-    discordEnableToggleDesc: "当宏观简报、右侧买入信号、证伪熔断破位或淘金潜力股条件触发时，自动推送富媒体 Embed 卡片。",
-    discordTestChannelsTitle: "测试推送通道",
-    discordTestChannelsSub: "点击测试发送对应警报 Embed",
-    discordTestMacroBtn: "1. 宏观简报",
-    discordTestBuyBtn: "2. 右侧买入汇总",
-    discordTestSellBtn: "3. 证伪熔断预警",
-    discordTestGoldBtn: "4. 淘金金矿股",
+    discordEnableToggleDesc: "仅推送 3 类高价值行动通知：自选股右侧买点、持仓止损/止盈守护、每日 15:50 EST 尾盘看板信号。",
+    discordTestChannelsTitle: "3 大高信噪比通道配置与预览",
+    discordTestChannelsSub: "支持分通道开关与发送带 [测试预览] 标记的试发卡片",
+    discordTestBuyBtn: "1. 自选右侧买点",
+    discordTestSellBtn: "2. 持仓离场与止盈",
+    discordTestEodBtn: "3. 尾盘看板 15:50",
     discordConnTestBtn: "连通性测试",
     discordSaveConfigBtn: "保存配置",
     discordSavingBtn: "保存中...",
@@ -1209,10 +1204,9 @@ export const TRANSLATIONS: Record<LanguageMode, Translations> = {
     discordSaveFailed: "保存失败:",
     discordEnterUrlFirst: "请先输入有效的 Discord Webhook URL。",
     discordConnTestSuccess: "连通性测试警报已发送！请检查您的 Discord 频道。",
-    discordMacroSuccess: "每日宏观经济与政策简报已发送至 Discord！",
-    discordBuySuccess: "自选股买入信号汇总（买入区间+右侧击球区确认）已发送至 Discord！",
-    discordSellSuccess: "投资假说证伪熔断破位告警已发送至 Discord！",
-    discordGoldSuccess: "淘金组合 (Gold Nuggets) 发现提醒已发送至 Discord！",
+    discordBuySuccess: "[测试预览] 自选股右侧买点通知已发送至 Discord！",
+    discordSellSuccess: "[测试预览] 持仓离场与止盈守护通知已发送至 Discord！",
+    discordEodSuccess: "[测试预览] 尾盘看板 15:50 EST 信号预览已发送至 Discord！",
     discordDispatchFailed: "警报发送失败:",
 
     // In-App Notification Center & Alerts
@@ -1244,10 +1238,10 @@ export const TRANSLATIONS: Record<LanguageMode, Translations> = {
     navCoreModules: "核心投研模块与工具",
     navPreferences: "工作台外观与偏好",
     navQuickTabs: "研报视角快速切换",
-    navWatchlistDesc: "已关注标的与实时买入信号",
-    navDiscordDesc: "Discord Webhook 实时推送通道",
-    navValuationDesc: "安全边际与技术均线锚点",
-    navCalcDesc: "80/20 哑铃与凯利仓位配比",
+    navWatchlistDesc: "全屏 3 桶账本与行内买卖提醒价编辑",
+    navDiscordDesc: "右侧买点、持仓离场守护与 15:50 尾盘看板",
+    navValuationDesc: "全局安全边际折扣 (MoS) 与均线锚点",
+    navCalcDesc: "新手 3 步股数计算与最大亏损防线",
     navCommandDesc: "全市场标的索引与快捷指令",
     navCloseDrawer: "关闭工作站导航",
 
@@ -1644,13 +1638,12 @@ export const TRANSLATIONS: Record<LanguageMode, Translations> = {
     discordNotConfigured: "未配置 (Not Configured)",
     discordWebhookInputLabel: "Discord Webhook URL",
     discordEnableToggleTitle: "开启 Discord Webhook 自动推送",
-    discordEnableToggleDesc: "当 Macro, Right Side Buy, Falsification Breach, & Gold Nuggets 条件触发时自动发送 Embed 卡片。",
-    discordTestChannelsTitle: "测试推送通道 (Test Channels)",
-    discordTestChannelsSub: "点击测试发送对应警报 Embed",
-    discordTestMacroBtn: "1. 宏观简报 (Macro)",
-    discordTestBuyBtn: "2. 右侧买入 (Right Side Buy)",
-    discordTestSellBtn: "3. 证伪熔断 (Falsification)",
-    discordTestGoldBtn: "4. 淘金组合 (Gold Nuggets)",
+    discordEnableToggleDesc: "仅推送 3 类行动信号 (Right-Side Buy, Holdings Exit Guard, 15:50 EST EOD Kanban).",
+    discordTestChannelsTitle: "3 大行动推送通道 (Action Channels)",
+    discordTestChannelsSub: "支持独立开关与发送 [测试预览 / TEST PREVIEW] 卡片",
+    discordTestBuyBtn: "1. 右侧买入 (Buy-In)",
+    discordTestSellBtn: "2. 持仓离场与止盈 (Exit Guard)",
+    discordTestEodBtn: "3. 尾盘看板 (15:50 EOD)",
     discordConnTestBtn: "连通性测试 (Conn Test)",
     discordSaveConfigBtn: "保存配置 (Save)",
     discordSavingBtn: "保存中...",
@@ -1658,10 +1651,9 @@ export const TRANSLATIONS: Record<LanguageMode, Translations> = {
     discordSaveFailed: "保存失败:",
     discordEnterUrlFirst: "请先输入有效的 Discord Webhook URL。",
     discordConnTestSuccess: "连通性测试警报已发送！请检查 Discord 频道。",
-    discordMacroSuccess: "每日宏观简报已发送至 Discord！",
-    discordBuySuccess: "自选股买入信号汇总 (Buy Zone + Right Side Batting Zone) 已发送至 Discord！",
-    discordSellSuccess: "投资假说证伪熔断告警 (Thesis Falsification Breached) 已发送至 Discord！",
-    discordGoldSuccess: "Gold Nuggets 发现提醒已发送至 Discord！",
+    discordBuySuccess: "[TEST PREVIEW] 自选股右侧买点通知已发送至 Discord！",
+    discordSellSuccess: "[TEST PREVIEW] 持仓离场与止盈守护通知已发送至 Discord！",
+    discordEodSuccess: "[TEST PREVIEW] 尾盘看板 15:50 EST 信号预览已发送至 Discord！",
     discordDispatchFailed: "警报发送失败:",
 
     // In-App Notification Center & Alerts
@@ -1693,10 +1685,10 @@ export const TRANSLATIONS: Record<LanguageMode, Translations> = {
     navCoreModules: "核心投研模块与工具 (Core Modules)",
     navPreferences: "工作台外观与偏好 (Preferences)",
     navQuickTabs: "研报视角快速切换 (Quick Jump)",
-    navWatchlistDesc: "已关注标的与实时买入信号 (Watchlist & Triggers)",
-    navDiscordDesc: "Discord Webhook 实时推送通道 (Push Channel)",
-    navValuationDesc: "安全边际与技术均线锚点 (MoS & Anchors)",
-    navCalcDesc: "80/20 哑铃与凯利仓位配比 (Kelly & Barbell)",
+    navWatchlistDesc: "全屏 3 桶台账与行内目标价 (Full-Page Ledger)",
+    navDiscordDesc: "右侧买点、持仓守护与 15:50 EOD 信号",
+    navValuationDesc: "全局安全边际与均线锚点 (Global MoS & Anchors)",
+    navCalcDesc: "新手 3 步股数计算与风控 (3-Step Share Sizer)",
     navCommandDesc: "全市场标的索引与快捷指令 (Command Palette)",
     navCloseDrawer: "关闭工作站导航 (Close Drawer)",
 

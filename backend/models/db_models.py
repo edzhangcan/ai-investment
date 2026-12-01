@@ -92,6 +92,12 @@ class PushAlertConfigDB(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     discord_webhook_url: Optional[str] = Field(default=None)
     is_discord_enabled: bool = Field(default=False)
+    enable_buy_alerts: bool = Field(default=True)
+    enable_exit_alerts: bool = Field(default=True)
+    enable_eod_kanban_alerts: bool = Field(default=True)
+    eod_kanban_mode: str = Field(default="DAILY_1550")      # "DAILY_1550" | "CHANGE_ONLY"
+    eod_kanban_market: str = Field(default="US")            # "US" | "CA" | "BOTH"
+    last_eod_regime_hash: Optional[str] = Field(default=None)
     updated_at: datetime = Field(default_factory=get_utc_now)
 
 class RecommendationSnapshotDB(SQLModel, table=True):

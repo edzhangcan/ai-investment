@@ -49,9 +49,9 @@ import { MacroDashboardResponse, StockAnalysisResponse, StockBucket, StockTracki
 
 // Code Splitting & Lazy-Loaded Modals / Viewers
 const NavigationDrawer = lazy(() => import('./components/NavigationDrawer').then(m => ({ default: m.NavigationDrawer })));
-const WatchlistDrawer = lazy(() => import('./components/WatchlistDrawer').then(m => ({ default: m.WatchlistDrawer })));
+const WatchlistAlertsView = lazy(() => import('./components/WatchlistAlertsView').then(m => ({ default: m.WatchlistAlertsView })));
+const PositionSizingView = lazy(() => import('./components/PositionSizingView').then(m => ({ default: m.PositionSizingView })));
 const CommandPalette = lazy(() => import('./components/CommandPalette').then(m => ({ default: m.CommandPalette })));
-const PortfolioCalculator = lazy(() => import('./components/PortfolioCalculator').then(m => ({ default: m.PortfolioCalculator })));
 const DiscordAlertSettingsModal = lazy(() => import('./components/DiscordAlertSettingsModal').then(m => ({ default: m.DiscordAlertSettingsModal })));
 const ValuationSettingsModal = lazy(() => import('./components/ValuationSettingsModal').then(m => ({ default: m.ValuationSettingsModal })));
 const ExportMemoModal = lazy(() => import('./components/ExportMemoModal').then(m => ({ default: m.ExportMemoModal })));
@@ -64,16 +64,38 @@ const PricingChart = lazy(() => import('./components/PricingChart').then(m => ({
 const DebateArena = lazy(() => import('./components/DebateArena').then(m => ({ default: m.DebateArena })));
 const TooBusyView = lazy(() => import('./components/TooBusyView').then(m => ({ default: m.TooBusyView })));
 
+export type ResearchTab = 'macro' | 'news' | 'picks' | 'stock' | 'toobusy';
+export type WorkspaceTab = ResearchTab | 'watchlist' | 'sizing';
+
 export const App: React.FC = () => {
   const { t, language } = useLanguage();
 
-  const [activeTab, setActiveTab] = useState<'macro' | 'news' | 'picks' | 'stock' | 'toobusy'>(() => {
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const tab = params.get('tab');
-      if (tab === 'news' || tab === 'picks' || tab === 'stock' || tab === 'macro' || tab === 'toobusy') return tab;
+      if (
+        tab === 'news' ||
+        tab === 'picks' ||
+        tab === 'stock' ||
+        tab === 'macro' ||
+        tab === 'toobusy' ||
+        tab === 'watchlist' ||
+        tab === 'sizing'
+      ) {
+        return tab;
+      }
     }
     return 'macro';
+  });
+  const lastResearchTabRef = useRef<ResearchTab>('macro');
+  const [sizingTicker, setSizingTicker] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const tParam = params.get('ticker');
+      if (tParam) return tParam.toUpperCase();
+    }
+    return 'NVDA';
   });
   const [ticker, setTicker] = useState<string>(() => {
     if (typeof window !== 'undefined') {
@@ -92,9 +114,7 @@ export const App: React.FC = () => {
     return 'NVDA';
   });
   const [isNavDrawerOpen, setIsNavDrawerOpen] = useState<boolean>(false);
-  const [isWatchlistOpen, setIsWatchlistOpen] = useState<boolean>(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
-  const [isPortfolioCalculatorOpen, setIsPortfolioCalculatorOpen] = useState<boolean>(false);
   const [isDiscordModalOpen, setIsDiscordModalOpen] = useState<boolean>(false);
   const [isValuationSettingsOpen, setIsValuationSettingsOpen] = useState<boolean>(false);
   const [isExportMemoModalOpen, setIsExportMemoModalOpen] = useState<boolean>(false);
@@ -227,18 +247,33 @@ export const App: React.FC = () => {
     if (activeTab === 'stock') {
       loadStock(ticker);
     }
-  }, [activeTab, language]);
+    if (activeTab !== 'watchlist' && activeTab !== 'sizing') {
+      lastResearchTabRef.current = activeTab;
+    }
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', activeTab);
+      if (activeTab === 'stock') url.searchParams.set('ticker', ticker);
+      if (activeTab === 'sizing') url.searchParams.set('ticker', sizingTicker);
+      window.history.replaceState({}, '', url.toString());
+    }
+  }, [activeTab, language, ticker, sizingTicker]);
+
+  const handleOpenSizingForTicker = (sym?: string) => {
+    const clean = (sym || ticker || 'NVDA').toUpperCase();
+    setSizingTicker(clean);
+    setActiveTab('sizing');
+  };
 
   // Global Keyboard Shortcuts: Esc to close any open modal/drawer, Ctrl+K/Cmd+K for Command Palette
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setIsNavDrawerOpen(false);
-        setIsWatchlistOpen(false);
         setIsCommandPaletteOpen(false);
-        setIsPortfolioCalculatorOpen(false);
         setIsDiscordModalOpen(false);
         setIsExportMemoModalOpen(false);
+        setIsValuationSettingsOpen(false);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setIsCommandPaletteOpen((prev) => !prev);
@@ -308,8 +343,26 @@ export const App: React.FC = () => {
               </button>
             </form>
 
-            {/* Right Controls: Notification Centre, Language & Theme Switchers */}
+            {/* Right Controls: Watchlist Quick Jump, Notification Centre, Language & Theme Switchers */}
             <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setActiveTab('watchlist')}
+                title={t.watchlistTitle}
+                className={`h-9 px-2.5 rounded border text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  activeTab === 'watchlist'
+                    ? 'bg-brand-bg border-brand text-brand'
+                    : 'bg-surface border-border-subtle hover:border-brand text-content-secondary hover:text-content-primary'
+                }`}
+              >
+                <Star className="w-3.5 h-3.5 text-warning fill-warning" />
+                <span className="hidden sm:inline">{language === 'zh' ? '自选' : 'Watchlist'}</span>
+                {watchlistSymbols.size > 0 && (
+                  <span className="min-w-[18px] h-[18px] px-1 flex items-center justify-center bg-brand text-white text-xs font-mono font-semibold rounded-[4px]">
+                    {watchlistSymbols.size}
+                  </span>
+                )}
+              </button>
               <NotificationCenter onSelectTicker={handleSelectRecommendedStock} />
               <LanguageSelector />
               <ThemeToggle />
@@ -464,7 +517,7 @@ export const App: React.FC = () => {
           <Suspense fallback={<div className="prism-card p-8 text-center text-sm text-content-muted">Loading module...</div>}>
             <NewsPortfolioAnalysis
               onSelectTicker={handleSelectRecommendedStock}
-              onOpenWatchlistDrawer={() => setIsWatchlistOpen(true)}
+              onOpenWatchlistDrawer={() => setActiveTab('watchlist')}
               watchlistCount={watchlistSymbols.size}
             />
           </Suspense>
@@ -621,6 +674,16 @@ export const App: React.FC = () => {
                               >
                                 <Compass className="w-3.5 h-3.5 text-positive" />
                                 <span>{language === 'zh' ? '投前自省' : 'Soul Check'}</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => handleOpenSizingForTicker(sym)}
+                                className="h-8 px-3 bg-surface border border-border-subtle hover:border-brand text-content-primary hover:text-brand rounded text-xs font-medium transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                                title={language === 'zh' ? '计算该标的建议股数与止损风险' : 'Calculate Position Size & Max Loss'}
+                              >
+                                <Calculator className="w-3.5 h-3.5 text-positive" />
+                                <span>{language === 'zh' ? '计算仓位' : 'Size Position'}</span>
                               </button>
                             </div>
                           );
@@ -846,51 +909,56 @@ export const App: React.FC = () => {
           </Suspense>
         )}
 
+        {/* FULL-PAGE WORKSPACE 1: PORTFOLIO, WATCHLIST & PRICE ALERTS HUB */}
+        {activeTab === 'watchlist' && (
+          <Suspense fallback={<div className="prism-card p-8 text-center text-sm text-content-muted">Loading Watchlist &amp; Alerts Hub...</div>}>
+            <WatchlistAlertsView
+              onSelectStock={handleSelectRecommendedStock}
+              onOpenSizing={(sym) => handleOpenSizingForTicker(sym)}
+              onOpenDiscord={() => setIsDiscordModalOpen(true)}
+              onOpenValuationSettings={() => setIsValuationSettingsOpen(true)}
+              onBackToResearch={() => setActiveTab(lastResearchTabRef.current)}
+              onWatchlistChange={fetchWatchlistSymbols}
+            />
+          </Suspense>
+        )}
+
+        {/* FULL-PAGE WORKSPACE 2: BEGINNER POSITION SIZING & RISK PLANNER */}
+        {activeTab === 'sizing' && (
+          <Suspense fallback={<div className="prism-card p-8 text-center text-sm text-content-muted">Loading Position Sizing &amp; Risk Planner...</div>}>
+            <PositionSizingView
+              initialTicker={sizingTicker}
+              onSelectStock={handleSelectRecommendedStock}
+              onBackToResearch={() => setActiveTab(lastResearchTabRef.current)}
+              onWatchlistChange={fetchWatchlistSymbols}
+            />
+          </Suspense>
+        )}
+
         {/* Suspended Lazy Modals & Drawers */}
         <Suspense fallback={null}>
-          {/* Responsive Left-Side Navigation Drawer (Workstation Hub) */}
+          {/* Streamlined Left-Side Hamburger Workstation Hub (PL-738.1) */}
           <NavigationDrawer
             isOpen={isNavDrawerOpen}
             onClose={() => setIsNavDrawerOpen(false)}
-            onOpenWatchlist={() => setIsWatchlistOpen(true)}
+            onOpenWatchlist={() => setActiveTab('watchlist')}
+            onOpenCalculator={() => handleOpenSizingForTicker(ticker)}
             onOpenDiscord={() => setIsDiscordModalOpen(true)}
             onOpenValuationSettings={() => setIsValuationSettingsOpen(true)}
-            onOpenCalculator={() => setIsPortfolioCalculatorOpen(true)}
-            onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
             activeTab={activeTab}
-            onSelectTab={setActiveTab}
-            currentTicker={ticker}
             watchlistCount={watchlistSymbols.size}
-            macroCountry={macroCountry}
-            onSelectMacroCountry={(country) => {
-              setMacroCountry(country);
-            }}
           />
 
-          {/* Command Palette Modal */}
+          {/* Command Palette Modal (Still accessible via Ctrl+K) */}
           <CommandPalette
             isOpen={isCommandPaletteOpen}
             onClose={() => setIsCommandPaletteOpen(false)}
+            onOpenWatchlist={() => setActiveTab('watchlist')}
             onSelectTicker={(sym) => {
               setTicker(sym);
               setSearchInput(sym);
               setActiveTab('stock');
             }}
-          />
-
-          {/* Watchlist Drawer */}
-          <WatchlistDrawer
-            isOpen={isWatchlistOpen}
-            onClose={() => setIsWatchlistOpen(false)}
-            onSelectStock={(sym) => handleSelectRecommendedStock(sym)}
-            onWatchlistChange={fetchWatchlistSymbols}
-          />
-
-          {/* Portfolio Sizing Calculator Modal */}
-          <PortfolioCalculator
-            isOpen={isPortfolioCalculatorOpen}
-            onClose={() => setIsPortfolioCalculatorOpen(false)}
-            onSelectStock={(sym) => handleSelectRecommendedStock(sym)}
           />
 
           {/* Discord Push Alert Settings Modal */}

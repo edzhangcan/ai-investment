@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Briefcase, Calendar, DollarSign, ShieldAlert, Check, Layers, TrendingUp } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { setStockBucketApi } from '../api/client';
@@ -12,6 +12,7 @@ interface BuyInHoldingModalProps {
   currentPrice: number;
   existingShares?: number;
   existingBuyInPrice?: number;
+  initialShares?: number;
   onSuccess?: (item: StockTrackingItem) => void;
 }
 
@@ -23,6 +24,7 @@ export const BuyInHoldingModal: React.FC<BuyInHoldingModalProps> = ({
   currentPrice,
   existingShares,
   existingBuyInPrice,
+  initialShares,
   onSuccess
 }) => {
   const { t } = useLanguage();
@@ -32,9 +34,15 @@ export const BuyInHoldingModal: React.FC<BuyInHoldingModalProps> = ({
 
   const [buyPrice, setBuyPrice] = useState<string>(currentPrice > 0 ? currentPrice.toString() : '');
   const [buyDate, setBuyDate] = useState<string>(todayStr);
-  const [shares, setShares] = useState<string>('10');
+  const [shares, setShares] = useState<string>(initialShares && initialShares > 0 ? String(initialShares) : '10');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (currentPrice > 0) setBuyPrice(currentPrice.toString());
+    if (initialShares && initialShares > 0) setShares(String(initialShares));
+  }, [isOpen, currentPrice, initialShares]);
 
   if (!isOpen) return null;
 

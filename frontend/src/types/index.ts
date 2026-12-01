@@ -865,6 +865,12 @@ export interface AddWatchlistPayload {
 export interface PushAlertConfigResponse {
   discord_webhook_url?: string | null;
   is_discord_enabled: boolean;
+  enable_buy_alerts?: boolean;
+  enable_exit_alerts?: boolean;
+  enable_eod_kanban_alerts?: boolean;
+  eod_kanban_mode?: 'DAILY_1550' | 'CHANGE_ONLY' | string;
+  eod_kanban_market?: 'US' | 'CA' | 'BOTH' | string;
+  last_eod_regime_hash?: string | null;
   status?: string;
 }
 
