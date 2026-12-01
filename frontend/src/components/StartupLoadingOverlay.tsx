@@ -94,7 +94,7 @@ export const StartupLoadingOverlay: React.FC<StartupLoadingOverlayProps> = ({ is
   const displayPercent = Math.round(progress);
 
   return (
-    <div className="prism-modal-backdrop z-50 p-4 font-editorial">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 font-editorial transition-opacity duration-150">
       <div className="relative w-full max-w-lg mx-4 prism-modal-content border border-border-ink p-7 transition-colors duration-150">
         {/* Header */}
         <div className="flex items-center gap-3 mb-5 pb-3 border-b-2 border-border-ink">
