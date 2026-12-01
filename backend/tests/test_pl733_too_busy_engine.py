@@ -337,3 +337,201 @@ def test_s3_golden_cross_shakeout_closing_settlement_buffer():
     assert sub_map_du["S7"]["status"] == "GUARDRAIL_BLOCKED"
 
 
+def test_pl737_ema10_and_rvol10_feature_computation():
+    """TC-737-01: Verifies EMA_10 and RVol_10 calculations inside compute_index_features."""
+    bars = TooBusyEngine.get_ndx_daily_bars(use_live=False)
+    closes = [b[1] for b in bars[-300:]]
+    feat = TooBusyEngine.compute_index_features(closes)
+
+    expected_ema = round(TooBusyEngine._compute_ema_series(closes, 10)[-1], 2)
+    expected_rvol = round(TooBusyEngine._compute_rvol_series(closes, 10)[-1], 2)
+    assert abs(feat["ema_10"] - expected_ema) <= 0.01
+    assert abs(feat["rvol_10_pct"] - expected_rvol) <= 0.01
+    assert feat["rvol_10_pct"] >= 0.0
+    assert feat["is_above_ema_10"] is (feat["current_close"] > feat["ema_10"])
+
+
+def test_pl737_s4_ema10_continuation_bridge_nov30_scenario():
+    """TC-737-02: Nov 30 Golden-Cross momentum above EMA_10 with RVol_10 <= 52% holds +30% TQQQ."""
+    nov30_features = {
+        "current_close": 27065.43,
+        "previous_close": 26726.39,
+        "day_change_pts": 339.04,
+        "ema_10": 26759.15,
+        "sma_20": 27207.14,
+        "sma_50": 28958.22,
+        "sma_250": 27575.87,
+        "ext_50_pct": -6.54,
+        "ext_250_pct": -1.85,
+        "roc_1_pct": 1.27,
+        "roc_5_pct": 8.14,
+        "roc_10_pct": -3.14,
+        "roc_20_pct": -7.80,
+        "d_roc_5_pct": 18.57,
+        "z_bb_20": -0.16,
+        "rsi_5": 57.20,
+        "rsi_10": 48.36,
+        "rvol_10_pct": 51.0,
+        "is_above_250d": False,
+        "is_above_50d": False,
+        "is_above_20d": False,
+        "is_above_ema_10": True,
+    }
+    res = TooBusyEngine.evaluate_from_features(nov30_features, strategy_mode="TOO_BUSY_LONG_ONLY", market="US")
+    assert res["regime_code"] == "GOLDEN_CROSS_REBOUND_BRIDGE"
+    assert res["target_long_pct"] == 30.0
+    assert res["target_short_pct"] == 0.0
+    assert res["target_cash_pct"] == 70.0
+    s4 = next(s for s in res["sub_strategies"] if s["id"] == "S4")
+    assert s4["status"] == "ACTIVE"
+    assert s4["weight_pct"] == 30.0
+    assert "BRIDGE ON" in s4["tag_label_en"]
+
+
+def test_pl737_s4_20d_reclaim_bridge_dec01_scenario():
+    """TC-737-03: Dec 1 Golden-Cross 20D SMA reclaim with RVol_10 <= 52% scales bridge to +40% TQQQ."""
+    dec01_features = {
+        "current_close": 27408.73,
+        "previous_close": 27065.43,
+        "day_change_pts": 343.30,
+        "ema_10": 26869.00,
+        "sma_20": 27179.35,
+        "sma_50": 28897.25,
+        "sma_250": 27583.38,
+        "ext_50_pct": -5.15,
+        "ext_250_pct": -0.63,
+        "roc_1_pct": 1.27,
+        "roc_5_pct": 2.57,
+        "roc_10_pct": 1.50,
+        "roc_20_pct": -6.00,
+        "d_roc_5_pct": 4.23,
+        "z_bb_20": 0.45,
+        "rsi_5": 62.90,
+        "rsi_10": 51.60,
+        "rvol_10_pct": 49.5,
+        "is_above_250d": False,
+        "is_above_50d": False,
+        "is_above_20d": True,
+        "is_above_ema_10": True,
+    }
+    res = TooBusyEngine.evaluate_from_features(dec01_features, strategy_mode="TOO_BUSY_LONG_ONLY", market="US")
+    assert res["regime_code"] == "GOLDEN_CROSS_REBOUND_BRIDGE"
+    assert res["target_long_pct"] == 40.0
+    assert res["target_cash_pct"] == 60.0
+    s4 = next(s for s in res["sub_strategies"] if s["id"] == "S4")
+    assert s4["weight_pct"] == 40.0
+    assert "BRIDGE ON → 40% TQQQ" == s4["tag_label_en"]
+
+
+def test_pl737_vol_gate_blocks_crash_whipsaw_mar2020_scenario():
+    """TC-737-04: Crash-level RVol_10 > 52% blocks bridge and stays 100% in T-Bills."""
+    crash_features = {
+        "current_close": 7897.13,
+        "previous_close": 7550.00,
+        "day_change_pts": 347.13,
+        "ema_10": 7551.47,
+        "sma_20": 7877.54,
+        "sma_50": 8700.00,
+        "sma_250": 8056.61,
+        "ext_50_pct": -9.23,
+        "ext_250_pct": -1.98,
+        "roc_1_pct": 4.60,
+        "roc_5_pct": 8.35,
+        "roc_10_pct": 1.20,
+        "roc_20_pct": -14.00,
+        "d_roc_5_pct": 8.01,
+        "z_bb_20": 0.10,
+        "rsi_5": 55.00,
+        "rsi_10": 51.30,
+        "rvol_10_pct": 63.3,
+        "is_above_250d": False,
+        "is_above_50d": False,
+        "is_above_20d": True,
+        "is_above_ema_10": True,
+    }
+    res = TooBusyEngine.evaluate_from_features(crash_features, strategy_mode="TOO_BUSY_LONG_ONLY", market="US")
+    assert res["regime_code"] == "BEAR_CASH_SHIELD"
+    assert res["target_long_pct"] == 0.0
+    assert res["target_cash_pct"] == 100.0
+    s4 = next(s for s in res["sub_strategies"] if s["id"] == "S4")
+    assert s4["status"] == "VOL_BLOCKED"
+    assert s4["tag_label_en"] == "VOL BLOCK (>52% RVol)"
+
+    guide = TooBusyEngine.build_beginner_decision_guide(res)
+    rationale = guide["proposal_rationale"]
+    assert "63.3%" in rationale["metric_drivers"][1]["why_en"]
+    assert "63.3%" in rationale["metric_drivers"][1]["why_zh"]
+
+
+def test_pl737_death_cross_never_triggers_rebound_bridge():
+    """TC-737-05: Strict Golden-Cross-only scope keeps bridge disabled in Death Crosses."""
+    death_cross_features = {
+        "current_close": 27400.0,
+        "ema_10": 26800.0,
+        "sma_20": 27100.0,
+        "sma_50": 26000.0,
+        "sma_250": 27500.0,
+        "ext_50_pct": 5.38,
+        "ext_250_pct": -0.36,
+        "roc_1_pct": 1.5,
+        "roc_5_pct": 4.0,
+        "roc_10_pct": 3.0,
+        "roc_20_pct": -4.0,
+        "d_roc_5_pct": 5.0,
+        "z_bb_20": 0.6,
+        "rsi_5": 60.0,
+        "rsi_10": 52.0,
+        "rvol_10_pct": 25.0,
+    }
+    scores = TooBusyEngine._score_sub_strategies(death_cross_features, "TOO_BUSY_LONG_ONLY")
+    assert scores["s4_bridge_tier"] is None
+    assert scores["s4_vol_blocked"] is False
+    assert scores["s4_weight"] == 0.0
+    # Close > 50D with roc_10 > 0 triggers S1 (+30%) + S2 (+30%), not S4 bridge
+    assert scores["s1_weight"] == 30.0
+    assert scores["s2_weight"] == 30.0
+
+    below_50d_dc = dict(death_cross_features, sma_50=27450.0, sma_250=27500.0, current_close=27300.0)
+    scores_dc_below = TooBusyEngine._score_sub_strategies(below_50d_dc, "TOO_BUSY_LONG_ONLY")
+    assert scores_dc_below["target_long_pct"] == 0.0
+    assert scores_dc_below["s4_weight"] == 0.0
+    assert scores_dc_below["s4_bridge_tier"] is None
+
+
+def test_pl737_no_double_stack_when_s3_active():
+    """TC-737-06: S4 bridge never double-stacks atop an already-active S3 allocation."""
+    s3_active_features = {
+        "current_close": 27000.0,
+        "ema_10": 26750.0,
+        "sma_20": 26900.0,
+        "sma_50": 28900.0,
+        "sma_250": 27500.0,
+        "ext_50_pct": -6.57,
+        "ext_250_pct": -1.82,
+        "roc_1_pct": 1.2,
+        "roc_5_pct": 3.0,
+        "roc_10_pct": -2.0,
+        "roc_20_pct": -5.0,
+        "d_roc_5_pct": 5.0,
+        "z_bb_20": 0.2,
+        "rsi_5": 48.0,
+        "rsi_10": 44.0,
+        "rvol_10_pct": 35.0,
+    }
+    scores = TooBusyEngine._score_sub_strategies(s3_active_features, "TOO_BUSY_LONG_ONLY")
+    assert scores["s3_weight"] == 40.0
+    assert scores["s4_weight"] == 0.0
+    assert scores["s4_bridge_tier"] is None
+    assert scores["target_long_pct"] == 40.0
+
+
+def test_pl737_backtest_parity_and_non_regression():
+    """TC-737-08: Both LONG_ONLY and DUAL deterministic backtests integrate EMA_10 & RVol_10 cleanly."""
+    bt_lo = TooBusyEngine.run_backtest(horizon="16Y_POST_2010", strategy_mode="TOO_BUSY_LONG_ONLY", use_live=False)
+    bt_du = TooBusyEngine.run_backtest(horizon="16Y_POST_2010", strategy_mode="TOO_BUSY_DUAL", use_live=False)
+    assert bt_lo["realistic_net_cagr_pct"] > 0.0
+    assert bt_du["realistic_net_cagr_pct"] > 0.0
+    assert bt_lo["trades_per_year"] > 0.0
+    assert bt_du["trades_per_year"] > 0.0
+
+

@@ -1178,6 +1178,7 @@ export interface TooBusyRegimeResponse {
     current_close: number;
     previous_close?: number;
     day_change_pts?: number;
+    ema_10?: number;
     sma_20: number;
     sma_50: number;
     sma_250: number;
@@ -1191,9 +1192,11 @@ export interface TooBusyRegimeResponse {
     z_bb_20: number;
     rsi_5: number;
     rsi_10: number;
+    rvol_10_pct?: number;
     is_above_250d: boolean;
     is_above_50d: boolean;
     is_above_20d: boolean;
+    is_above_ema_10?: boolean;
   };
   sub_strategies: TooBusySubStrategyItem[];
   live_etf_prices: Record<string, number>;
