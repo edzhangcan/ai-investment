@@ -462,15 +462,15 @@
     "favor_explanation_zh": "精准定性资产最有利：绝不把周期股误当成长股死扛，也绝不把纯投机题材当成百年老店重仓，因材施策才能稳健盈利。"
   },
   "TooBusyStrategy": {
-    "term_en": "Long-Only 3x Growth + Safe T-Bill Cash Shield (Core <$10K Strategy)",
-    "term_zh": "3倍顺势做多 + 国债现金护盾 (新手首选 <$10K 主策略)",
-    "definition_en": "Our recommended core strategy for <$10,000 accounts: holds leveraged Nasdaq growth (TQQQ or HQU.TO) during confirmed uptrends, trims early when speed slows down, and parks 100% in safe government Treasury Bills (SGOV or CASH.TO) during market downturns—never using risky shorting.",
-    "definition_zh": "专为 <$10,000 账户打造的核心策略：在纳指确认为健康上升趋势时持有杠杆成长 ETF (TQQQ 或 HQU.TO)，过热减速时提前减仓锁利，下跌熊市时 100% 转入安全国债或高息现金 ETF (SGOV 或 CASH.TO)，绝不触碰高风险反向做空。",
+    "term_en": "Long-Only 3x Growth + Safe T-Bill Cash Shield (Core Strategy)",
+    "term_zh": "3倍顺势做多 + 国债现金护盾 (核心稳健主策略)",
+    "definition_en": "Our recommended core strategy for busy systematic investors: holds leveraged Nasdaq growth (TQQQ or TQQQ.TO) during confirmed uptrends, trims early when speed slows down, and parks 100% in safe government Treasury Bills (SGOV or CASH.TO) during market downturns—never using risky shorting.",
+    "definition_zh": "专为忙碌波段投资者打造的核心策略：在纳指确认为健康上升趋势时持有杠杆成长 ETF (TQQQ 或 TQQQ.TO)，过热减速时提前减仓锁利，下跌熊市时 100% 转入安全国债或高息现金 ETF (SGOV 或 CASH.TO)，绝不触碰高风险反向做空。",
     "analogy_en": "Driving on the highway in sunny weather to reach your destination faster, and pulling into a warm, interest-paying rest stop whenever a winter blizzard hits.",
     "analogy_zh": "就像天气晴朗时在高速公路顺畅巡航，遇到暴风雪路面结冰时立刻驶入温暖且能领利息的高速服务区休息，等天晴再出发。",
     "favor_direction": "regime_aligned",
-    "favor_explanation_en": "Achieves higher long-term return (+28.66% CAGR from 2010–2026) and lower drawdown (-47.87%) than dual long/short trading because it eliminates bear-market short-squeeze wipeouts.",
-    "favor_explanation_zh": "2010–2026 实盘周期内年化收益 (+28.66%) 与回撤控制 (-47.87%) 均优于多空双工模式，彻底消除了熊市暴力反弹轧空风险。"
+    "favor_explanation_en": "Achieves strong long-term return with lower drawdown than dual long/short trading because it eliminates bear-market short-squeeze wipeouts.",
+    "favor_explanation_zh": "长期复利表现优异且回撤控制稳健，彻底消除了熊市暴力反弹轧空风险。"
   },
   "NDXIndex": {
     "term_en": "Nasdaq-100 Index (^NDX — The Underlying Signal Thermometer)",
@@ -484,10 +484,10 @@
     "favor_explanation_zh": "当 ^NDX 同时站稳 50日 与 250日均线上方时，代表大级别牛市趋势健康，适合持有进攻多头仓位。"
   },
   "TQQQ_ETF": {
-    "term_en": "TQQQ / HQU.TO (Leveraged Nasdaq-100 Growth ETF)",
-    "term_zh": "TQQQ / HQU.TO (纳指100杠杆进攻多头 ETF)",
-    "definition_en": "An exchange-traded fund designed to return 3x (TQQQ in US) or 2x (HQU.TO in Canada) the single-day percentage move of the Nasdaq-100 Index. Used as our growth engine only when the trend is favorable.",
-    "definition_zh": "追踪纳斯达克100指数单日涨幅 3倍（美股 TQQQ）或 2倍（加股 HQU.TO）的杠杆进攻型 ETF。仅在趋势明确向上或触发极端超卖反弹信号时持有。",
+    "term_en": "TQQQ / TQQQ.TO (3x Leveraged Nasdaq-100 Growth ETF)",
+    "term_zh": "TQQQ / TQQQ.TO (纳指100 3倍杠杆进攻多头 ETF)",
+    "definition_en": "An exchange-traded fund designed to return 3x (US TQQQ USD or Canada BetaPro TQQQ.TO CAD; 2x alternative QQU.TO) the single-day percentage move of the Nasdaq-100 Index. Used as our growth engine only when the trend is favorable.",
+    "definition_zh": "追踪纳斯达克100指数单日涨幅 3倍（美股 TQQQ 或加股 BetaPro TQQQ.TO 加元原生 ETF；另有 2倍 QQU.TO）的杠杆进攻型 ETF。仅在趋势明确向上或触发极端超卖反弹信号时持有。",
     "analogy_en": "A 3-speed turbo e-bike: it climbs sunny hills three times faster than a regular bike, but you must step off it before going down a steep icy cliff.",
     "analogy_zh": "就像一辆 3 倍动力的涡轮助力车：上坡顺风时速度是普通自行车的 3 倍，但遇到结冰下坡路段前必须提前下车推行。",
     "favor_direction": "uptrend_only",
@@ -590,8 +590,8 @@
     "analogy_en": "Checking into a hotel at 3:50 PM and checking out the next afternoon at 3:50 PM counts as a legitimate 1-night stay—never an hourly same-day turnover penalty.",
     "analogy_zh": "就像下午 3:50 办理酒店入住、第二天下午 3:50 退房，属于标准的隔夜住宿，绝不会触发‘当日频繁进出罚款’。",
     "favor_direction": "always_exempt",
-    "favor_explanation_en": "Makes the strategy 100% usable for tiny portfolios ($1,000 to $10,000) without ever getting locked by a broker PDT freeze.",
-    "favor_explanation_zh": "让 $1,000 至 $10,000 的小微资金账户彻底摆脱券商 $25,000 门槛束缚，零违规风险。"
+    "favor_explanation_en": "Makes the strategy 100% usable for smaller portfolios under $25,000 without ever getting locked by a broker PDT freeze.",
+    "favor_explanation_zh": "让低于 $25,000 门槛的常规账户彻底摆脱券商 PDT 日内交易限制束缚，零违规风险。"
   },
   "Hysteresis_Band": {
     "term_en": "10% Hysteresis Rebalance Filter (Anti-Churn Deadband)",
@@ -616,10 +616,10 @@
     "favor_explanation_zh": "让你看清扣除每年真实杠杆借贷成本后，纯多头 TQQQ + SGOV 在 2010–2026 依然实现了 +28.66% 的硬核真实净年化回报。"
   },
   "SQQQ_ETF": {
-    "term_en": "SQQQ / HQD.TO (Inverse Bear Attack ETF with RSI >= 30 Safety Floor)",
-    "term_zh": "SQQQ / HQD.TO (纳指反向做空进攻 ETF • 含 RSI >= 30 防轧空底线)",
-    "definition_en": "An inverse leveraged ETF designed to return -3x (SQQQ in US) or -2x (HQD.TO in Canada) the single-day move of the Nasdaq-100—rising when the market drops. In our Dual Bull & Bear Attack mode, SQQQ is capped at 50%–80% during confirmed bear breakdowns (<50D & <250D SMA) and automatically exits if RSI(10) drops below 30 to avoid violent bear-market short squeezes.",
-    "definition_zh": "追踪纳斯达克100指数单日反向 -3倍（美股 SQQQ）或 -2倍（加股 HQD.TO）的做空进攻 ETF，市场下跌时反而上涨盈利。在多空双工进攻模式下，仅在确认熊市破位（跌破50日与250日线）时配置 50%–80% SQQQ，并严守 RSI(10) >= 30 防轧空安全底线，一旦超跌即刻平仓转入国债。",
+    "term_en": "SQQQ / SQQQ.TO (3x Inverse Bear Attack ETF with RSI >= 30 Safety Floor)",
+    "term_zh": "SQQQ / SQQQ.TO (纳指 3倍反向做空进攻 ETF • 含 RSI >= 30 防轧空底线)",
+    "definition_en": "An inverse leveraged ETF designed to return -3x (US SQQQ USD or Canada BetaPro SQQQ.TO CAD; 2x alternative QQD.TO) the single-day move of the Nasdaq-100—rising when the market drops. In our Dual Bull & Bear Attack mode, inverse allocation is capped at 50% during confirmed Death Cross bear breakdowns (<50D & <250D SMA) and automatically exits if RSI(10) drops below 30 to avoid violent bear-market short squeezes.",
+    "definition_zh": "追踪纳斯达克100指数单日反向 -3倍（美股 SQQQ 或加股 BetaPro SQQQ.TO；另有 2倍 QQD.TO）的做空进攻 ETF，市场下跌时反而上涨盈利。在多空双工进攻模式下，仅在确认死叉熊市破位（跌破50日与250日线）时上限配置 50%，并严守 RSI(10) >= 30 防轧空安全底线，一旦超跌即刻平仓转入国债。",
     "analogy_en": "An automatic parachute and downhill regenerative brake that turns a steep market drop into upward profit, with an automatic release latch (RSI < 30) before the ground bounces back.",
     "analogy_zh": "就像下坡时的能量回收刹车与降落伞，把市场暴跌转化为正收益；同时装有自动脱钩锁（RSI < 30 保护线），防止触底反弹时被拖拽。",
     "favor_direction": "bear_breakdown_only",
@@ -680,5 +680,38 @@
     "favor_direction": "higher",
     "favor_explanation_en": "A higher Calmar Ratio (> 0.60) and positive Deflated Sharpe prove the EOD timing rules genuinely improve risk-adjusted survival rather than just taking blind leverage.",
     "favor_explanation_zh": "更高的卡玛比率（> 0.60）和稳健的夏普表现，证明尾盘风控规则真正实现了“同等波动更高回报”，而非盲目加杠杆赌博。"
+  },
+  "Bridge_Signal": {
+    "term_en": "S4 Rebound Bridge (Golden-Cross 10D EMA / 20D SMA Vol-Gated Bridge)",
+    "term_zh": "S4 右侧修复过渡桥 (金叉低波 10D EMA / 20D SMA 接回规则)",
+    "definition_en": "A transitional long allocation inside S4 that prevents sitting 100% idle in cash during Golden Cross (50D > 250D) pullbacks. When S3 is not already active and 10-day realized volatility calms below 52% (RVol_10 <= 52%), reclaiming 10D EMA with positive ROC_5 & dROC_5 unlocks +30% long (rising to +40% above 20D SMA).",
+    "definition_zh": "S4 内置的右侧恢复过渡机制：在宏观金叉 (50日>250日) 回调且 S3 未激活时，只要 10日波动率降至 52% 安全线以内且价格企稳站上 10D EMA（ROC_5 与 dROC_5 同正），先接回 +30% 仓位；站上 20日线则升至 +40%，避免在 20D 到 250D 均线真空带踏空。",
+    "analogy_en": "A temporary pontoon bridge between two islands: you do not need the permanent 250D steel bridge rebuilt before moving a light convoy across once storm swells calm below 52%.",
+    "analogy_zh": "就像在主钢桥（250日年线）尚未修好前搭起的一座浮桥：只要风浪平息到安全阈值以内且短轨（10D/20D）稳住，就可以先通行 30%–40% 仓位。",
+    "favor_direction": "regime_aligned",
+    "favor_explanation_en": "Strictly defers to S3 when S3 is already active (zero double-stacking) and automatically blocks itself in cash if RVol_10 > 52%.",
+    "favor_explanation_zh": "若 S3 已提前介入低吸则 S4 过渡桥自动让位（绝不重复叠加），若 10日波动率超标 > 52% 则被门禁直接拦截。"
+  },
+  "Flush_Signal": {
+    "term_en": "S4 Capitulation Flush Bounce (+50% Extreme Panic Contrarian Rule)",
+    "term_zh": "S4 极端恐慌清洗反抽 (Flush · +50% 极值左侧抄底规则)",
+    "definition_en": "Emergency contrarian rebound rule triggered ONLY during severe panic washouts when Wilder RSI(5) < 18.0, OR when RSI(10) < 24.5 with 5-day plunge ROC_5 <= -7% and Bollinger Z-Score <= -2.2σ. Allocates +50% growth ETF for sharp snapbacks and freezes bear shorts.",
+    "definition_zh": "仅在极端无差别抛售践踏日触发的超跌均值回归规则：当 5日 RSI < 18.0，或 10日 RSI < 24.5 且 5日暴跌 <= -7% 并跌穿布林带 -2.2σ 时启动，介入 +50% 仓位博弈暴力反弹并同步禁空。",
+    "analogy_en": "Catching a coiled spring right when panic sellers empty the entire building at once—everyone who wanted to sell has already sold.",
+    "analogy_zh": "就像整栋大楼的恐慌筹码在同一天全部踩踏甩卖完毕，卖盘枯竭瞬间弹簧压至极限后的猛烈回弹。",
+    "favor_direction": "extreme_oversold",
+    "favor_explanation_en": "Captures explosive V-shaped snapbacks while overriding short signals (S6/S7) so you never short right at the bottom.",
+    "favor_explanation_zh": "专门收割恐慌极值后的暴力修复阳线，并强制锁死反向做空（S6/S7），防止把空单开在地板上。"
+  },
+  "Golden_Death_Cross": {
+    "term_en": "Golden Cross (50D > 250D) vs. Death Cross (50D <= 250D)",
+    "term_zh": "宏观金叉 (50D > 250D) vs. 宏观死叉 (50D <= 250D)",
+    "definition_en": "Macro regime switch comparing the 50-day SMA against the 250-day SMA. Under Golden Cross (50D > 250D), bear shorts (S6/S7) are strictly forbidden across all modes and S3/S4 rebound engines stay unlocked. Under Death Cross (50D <= 250D) with price below both SMAs, Long-Only shelters in cash while Dual Attack enables S6/S7 shorts.",
+    "definition_zh": "衡量中期 50日均线与长期 250日年线相对位置的宏观牛熊开关。金叉期间全系统严禁做空 (S6/S7 锁定为 0%) 并保留 S3/S4 回补弹性；只有出现死叉且指数跌破双均线时，长多避险至国债、双工模式才获准开启反向做空。",
+    "analogy_en": "A railway track switch separating high-speed bull terrain (Golden Cross) from winter bear defense tracks (Death Cross).",
+    "analogy_zh": "就像铁路道岔总开关：金叉轨道禁止倒车做空，只有扳到死叉轨道且跌破均线保护网时，才会允许开启反向做空引擎。",
+    "favor_direction": "golden_cross",
+    "favor_explanation_en": "40-year backtesting confirms shorting during a Golden Cross has only a ~46.4% win rate (negative expectancy), making this the #1 guardrail against short-squeeze losses.",
+    "favor_explanation_zh": "40年纳指回测证明在金叉结构下逆势做空胜率仅 46.4%（负期望），因此该开关是防范轧空亏钱的第一铁律。"
   }
 }

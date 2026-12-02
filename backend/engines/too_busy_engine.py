@@ -6,9 +6,9 @@ Why this architecture is separate:
 - Core strategies operate on ^NDX unleveraged index signals evaluated once daily at 15:50 EST
   (avoiding SEC <$25K Pattern Day Trader rules via overnight holding and filtering noisy morning whipsaws).
 - Supports three risk tracks on one shared rule core:
-  1. TOO_BUSY_LONG_ONLY (Recommended <$10K): Growth ETF (TQQQ / HQU.TO) + T-Bill Shield (SGOV / CASH.TO).
-  2. TOO_BUSY_DUAL: Adds tactical bear shorts (SQQQ / HQD.TO) via S6/S7 with an RSI(10) >= 30 anti-squeeze floor.
-  3. CORE_1X: Unleveraged QQQ / HXQ.TO control baseline using the same 5 core rules.
+  1. TOO_BUSY_LONG_ONLY: Leveraged Growth ETF (TQQQ / TQQQ.TO) + T-Bill Shield (SGOV / CASH.TO).
+  2. TOO_BUSY_DUAL: Adds tactical bear shorts (SQQQ / SQQQ.TO) via S6/S7 with an RSI(10) >= 30 anti-squeeze floor.
+  3. CORE_1X: Unleveraged QQQ / HXQ.TO control baseline using the same core rules.
 """
 
 import json
@@ -63,11 +63,15 @@ class TooBusyEngine:
         "SQQQ": 28.40,
         "QQQ": 505.00,
         "SGOV": 100.25,
+        "TQQQ.TO": 26.78,
+        "SQQQ.TO": 8.21,
+        "QQU.TO": 31.74,
+        "QQD.TO": 25.31,
         "HQU.TO": 24.80,
         "HQD.TO": 14.20,
         "HXQ.TO": 76.40,
-        "QQC.TO": 45.98,
-        "CASH.TO": 50.08,
+        "QQC.TO": 46.71,
+        "CASH.TO": 50.00,
         "CBIL.TO": 50.01,
     }
 
@@ -98,10 +102,10 @@ class TooBusyEngine:
         mode = cls._normalize_mode(strategy_mode)
         mkt = (market or "US").upper().strip()
         if mkt == "CA":
-            # Canadian securities law (CIRO/IIROC) caps daily leveraged ETFs at 2x
+            # Global X BetaPro TQQQ.TO / SQQQ.TO provide native CAD 3x Alternative ETF exposure on TSX/Cboe Canada
             if mode == "CORE_1X":
                 return {"long_etf": "HXQ.TO", "short_etf": "CASH.TO", "cash_etf": "CASH.TO", "leverage": 1.0, "currency": "CAD"}
-            return {"long_etf": "HQU.TO", "short_etf": "HQD.TO", "cash_etf": "CASH.TO", "leverage": 2.0, "currency": "CAD"}
+            return {"long_etf": "TQQQ.TO", "short_etf": "SQQQ.TO", "cash_etf": "CASH.TO", "leverage": 3.0, "currency": "CAD"}
 
         if mode == "CORE_1X":
             return {"long_etf": "QQQ", "short_etf": "SGOV", "cash_etf": "SGOV", "leverage": 1.0, "currency": "USD"}
@@ -965,7 +969,7 @@ class TooBusyEngine:
         today_net_lev = round(((us_l - us_s) / 100.0) * 3.0 * usd_share + ((ca_l / 100.0) * 2.0 * cad_share), 2)
 
         us_alloc = f"{int(us_l)}% TQQQ / {int(us_s)}% SQQQ / {int(us_c)}% SGOV" if us_s > 0 else f"{int(us_l)}% TQQQ / {int(us_c)}% SGOV"
-        ca_alloc = f"{int(ca_l)}% HQU.TO / {int(ca_c)}% CASH.TO"
+        ca_alloc = f"{int(ca_l)}% TQQQ.TO / {int(ca_c)}% CASH.TO"
 
         return {
             "usd_account_equity": round(usd_val, 2),
@@ -984,17 +988,17 @@ class TooBusyEngine:
                 "rationale_zh": f"利用美股零换汇成本与最高 3倍流动性。今日双工策略目标配置 {us_alloc}（含 RSI_10 >= 30 防轧空保护）。",
             },
             "cad_pod": {
-                "role_en": "2x Native CAD Shield Anchor",
-                "role_zh": "2倍加元稳健护盾锚 (免换汇零损耗)",
+                "role_en": "3x Native CAD Shield Anchor",
+                "role_zh": "3倍加元稳健护盾锚 (免换汇零损耗)",
                 "strategy_mode": "TOO_BUSY_LONG_ONLY",
-                "vehicles": "HQU.TO (+2x) / CASH.TO (High-Yield CAD)",
+                "vehicles": "TQQQ.TO (+3x) / CASH.TO (High-Yield CAD)",
                 "target_long_pct": ca_l,
                 "target_short_pct": 0.0,
                 "target_cash_pct": ca_c,
                 "allocation_summary_en": ca_alloc,
                 "allocation_summary_zh": ca_alloc,
                 "rationale_en": f"Keeps CAD inside TFSA/RRSP with zero 1.5% FX conversion fee. Today Long-Only holds {ca_alloc}.",
-                "rationale_zh": f"加元资金留在原生 TSX (TFSA/RRSP)，彻底规避 1.5% 换汇手续费。今日目标配置 {ca_alloc}。",
+                "rationale_zh": f"加元资金留在原生 TSX/Cboe (TFSA/RRSP)，彻底规避 1.5% 换汇手续费。今日目标配置 {ca_alloc}。",
             },
             "blended_summary": {
                 "effective_bull_leverage": f"+{max_bull_lev:.2f}x",
@@ -1054,8 +1058,8 @@ class TooBusyEngine:
             warnings.append({
                 "code": "CAD_USD_FX_FEE_TRAP",
                 "severity": "HIGH",
-                "message_en": "Canadian FX Trap: Trading USD-listed TQQQ in a CAD account incurs ~1.5% FX spread per trade. Use TSX ETFs (HQU.TO + CASH.TO) or a USD sub-account.",
-                "message_zh": "加元兑美元换汇损耗预警：无美元子账户交易美股 TQQQ 每次损失约 1.5% 换汇费，建议切换为 HQU.TO + CASH.TO。",
+                "message_en": "Canadian FX Trap: Trading USD-listed TQQQ in a CAD account incurs ~1.5% FX spread per trade. Use CAD BetaPro ETFs (TQQQ.TO + CASH.TO) or a USD sub-account.",
+                "message_zh": "加元兑美元换汇损耗预警：无美元子账户交易美股 TQQQ 每次损失约 1.5% 换汇费，建议切换为加元原生 TQQQ.TO + CASH.TO。",
             })
         return pdt_status, warnings
 
@@ -1312,87 +1316,24 @@ class TooBusyEngine:
     # ------------------------------------------------------------------
 
     @classmethod
-    def run_backtest(
+    def _simulate_backtest_series(
         cls,
-        horizon: str = "16Y_POST_2010",
-        strategy_mode: str = "TOO_BUSY_LONG_ONLY",
-        hysteresis_pct: float = 10.0,
-        initial_capital: float = 10000.0,
-        lang: str = "en",
-        use_live: bool = True,
-        force_refresh: bool = False,
+        day_records: List[Tuple[int, float, float, float, Dict[str, Any]]],
+        mode: str,
+        hyst: float,
+        initial_capital: float,
+        include_curve: bool = False,
     ) -> Dict[str, Any]:
-        """
-        Runs an honest multi-decade leveraged ETF backtest on ^NDX using the exact same _score_sub_strategies
-        rules as live trading, deducting 2x Fed Funds swap borrowing drag + 0.95% ER + 5 bps slippage.
-        """
-        horizon_map = {"40Y_FULL_1986": 1986, "5Y_RECENT": 2021, "16Y_POST_2010": 2010}
-        h_code = (horizon or "16Y_POST_2010").upper().strip()
-        if h_code not in horizon_map:
-            h_code = "16Y_POST_2010"
-        start_year = horizon_map[h_code]
-
-        bars = cls.get_ndx_daily_bars(use_live=use_live, force_refresh=force_refresh)
-        dates = [b[0] for b in bars]
-        closes = [b[1] for b in bars]
-        n = len(closes)
-
-        mode = cls._normalize_mode(strategy_mode)
+        """Simulates one strategy mode over precomputed daily ^NDX feature snapshots."""
         lev = 1.0 if mode == "CORE_1X" else 3.0
-        hyst = max(0.0, float(hysteresis_pct)) / 100.0
-
-        # Precompute exact Wilder RSI, 10D EMA, and 10D RVol series in O(N) for zero-drift backtesting
-        rsi5_series = cls._compute_wilder_rsi_series(closes, 5)
-        rsi10_series = cls._compute_wilder_rsi_series(closes, 10)
-        ema10_series = cls._compute_ema_series(closes, 10)
-        rvol10_series = cls._compute_rvol_series(closes, 10)
-
         eq_real = eq_naive = eq_qqq = eq_tqqq_bh = float(initial_capital)
         peak_real = peak_qqq = peak_tqqq = float(initial_capital)
         max_dd_real = max_dd_qqq = max_dd_tqqq = 0.0
         prev_w_l = prev_w_s = 0.0
-        trades = days_count = 0
+        trades = 0
         yearly_stats: Dict[int, Dict[str, float]] = {}
 
-        for i in range(251, n):
-            yr = int(dates[i][:4])
-            if yr < start_year:
-                continue
-            days_count += 1
-            r_ndx = (closes[i] / closes[i - 1]) - 1.0
-            rf_ann = cls.get_historical_rf_rate(yr)
-            rf_daily = rf_ann / 252.0
-
-            # Decision uses day (i-1) 15:50 EST snapshot -> captures day (i) return (zero look-ahead bias)
-            idx = i - 1
-            c = closes[idx]
-            w20 = closes[idx - 19 : idx + 1]
-            sma_20 = sum(w20) / 20.0
-            sma_50 = sum(closes[idx - 49 : idx + 1]) / 50.0
-            sma_250 = sum(closes[idx - 249 : idx + 1]) / 250.0
-            std_20 = math.sqrt(max(1e-9, sum((x - sma_20) ** 2 for x in w20) / 20.0))
-
-            roc_5 = ((c / closes[idx - 5]) - 1.0) * 100.0
-            roc_5_prev = ((closes[idx - 5] / closes[idx - 10]) - 1.0) * 100.0
-            day_features = {
-                "current_close": c,
-                "ema_10": ema10_series[idx],
-                "sma_20": sma_20,
-                "sma_50": sma_50,
-                "sma_250": sma_250,
-                "ext_50_pct": ((c / sma_50) - 1.0) * 100.0,
-                "ext_250_pct": ((c / sma_250) - 1.0) * 100.0,
-                "roc_1_pct": ((c / closes[idx - 1]) - 1.0) * 100.0,
-                "roc_5_pct": roc_5,
-                "roc_10_pct": ((c / closes[idx - 10]) - 1.0) * 100.0,
-                "roc_20_pct": ((c / closes[idx - 20]) - 1.0) * 100.0,
-                "d_roc_5_pct": roc_5 - roc_5_prev,
-                "z_bb_20": (c - sma_20) / std_20,
-                "rsi_5": rsi5_series[idx],
-                "rsi_10": rsi10_series[idx],
-                "rvol_10_pct": rvol10_series[idx],
-            }
-
+        for yr, r_ndx, rf_ann, rf_daily, day_features in day_records:
             scores = cls._score_sub_strategies(day_features, mode)
             w_l = scores["target_long_pct"] / 100.0
             w_s = scores["target_short_pct"] / 100.0
@@ -1437,7 +1378,7 @@ class TooBusyEngine:
             st["eq_real"], st["eq_qqq"], st["eq_tqqq"] = round(eq_real, 2), round(eq_qqq, 2), round(eq_tqqq_bh, 2)
             st["dd_real"] = round(-((peak_real - eq_real) / peak_real) * 100.0, 2)
 
-        yrs = max(0.5, days_count / 252.0)
+        yrs = max(0.5, len(day_records) / 252.0)
         cagr_real = ((eq_real / initial_capital) ** (1.0 / yrs) - 1.0) * 100.0
         cagr_naive = ((eq_naive / initial_capital) ** (1.0 / yrs) - 1.0) * 100.0
         cagr_qqq = ((eq_qqq / initial_capital) ** (1.0 / yrs) - 1.0) * 100.0
@@ -1448,13 +1389,9 @@ class TooBusyEngine:
         std_ann = math.sqrt(sum((r - mean_ann) ** 2 for r in annual_rets) / max(1, len(annual_rets))) or 15.0
         sharpe_raw = round((cagr_real - 3.5) / std_ann, 2)
 
-        return {
-            "horizon": h_code,
-            "strategy_mode": mode,
-            "start_year": str(start_year),
-            "end_year": str(max(yearly_stats) if yearly_stats else 2026),
-            "years_tested": round(yrs, 1),
-            "initial_capital": initial_capital,
+        out: Dict[str, Any] = {
+            "yrs": yrs,
+            "yearly_stats": yearly_stats,
             "final_value_realistic": round(eq_real, 2),
             "final_value_qqq": round(eq_qqq, 2),
             "final_value_tqqq_bh": round(eq_tqqq_bh, 2),
@@ -1470,7 +1407,9 @@ class TooBusyEngine:
             "sharpe_ratio": sharpe_raw,
             "deflated_sharpe_ratio": round(max(0.1, sharpe_raw - 0.32), 2),
             "trades_per_year": round(trades / yrs, 1),
-            "equity_curve": [
+        }
+        if include_curve:
+            out["equity_curve"] = [
                 {
                     "year": str(yr),
                     "strategy_value": yearly_stats[yr]["eq_real"],
@@ -1482,14 +1421,146 @@ class TooBusyEngine:
                     "drawdown_pct": yearly_stats[yr]["dd_real"],
                 }
                 for yr in sorted(yearly_stats)
-            ],
+            ]
+        return out
+
+    @classmethod
+    def run_backtest(
+        cls,
+        horizon: str = "16Y_POST_2010",
+        strategy_mode: str = "TOO_BUSY_LONG_ONLY",
+        hysteresis_pct: float = 10.0,
+        initial_capital: float = 10000.0,
+        lang: str = "en",
+        use_live: bool = True,
+        force_refresh: bool = False,
+    ) -> Dict[str, Any]:
+        """
+        Runs a realistic multi-decade leveraged ETF backtest on ^NDX using the exact same _score_sub_strategies
+        rules as live trading (S1-S7), deducting 2x Fed Funds swap borrowing drag + 0.95% ER + 5 bps slippage,
+        and compares Long-Only Shield, Dual Attack, and 1x Core side by side.
+        """
+        horizon_map = {"40Y_FULL_1986": 1986, "5Y_RECENT": 2021, "16Y_POST_2010": 2010}
+        h_code = (horizon or "16Y_POST_2010").upper().strip()
+        if h_code not in horizon_map:
+            h_code = "16Y_POST_2010"
+        start_year = horizon_map[h_code]
+
+        bars = cls.get_ndx_daily_bars(use_live=use_live, force_refresh=force_refresh)
+        dates = [b[0] for b in bars]
+        closes = [b[1] for b in bars]
+        n = len(closes)
+
+        mode = cls._normalize_mode(strategy_mode)
+        hyst = max(0.0, float(hysteresis_pct)) / 100.0
+
+        # Precompute exact Wilder RSI, 10D EMA, and 10D RVol series in O(N) for shared 3-mode comparison
+        rsi5_series = cls._compute_wilder_rsi_series(closes, 5)
+        rsi10_series = cls._compute_wilder_rsi_series(closes, 10)
+        ema10_series = cls._compute_ema_series(closes, 10)
+        rvol10_series = cls._compute_rvol_series(closes, 10)
+
+        day_records: List[Tuple[int, float, float, float, Dict[str, Any]]] = []
+        for i in range(251, n):
+            yr = int(dates[i][:4])
+            if yr < start_year:
+                continue
+            r_ndx = (closes[i] / closes[i - 1]) - 1.0
+            rf_ann = cls.get_historical_rf_rate(yr)
+            rf_daily = rf_ann / 252.0
+
+            # Decision uses day (i-1) 15:50 EST snapshot -> captures day (i) return (zero look-ahead bias)
+            idx = i - 1
+            c = closes[idx]
+            w20 = closes[idx - 19 : idx + 1]
+            sma_20 = sum(w20) / 20.0
+            sma_50 = sum(closes[idx - 49 : idx + 1]) / 50.0
+            sma_250 = sum(closes[idx - 249 : idx + 1]) / 250.0
+            std_20 = math.sqrt(max(1e-9, sum((x - sma_20) ** 2 for x in w20) / 20.0))
+
+            roc_5 = ((c / closes[idx - 5]) - 1.0) * 100.0
+            roc_5_prev = ((closes[idx - 5] / closes[idx - 10]) - 1.0) * 100.0
+            day_features = {
+                "current_close": c,
+                "ema_10": ema10_series[idx],
+                "sma_20": sma_20,
+                "sma_50": sma_50,
+                "sma_250": sma_250,
+                "ext_50_pct": ((c / sma_50) - 1.0) * 100.0,
+                "ext_250_pct": ((c / sma_250) - 1.0) * 100.0,
+                "roc_1_pct": ((c / closes[idx - 1]) - 1.0) * 100.0,
+                "roc_5_pct": roc_5,
+                "roc_10_pct": ((c / closes[idx - 10]) - 1.0) * 100.0,
+                "roc_20_pct": ((c / closes[idx - 20]) - 1.0) * 100.0,
+                "d_roc_5_pct": roc_5 - roc_5_prev,
+                "z_bb_20": (c - sma_20) / std_20,
+                "rsi_5": rsi5_series[idx],
+                "rsi_10": rsi10_series[idx],
+                "rvol_10_pct": rvol10_series[idx],
+            }
+            day_records.append((yr, r_ndx, rf_ann, rf_daily, day_features))
+
+        track_meta = (
+            ("TOO_BUSY_LONG_ONLY", "3x Long-Only Shield", "3倍长多护盾 (不做空)", "S1–S5 Long + T-Bill Cash", "S1–S5 做多 + 国债防守"),
+            ("TOO_BUSY_DUAL", "3x Dual Attack", "3倍多空双工 (含熊市做空)", "S1–S7 Long + Bear Shorts", "S1–S7 多头 + 熊市做空"),
+            ("CORE_1X", "1x Unleveraged Core", "1倍无杠杆对照", "S1–S5 rules on 1x Index ETF", "同款规则降维至 1倍 ETF"),
+        )
+        mode_results: Dict[str, Dict[str, Any]] = {}
+        strategy_comparison: List[Dict[str, Any]] = []
+        for m_code, lbl_en, lbl_zh, scope_en, scope_zh in track_meta:
+            sim = cls._simulate_backtest_series(
+                day_records, m_code, hyst, initial_capital, include_curve=(m_code == mode)
+            )
+            mode_results[m_code] = sim
+            strategy_comparison.append({
+                "mode": m_code,
+                "label_en": lbl_en,
+                "label_zh": lbl_zh,
+                "rule_scope_en": scope_en,
+                "rule_scope_zh": scope_zh,
+                "realistic_net_cagr_pct": sim["realistic_net_cagr_pct"],
+                "max_drawdown_pct": sim["max_drawdown_pct"],
+                "calmar_ratio": sim["calmar_ratio"],
+                "deflated_sharpe_ratio": sim["deflated_sharpe_ratio"],
+                "trades_per_year": sim["trades_per_year"],
+                "is_selected": (m_code == mode),
+            })
+
+        primary = mode_results[mode]
+        yearly_stats = primary["yearly_stats"]
+        drag_diff = primary["annual_financing_drag_pct"]
+
+        return {
+            "horizon": h_code,
+            "strategy_mode": mode,
+            "start_year": str(start_year),
+            "end_year": str(max(yearly_stats) if yearly_stats else 2026),
+            "years_tested": round(primary["yrs"], 1),
+            "initial_capital": initial_capital,
+            "final_value_realistic": primary["final_value_realistic"],
+            "final_value_qqq": primary["final_value_qqq"],
+            "final_value_tqqq_bh": primary["final_value_tqqq_bh"],
+            "realistic_net_cagr_pct": primary["realistic_net_cagr_pct"],
+            "naive_no_drag_cagr_pct": primary["naive_no_drag_cagr_pct"],
+            "annual_financing_drag_pct": drag_diff,
+            "qqq_cagr_pct": primary["qqq_cagr_pct"],
+            "tqqq_bh_cagr_pct": primary["tqqq_bh_cagr_pct"],
+            "max_drawdown_pct": primary["max_drawdown_pct"],
+            "qqq_max_drawdown_pct": primary["qqq_max_drawdown_pct"],
+            "tqqq_bh_max_drawdown_pct": primary["tqqq_bh_max_drawdown_pct"],
+            "calmar_ratio": primary["calmar_ratio"],
+            "sharpe_ratio": primary["sharpe_ratio"],
+            "deflated_sharpe_ratio": primary["deflated_sharpe_ratio"],
+            "trades_per_year": primary["trades_per_year"],
+            "strategy_comparison": strategy_comparison,
+            "equity_curve": primary["equity_curve"],
             "audit_disclosure_en": (
-                f"Honest Leveraged Backtest Audit: Deducts 2x historical Fed Funds swap financing costs, "
-                f"0.95% annual ETF expense ratio, and 5 bps EOD slippage (reducing naive CAGR by -{max(0.0, cagr_naive - cagr_real):.2f}%/yr) "
-                f"while crediting T-Bill yield when parked in SGOV/CASH.TO."
+                f"Leveraged Strategy Backtest Audit: Simulates the exact S1–S7 rule sequence above after deducting "
+                f"2x historical Fed Funds swap financing, 0.95% annual ETF expense ratio, and 5 bps EOD slippage "
+                f"(-{drag_diff:.2f}%/yr vs naive) while crediting T-Bill yield when parked in SGOV/CASH.TO."
             ),
             "audit_disclosure_zh": (
-                f"真实杠杆回测审计：已全额扣除 2倍历史联邦基金利率融资成本、0.95% ETF 年管理费及 5 bps 尾盘滑点"
-                f"（相比未扣除融资损耗的天真回测每年修正 -{max(0.0, cagr_naive - cagr_real):.2f}%），并在空仓避险期计入国债生息收益。"
+                f"杠杆策略真实净值审计：完整回测上方 S1–S7 子策略执行链路，全额扣除 2倍历史联邦基金利率融资成本、"
+                f"0.95% ETF 年管理费及 5 bps 尾盘滑点（较未扣息回测修正 -{drag_diff:.2f}%/年），空仓期计入国债利息收益。"
             ),
         }

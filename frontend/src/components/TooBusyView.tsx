@@ -16,11 +16,14 @@ import {
   TooBusyVerdictAndTimeline,
   TooBusyKeySignalsChecklist,
 } from './too-busy/TooBusyBeginnerSections';
-import { TooBusyCrossBorderAndMatrix } from './too-busy/TooBusyCrossBorderAndMatrix';
-import { TooBusyRebalanceAndBacktest } from './too-busy/TooBusyRebalanceAndBacktest';
+import { TooBusyMetricsGlossary } from './too-busy/TooBusyMetricsGlossary';
+import { TooBusyEtfMatrixFooter } from './too-busy/TooBusyEtfMatrix';
+import {
+  TooBusyRebalanceTicketCard,
+  TooBusyBacktestAuditorCard,
+} from './too-busy/TooBusyRebalanceAndBacktest';
 import {
   fetchTooBusyRegimeApi,
-  fetchTooBusyCrossBorderDuetApi,
   calculateTooBusyTicketApi,
   fetchTooBusyBacktestApi,
 } from '../api/client';
@@ -28,7 +31,6 @@ import {
   TooBusyRegimeResponse,
   TooBusyRebalanceResponse,
   TooBusyBacktestResponse,
-  TooBusyCrossBorderDuet,
   TooBusyStrategyMode,
   TooBusyRebalancePayload,
 } from '../types';
@@ -62,7 +64,7 @@ export const getStoredTooBusyState = (): TooBusyRebalancePayload => {
 /**
  * Top-level orchestrator for Standalone "Too Busy" 10-Minute EOD Index Navigation (Tab 5).
  * Manages live market polling, on-demand cache-busted refresh, beginner Plain-Talk state,
- * and composes modular beginner, cross-border, rebalance, and backtest cards.
+ * and composes modular beginner, metrics glossary, rebalance, backtest, and ETF matrix cards.
  */
 export const TooBusyView: React.FC = () => {
   const { language } = useLanguage();
@@ -78,11 +80,10 @@ export const TooBusyView: React.FC = () => {
   const [regimeData, setRegimeData] = useState<TooBusyRegimeResponse | null>(null);
   const [ticketData, setTicketData] = useState<TooBusyRebalanceResponse | null>(null);
   const [backtestData, setBacktestData] = useState<TooBusyBacktestResponse | null>(null);
-  const [duetData, setDuetData] = useState<TooBusyCrossBorderDuet | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [calcLoading, setCalcLoading] = useState<boolean>(false);
 
-  // Small-Account (<$10K) Rebalance Calculator Form State
+  // EOD Whole-Share Rebalance Calculator Form State
   const [accountType, setAccountType] = useState<'ROTH_IRA' | 'TFSA' | 'RRSP' | 'TAXABLE'>(initialStored.account_type);
   const [hasUsdSubaccount] = useState<boolean>(initialStored.has_usd_subaccount);
   const [cashBalance, setCashBalance] = useState<string>(String(initialStored.cash_balance));
@@ -92,10 +93,6 @@ export const TooBusyView: React.FC = () => {
   const [hysteresisPct, setHysteresisPct] = useState<string>(String(initialStored.hysteresis_pct));
   const [openedIntradayToday] = useState<boolean>(initialStored.opened_intraday_today);
 
-  // Cross-Border Two-Account Barbell Calculator State
-  const [usdCapInput, setUsdCapInput] = useState<string>('4000');
-  const [cadCapInput, setCadCapInput] = useState<string>('4000');
-  const [duetLoading, setDuetLoading] = useState<boolean>(false);
   const [selectedSubId, setSelectedSubId] = useState<string | null>(null);
   const [simulatedSubId, setSimulatedSubId] = useState<string | null>(null);
 
@@ -142,17 +139,13 @@ export const TooBusyView: React.FC = () => {
 
         // 2. Reuse the warmed backend cache (force_refresh=false) for secondary panels so mode switches never stall
         const payload = buildPayload(false);
-        const usdVal = Math.max(0, parseFloat(usdCapInput) || 0);
-        const cadVal = Math.max(0, parseFloat(cadCapInput) || 0);
 
-        const [btRes, tktRes, duetRes] = await Promise.allSettled([
+        const [btRes, tktRes] = await Promise.allSettled([
           fetchTooBusyBacktestApi(horizon, strategyMode, payload.hysteresis_pct, language, false),
           calculateTooBusyTicketApi(payload),
-          fetchTooBusyCrossBorderDuetApi(usdVal, cadVal, language, false),
         ]);
         if (btRes.status === 'fulfilled') setBacktestData(btRes.value);
         if (tktRes.status === 'fulfilled') setTicketData(tktRes.value);
-        if (duetRes.status === 'fulfilled') setDuetData(duetRes.value);
       } catch (err) {
         console.error('TooBusyView load error:', err);
       } finally {
@@ -160,7 +153,7 @@ export const TooBusyView: React.FC = () => {
         setRefreshingLive(false);
       }
     },
-    [strategyMode, market, horizon, language, usdCapInput, cadCapInput, buildPayload]
+    [strategyMode, market, horizon, language, buildPayload]
   );
 
   // Switch strategyMode / market / horizon / language using warm cache for instant (<50ms) UI response
@@ -227,21 +220,6 @@ export const TooBusyView: React.FC = () => {
       console.error('Ticket recalculate error:', err);
     } finally {
       setCalcLoading(false);
-    }
-  };
-
-  const handleRecalculateDuet = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setDuetLoading(true);
-    try {
-      const usdVal = Math.max(0, parseFloat(usdCapInput) || 0);
-      const cadVal = Math.max(0, parseFloat(cadCapInput) || 0);
-      const res = await fetchTooBusyCrossBorderDuetApi(usdVal, cadVal, language, true);
-      setDuetData(res);
-    } catch (err) {
-      console.error('Cross-border duet recalculate error:', err);
-    } finally {
-      setDuetLoading(false);
     }
   };
 
@@ -325,7 +303,7 @@ export const TooBusyView: React.FC = () => {
                       market === mkt ? 'bg-brand text-white' : 'text-content-secondary hover:text-content-primary'
                     }`}
                   >
-                    {mkt === 'US' ? 'US (TQQQ / SQQQ / SGOV)' : 'CA (HQU.TO / HQD.TO / CASH.TO)'}
+                    {mkt === 'US' ? 'US (TQQQ / SQQQ / SGOV)' : 'CA (TQQQ.TO / SQQQ.TO / CASH.TO)'}
                   </button>
                 ))}
               </div>
@@ -394,9 +372,9 @@ export const TooBusyView: React.FC = () => {
         isZh={isZh}
       />
 
-      {/* Section 3: Portfolio Target Cards & Underlying ^NDX Signal Telemetry */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-7 prism-card p-6 flex flex-col justify-between">
+      {/* Section 3: Action Cockpit — Today's Target Allocation + Promoted EOD Whole-Share Rebalance Ticket */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        <div className="lg:col-span-6 prism-card p-6 flex flex-col justify-between">
           <div>
             <div className="prism-section-head flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-content-primary">
@@ -456,9 +434,79 @@ export const TooBusyView: React.FC = () => {
                 </div>
               </div>
             </div>
+
+            {/* Compact Live Telemetry Snapshot inside Action Cockpit */}
+            <div className="mt-4 pt-4 border-t border-border-subtle">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                <h4 className="text-xs font-semibold text-content-primary">
+                  <BilingualHoverCard termKey="NDXIndex">
+                    <span>{isZh ? '底层无杠杆纳指100 (^NDX) 实时读数' : 'Underlying Nasdaq-100 (^NDX) Live Snapshot'}</span>
+                  </BilingualHoverCard>
+                </h4>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold font-mono text-content-primary">
+                    ^NDX: {features.current_close.toLocaleString()}
+                  </span>
+                  <span
+                    className={`text-xs ${
+                      features.roc_1_pct >= 0 ? 'prism-badge-positive' : 'prism-badge-negative'
+                    }`}
+                  >
+                    {features.roc_1_pct >= 0 ? `+${features.roc_1_pct}%` : `${features.roc_1_pct}%`}
+                    {features.previous_close ? ` (vs ${features.previous_close.toLocaleString()})` : ''}
+                  </span>
+                </div>
+              </div>
+
+              <div className="divide-y divide-border-subtle text-xs">
+                <div className="prism-ledger-row flex items-center justify-between gap-2">
+                  <div className="text-content-secondary font-medium">
+                    <BilingualHoverCard termKey="SMA50_Trend"><span>50D SMA / 250D SMA</span></BilingualHoverCard>
+                  </div>
+                  <div className="font-mono font-medium text-content-primary">
+                    ${features.sma_50.toLocaleString()} ({features.ext_50_pct >= 0 ? `+${features.ext_50_pct}%` : `${features.ext_50_pct}%`}) / ${features.sma_250.toLocaleString()}
+                  </div>
+                </div>
+                <div className="prism-ledger-row flex items-center justify-between gap-2">
+                  <div className="text-content-secondary font-medium">
+                    <BilingualHoverCard termKey="Velocity_ROC"><span>ROC(5D) / ROC(10D) / dROC(5D)</span></BilingualHoverCard>
+                  </div>
+                  <div className="font-mono font-medium text-content-primary">
+                    {features.roc_5_pct >= 0 ? `+${features.roc_5_pct}%` : `${features.roc_5_pct}%`} / {features.roc_10_pct >= 0 ? `+${features.roc_10_pct}%` : `${features.roc_10_pct}%`} / Δ {features.d_roc_5_pct >= 0 ? `+${features.d_roc_5_pct}%` : `${features.d_roc_5_pct}%`}
+                  </div>
+                </div>
+                <div className="prism-ledger-row flex items-center justify-between gap-2">
+                  <div className="text-content-secondary font-medium">
+                    <BilingualHoverCard termKey="Wilder_RSI"><span>Wilder RSI(5) / RSI(10) / Z_BB20</span></BilingualHoverCard>
+                  </div>
+                  <div className="font-mono font-medium text-content-primary">
+                    {features.rsi_5.toFixed(1)} / {features.rsi_10.toFixed(1)} / {features.z_bb_20 >= 0 ? `+${features.z_bb_20.toFixed(2)}σ` : `${features.z_bb_20.toFixed(2)}σ`}
+                  </div>
+                </div>
+                {features.ema_10 !== undefined && features.rvol_10_pct !== undefined && (
+                  <div className="pt-2 flex items-center justify-between gap-2">
+                    <div className="text-content-secondary font-medium flex flex-wrap items-center gap-1.5">
+                      <BilingualHoverCard termKey="EMA10_Trend">
+                        <span>{isZh ? '10日均线' : '10D EMA'}</span>
+                      </BilingualHoverCard>
+                      <span>/</span>
+                      <BilingualHoverCard termKey="RVol10_Gate">
+                        <span>{isZh ? 'RVol_10 (<=52%门禁)' : 'RVol_10 (<=52% Gate)'}</span>
+                      </BilingualHoverCard>
+                    </div>
+                    <div className="font-mono font-medium flex items-center gap-2">
+                      <span className="text-content-primary">${features.ema_10.toLocaleString()}</span>
+                      <span className={features.rvol_10_pct <= 52.0 ? 'prism-badge-positive' : 'prism-badge-warning'}>
+                        RVol {features.rvol_10_pct.toFixed(1)}%
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
 
-          <div className="p-3 rounded bg-surface-subtle border border-border-subtle text-xs text-content-secondary flex items-center gap-2">
+          <div className="mt-4 p-3 rounded bg-surface-subtle border border-border-subtle text-xs text-content-secondary flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-positive shrink-0" />
             <BilingualHoverCard termKey="PDT_Exemption">
               <span>{isZh ? regimeData.pdt_exemption_note_zh : regimeData.pdt_exemption_note_en}</span>
@@ -466,83 +514,33 @@ export const TooBusyView: React.FC = () => {
           </div>
         </div>
 
-        <div className="lg:col-span-5 prism-card p-6">
-          <div className="prism-section-head flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-content-primary">
-              <BilingualHoverCard termKey="NDXIndex">
-                <span>{isZh ? '底层无杠杆纳指100 (^NDX) 核心指标' : 'Underlying Nasdaq-100 (^NDX) Telemetry'}</span>
-              </BilingualHoverCard>
-            </h3>
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-semibold font-mono text-content-primary">
-                ^NDX: {features.current_close.toLocaleString()}
-              </span>
-              <span
-                className={`text-xs ${
-                  features.roc_1_pct >= 0 ? 'prism-badge-positive' : 'prism-badge-negative'
-                }`}
-              >
-                {features.roc_1_pct >= 0 ? `+${features.roc_1_pct}%` : `${features.roc_1_pct}%`}
-                {features.previous_close ? ` (vs ${features.previous_close.toLocaleString()})` : ''}
-              </span>
-            </div>
-          </div>
-
-          <div className="divide-y divide-border-subtle text-xs">
-            <div className="prism-ledger-row flex items-center justify-between gap-2">
-              <div className="text-content-secondary font-medium">
-                <BilingualHoverCard termKey="SMA50_Trend"><span>50D SMA / Extension</span></BilingualHoverCard>
-              </div>
-              <div className="font-mono font-medium text-content-primary">
-                {features.sma_50.toLocaleString()} ({features.ext_50_pct >= 0 ? `+${features.ext_50_pct}%` : `${features.ext_50_pct}%`})
-              </div>
-            </div>
-            <div className="prism-ledger-row flex items-center justify-between gap-2">
-              <div className="text-content-secondary font-medium">
-                <BilingualHoverCard termKey="SMA250_Trend"><span>250D SMA / Extension</span></BilingualHoverCard>
-              </div>
-              <div className="font-mono font-medium text-content-primary">
-                {features.sma_250.toLocaleString()} ({features.ext_250_pct >= 0 ? `+${features.ext_250_pct}%` : `${features.ext_250_pct}%`})
-              </div>
-            </div>
-            <div className="prism-ledger-row flex items-center justify-between gap-2">
-              <div className="text-content-secondary font-medium">
-                <BilingualHoverCard termKey="Velocity_ROC"><span>Velocity ROC(10D) / dROC(5D)</span></BilingualHoverCard>
-              </div>
-              <div className="font-mono font-medium text-content-primary">
-                {features.roc_10_pct >= 0 ? `+${features.roc_10_pct}%` : `${features.roc_10_pct}%`} / Δ {features.d_roc_5_pct >= 0 ? `+${features.d_roc_5_pct}%` : `${features.d_roc_5_pct}%`}
-              </div>
-            </div>
-            <div className="prism-ledger-row flex items-center justify-between gap-2">
-              <div className="text-content-secondary font-medium">
-                <BilingualHoverCard termKey="Wilder_RSI"><span>Wilder RSI(5) / RSI(10)</span></BilingualHoverCard>
-              </div>
-              <div className="font-mono font-medium text-content-primary">
-                {features.rsi_5.toFixed(1)} / {features.rsi_10.toFixed(1)}
-              </div>
-            </div>
-            {features.ema_10 !== undefined && features.rvol_10_pct !== undefined && (
-              <div className="pt-2.5 flex items-center justify-between gap-2">
-                <div className="text-content-secondary font-medium flex flex-wrap items-center gap-1.5">
-                  <BilingualHoverCard termKey="EMA10_Trend">
-                    <span>{isZh ? '10日均线' : '10D EMA'}</span>
-                  </BilingualHoverCard>
-                  <span>/</span>
-                  <BilingualHoverCard termKey="RVol10_Gate">
-                    <span>{isZh ? '10日波动率 (<=52%门禁)' : '10D Realized Vol (<=52% Gate)'}</span>
-                  </BilingualHoverCard>
-                </div>
-                <div className="font-mono font-medium flex items-center gap-2">
-                  <span className="text-content-primary">${features.ema_10.toLocaleString()}</span>
-                  <span className={features.rvol_10_pct <= 52.0 ? 'prism-badge-positive' : 'prism-badge-warning'}>
-                    RVol {features.rvol_10_pct.toFixed(1)}%
-                  </span>
-                </div>
-              </div>
-            )}
-          </div>
+        <div className="lg:col-span-6">
+          <TooBusyRebalanceTicketCard
+            vehicles={vehicles}
+            accountType={accountType}
+            onChangeAccountType={setAccountType}
+            cashBalance={cashBalance}
+            onChangeCashBalance={setCashBalance}
+            longShares={longShares}
+            onChangeLongShares={setLongShares}
+            shortShares={shortShares}
+            onChangeShortShares={setShortShares}
+            cashEtfShares={cashEtfShares}
+            onChangeCashEtfShares={setCashEtfShares}
+            hysteresisPct={hysteresisPct}
+            onChangeHysteresisPct={setHysteresisPct}
+            onSubmitTicket={handleRecalculateTicket}
+            calcLoading={calcLoading}
+            ticketData={ticketData}
+            simulatedSubId={simulatedSubId}
+            onResetSimulation={handleResetSimulation}
+            isZh={isZh}
+          />
         </div>
       </div>
+
+      {/* Section 4: Decision Metrics & Signal Thresholds Glossary */}
+      <TooBusyMetricsGlossary features={features} isZh={isZh} />
 
       {/* Section 4: Sub-Strategies S1-S7 Breakdown (Interactive with Top Strategy & Rebalance Calculator) */}
       <div className="prism-card p-6 space-y-4">
@@ -563,8 +561,8 @@ export const TooBusyView: React.FC = () => {
             </div>
             <p className="text-xs text-content-muted mt-1">
               {isZh
-                ? '点击任意子规则卡片可查看距离明日触发还差多少点，或一键将该规则代入下方 <$10K 调仓计算器进行沙盘预演。'
-                : 'Click any S1–S7 card to inspect its exact next-session trigger distance or simulate its allocation in the <$10K Rebalance Calculator below.'}
+                ? '仅当前实际触发买入/做空的规则点亮为实心彩色框；其余避险、止盈或待命状态保持中性灰框，点击卡片可推演上方调仓计算器。'
+                : 'Only actively deployed rules glow green/vermilion. Shielded, profit-locked, and standby rules stay calm neutral; click any card to inspect or simulate in the EOD Rebalance Ticket above.'}
             </p>
           </div>
 
@@ -592,6 +590,40 @@ export const TooBusyView: React.FC = () => {
             <span className="prism-badge-neutral text-xs font-semibold text-content-primary">
               Shield = {regimeData.target_cash_pct}% {vehicles.cash_etf}
             </span>
+          </div>
+        </div>
+
+        {/* Sequential Execution Order & Priority Pipeline */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div className="p-3 rounded bg-surface-subtle border border-border-subtle">
+            <div className="font-semibold text-content-primary mb-1">
+              {isZh ? '第 1 阶段：多头叠加引擎 (S1 → S2 → S3 → S4)' : 'Stage 1: Additive Long Stack (S1 → S2 → S3 → S4)'}
+            </div>
+            <p className="text-content-secondary leading-relaxed">
+              {isZh
+                ? '顺位叠加至 100% 上限。关键优先级：S3 (金叉回调低吸) 激活时优先阻止 S4 过渡桥重复加仓；S4 恐慌极值日强制锁死做空。'
+                : 'Sums up to a 100% cap. Strict priority: Active S3 blocks S4 Bridge double-stacking; S4 Flush panic day overrides shorts.'}
+            </p>
+          </div>
+          <div className="p-3 rounded bg-surface-subtle border border-border-subtle">
+            <div className="font-semibold text-content-primary mb-1">
+              {isZh ? '第 2 阶段：超涨减速上限阀 (S5)' : 'Stage 2: Overheat Ceiling Guard (S5)'}
+            </div>
+            <p className="text-content-secondary leading-relaxed">
+              {isZh
+                ? '在 S1–S4 汇总后运行：当偏离 50日线 > +10% 且 5日动量减速转负时，强制将多头仓位修剪至 30%（其余转国债）。'
+                : 'Runs after S1–S4: when stretched >+10% above 50D SMA and decelerating (dROC_5 < 0), caps long target down to 30%.'}
+            </p>
+          </div>
+          <div className="p-3 rounded bg-surface-subtle border border-border-subtle">
+            <div className="font-semibold text-content-primary mb-1">
+              {isZh ? '第 3 阶段：熊市做空与现金兜底 (S6/S7 + 国债)' : 'Stage 3: Dual Bear Shorts & Cash Remainder'}
+            </div>
+            <p className="text-content-secondary leading-relaxed">
+              {isZh
+                ? '仅当死叉破位 (50D <= 250D) 且多头 = 0% 时，Dual 模式才会启动 S6/S7（上限 50%）；其余未分配资金全额自动流入现金护盾。'
+                : 'Runs only on Death Cross (50D <= 250D) with 0% Long in Dual mode (capped 50%). All unallocated weight flows into T-Bills.'}
+            </p>
           </div>
         </div>
 
@@ -654,7 +686,7 @@ export const TooBusyView: React.FC = () => {
                   </span>
                   {simulatedSubId === inspectedSub.id && (
                     <span className="prism-badge-warning text-xs">
-                      {isZh ? '下方调仓单正在预演此规则' : 'SIMULATING IN REBALANCE TICKET BELOW'}
+                      {isZh ? '上方调仓单正在预演此规则' : 'SIMULATING IN REBALANCE TICKET ABOVE'}
                     </span>
                   )}
                 </div>
@@ -670,7 +702,7 @@ export const TooBusyView: React.FC = () => {
                     onClick={() => setStrategyMode('TOO_BUSY_DUAL')}
                     className="px-3 py-1.5 rounded bg-surface hover:bg-surface-hover border border-brand-border text-brand-text text-xs font-medium cursor-pointer transition-colors"
                   >
-                    {isZh ? '切换顶部至激进双工模式 (开启 SQQQ/HQD)' : 'Switch Top Strategy to Dual Mode'}
+                    {isZh ? '切换顶部至激进双工模式 (开启 SQQQ / SQQQ.TO)' : 'Switch Top Strategy to Dual Mode'}
                   </button>
                 )}
                 <button
@@ -679,7 +711,7 @@ export const TooBusyView: React.FC = () => {
                   className="px-3.5 py-1.5 rounded bg-brand hover:bg-brand-hover text-white text-xs font-medium cursor-pointer transition-colors"
                 >
                   {isZh
-                    ? `在下方调仓器预演 ${inspectedSub.id} (${isShortRule ? `${simShort}% ${vehicles.short_etf}` : `${simLong}% ${vehicles.long_etf}`})`
+                    ? `在上方调仓器预演 ${inspectedSub.id} (${isShortRule ? `${simShort}% ${vehicles.short_etf}` : `${simLong}% ${vehicles.long_etf}`})`
                     : `Simulate ${inspectedSub.id} (${isShortRule ? `${simShort}% ${vehicles.short_etf}` : `${simLong}% ${vehicles.long_etf}`}) in Ticket`}
                 </button>
                 {simulatedSubId && (
@@ -711,14 +743,14 @@ export const TooBusyView: React.FC = () => {
             const cardToneClass: Record<string, string> = {
               GREEN: 'bg-positive-bg border-2 border-positive',
               ROSE: 'bg-brand-bg border-2 border-brand',
-              SKY: 'bg-positive-bg border-2 border-positive',
-              AMBER: 'bg-surface-subtle border border-dashed border-border-strong hover:border-brand opacity-85 hover:opacity-100',
+              SKY: 'bg-surface-subtle border border-border-strong hover:border-brand',
+              AMBER: 'bg-surface-subtle border border-warning-border hover:border-brand',
               MUTED: 'bg-surface border border-border-subtle hover:border-border-strong opacity-80 hover:opacity-100',
             };
             const badgeToneClass: Record<string, string> = {
               GREEN: 'prism-badge-positive',
               ROSE: 'prism-badge-brand',
-              SKY: 'prism-badge-positive',
+              SKY: 'prism-badge-neutral',
               AMBER: 'prism-badge-warning',
               MUTED: 'prism-badge-neutral',
             };
@@ -747,14 +779,14 @@ export const TooBusyView: React.FC = () => {
                 }`}
               >
                 <div>
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <div className="flex items-center gap-1.5">
-                      <span className="prism-badge-neutral text-xs font-semibold text-content-primary">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 mb-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className={`text-xs font-semibold ${isApplicable ? 'prism-badge-positive' : 'prism-badge-neutral text-content-primary'}`}>
                         {sub.id}
                       </span>
-                      {(sub.mode_badge_en || sub.mode_badge_zh) && (
+                      {(sub.sequence_badge_en || sub.sequence_badge_zh) && (
                         <span className="text-xs font-mono text-content-muted">
-                          {isZh ? sub.mode_badge_zh : sub.mode_badge_en}
+                          {isZh ? sub.sequence_badge_zh : sub.sequence_badge_en}
                         </span>
                       )}
                     </div>
@@ -811,40 +843,19 @@ export const TooBusyView: React.FC = () => {
         </div>
       </div>
 
-      {/* Section 5: Cross-Border Barbell Calculator & 5-Family ETF Matrix */}
-      <TooBusyCrossBorderAndMatrix
-        duetData={duetData || regimeData.cross_border_duet}
-        etfMatrix={equivalent_etf_matrix}
-        usdCapInput={usdCapInput}
-        cadCapInput={cadCapInput}
-        onChangeUsdCap={setUsdCapInput}
-        onChangeCadCap={setCadCapInput}
-        onSubmitDuet={handleRecalculateDuet}
-        duetLoading={duetLoading}
-        isZh={isZh}
-      />
-
-      {/* Section 6: <$10K Rebalance Ticket Calculator & Multi-Decade Backtest */}
-      <TooBusyRebalanceAndBacktest
-        vehicles={vehicles}
-        accountType={accountType}
-        onChangeAccountType={setAccountType}
-        cashBalance={cashBalance}
-        onChangeCashBalance={setCashBalance}
-        longShares={longShares}
-        onChangeLongShares={setLongShares}
-        shortShares={shortShares}
-        onChangeShortShares={setShortShares}
-        cashEtfShares={cashEtfShares}
-        onChangeCashEtfShares={setCashEtfShares}
-        hysteresisPct={hysteresisPct}
-        onChangeHysteresisPct={setHysteresisPct}
-        onSubmitTicket={handleRecalculateTicket}
-        calcLoading={calcLoading}
-        ticketData={ticketData}
+      {/* Section 6: Leveraged Strategy Backtest & Mode Comparison (Directly paired with S1-S7 Engine) */}
+      <TooBusyBacktestAuditorCard
+        strategyMode={strategyMode}
+        onSelectMode={setStrategyMode}
         horizon={horizon}
         onChangeHorizon={setHorizon}
         backtestData={backtestData}
+        isZh={isZh}
+      />
+
+      {/* Section 7: Static Reference — 5 Equivalent ETF Families & US vs. Canada Structural Differences */}
+      <TooBusyEtfMatrixFooter
+        matrix={equivalent_etf_matrix}
         isZh={isZh}
       />
     </div>
