@@ -373,7 +373,9 @@ export const WatchlistAlertsView: React.FC<WatchlistAlertsViewProps> = ({
                 <h1 className="text-xl md:text-2xl font-semibold text-content-primary font-editorial">
                   {t.watchlistTitle}
                 </h1>
-                <span className="prism-badge-neutral font-mono">3-Bucket Ledger · PL-738</span>
+                <span className="prism-badge-neutral font-mono">
+                  {isZh ? '三桶持仓台账' : '3-Bucket Ledger'}
+                </span>
               </div>
               <p className="text-xs md:text-sm text-content-secondary font-editorial mt-1">
                 {isZh

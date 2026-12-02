@@ -20,10 +20,10 @@
     --border-strong: #BFB7A8;
     --border-ink: #24211D;
 
-    /* Espresso Sumi Ink Typography (WCAG AAA 13.4:1) */
-    --text-primary: #24211D;
-    --text-secondary: #5C554C;
-    --text-muted: #7A7267;
+    /* Espresso Sumi Ink Typography (Deepened Light-Mode CJK & Latin Legibility) */
+    --text-primary: #1A1714;
+    --text-secondary: #3D3831;
+    --text-muted: #595248;
 
     /* 2. Terracotta Vermilion Primary Accent (朱砂 — 6% Budget) */
     --accent-brand: #B84A27;
@@ -113,14 +113,13 @@
     color: var(--text-primary);
     min-height: 100vh;
     line-height: 1.6;
-    -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
     transition: background-color 0.18s ease, color 0.18s ease;
   }
 
   /* =========================================================================
    * Chinese & Hybrid Editorial Serif System (park-ai-intel.com/principles)
-   * Applies Noto Serif SC / Songti SC to BOTH headings AND narrative text!
+   * Keeps Noto Serif SC everywhere; boosts Light-mode weight & ClearType clarity.
    * ========================================================================= */
   html[data-lang="zh"] body,
   html[data-lang="hybrid"] body,
@@ -128,6 +127,14 @@
     font-family: var(--font-editorial);
     line-height: 1.72;
     letter-spacing: 0.01em;
+  }
+
+  html:not(.dark)[data-lang="zh"] body,
+  html:not(.dark)[data-lang="hybrid"] body,
+  html:not(.dark)[lang="zh-CN"] body {
+    font-weight: 500;
+    -webkit-font-smoothing: auto;
+    -moz-osx-font-smoothing: auto;
   }
 
   html[data-lang="zh"] h1,
@@ -144,6 +151,17 @@
     line-height: 1.42;
   }
 
+  html:not(.dark)[data-lang="zh"] h1,
+  html:not(.dark)[data-lang="zh"] h2,
+  html:not(.dark)[data-lang="zh"] h3,
+  html:not(.dark)[data-lang="zh"] h4,
+  html:not(.dark)[data-lang="hybrid"] h1,
+  html:not(.dark)[data-lang="hybrid"] h2,
+  html:not(.dark)[data-lang="hybrid"] h3,
+  html:not(.dark)[data-lang="hybrid"] h4 {
+    font-weight: 700;
+  }
+
   html[data-lang="zh"] p,
   html[data-lang="zh"] li,
   html[data-lang="zh"] blockquote,
@@ -154,6 +172,21 @@
     font-weight: 400;
     line-height: 1.75;
     text-wrap: pretty;
+  }
+
+  html:not(.dark)[data-lang="zh"] p,
+  html:not(.dark)[data-lang="zh"] li,
+  html:not(.dark)[data-lang="zh"] blockquote,
+  html:not(.dark)[data-lang="hybrid"] p,
+  html:not(.dark)[data-lang="hybrid"] li,
+  html:not(.dark)[data-lang="hybrid"] blockquote {
+    font-weight: 500;
+  }
+
+  html.dark body,
+  html:not(.dark)[data-lang="en"] body {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   /* Keep compact form controls crisp at small sizes */

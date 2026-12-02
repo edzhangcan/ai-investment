@@ -9,6 +9,7 @@ export interface Translations {
   tabMacro: string;
   tabNewsPortfolio: string;
   tabPicks: string;
+  tabWatchlist: string;
   tabStock: string;
   tabTooBusy: string;
   plainTalkOn: string;
@@ -470,6 +471,7 @@ export const TRANSLATIONS: Record<LanguageMode, Translations> = {
     tabMacro: "Macro Dashboard",
     tabNewsPortfolio: "News & Portfolio Analysis",
     tabPicks: "Stock Picks",
+    tabWatchlist: "Watchlist & Alerts",
     tabStock: "Single Stock Deep-Dive",
     plainTalkOn: "PlainTalk Mode: ON",
     plainTalkOff: "Professional Mode",
@@ -917,6 +919,7 @@ export const TRANSLATIONS: Record<LanguageMode, Translations> = {
     tabMacro: "宏观周期看板",
     tabNewsPortfolio: "资讯与持仓研判",
     tabPicks: "精选股票池",
+    tabWatchlist: "自选与预警",
     tabStock: "个股深度研报",
     tabTooBusy: "尾盘看板",
     plainTalkOn: "通俗白话模式: 开",
@@ -1364,6 +1367,7 @@ export const TRANSLATIONS: Record<LanguageMode, Translations> = {
     tabMacro: "宏观周期看板 (Macro Dashboard)",
     tabNewsPortfolio: "资讯与持仓研判 (News & Portfolio)",
     tabPicks: "精选股票池 (Stock Picks)",
+    tabWatchlist: "自选与预警 (Watchlist)",
     tabStock: "个股深度研报 (Stock Deep-Dive)",
     tabTooBusy: "EOD Kanban (尾盘看板)",
     plainTalkOn: "通俗白话模式: 开",
