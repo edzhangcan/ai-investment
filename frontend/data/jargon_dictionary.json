@@ -667,7 +667,7 @@
     "analogy_en": "Checking wind-shear speed before flying a drone: even if the sky briefly clears between gusts, flying into 52+ mph turbulence flips the aircraft upside down.",
     "analogy_zh": "就像放飞无人机前先测风速：哪怕暴雨刚停了半小时，如果高空乱流风速依然超过警戒线（>52%），贸然起飞照样容易炸机。",
     "favor_direction": "lower_is_calmer",
-    "favor_explanation_en": "RVol_10 <= 52% unlocks the PL-737 Rebound Bridge when trend and momentum stabilize; RVol_10 > 52% enforces patience in SGOV T-Bills until panic settles.",
+    "favor_explanation_en": "RVol_10 <= 52% unlocks the Golden-Cross Rebound Bridge when trend and momentum stabilize; RVol_10 > 52% enforces patience in SGOV T-Bills until panic settles.",
     "favor_explanation_zh": "当 RVol_10 <= 52% 确认市场回归理性后，才允许开启反弹过渡仓位；高于 52% 时强制留在国债 SGOV 避险观望。"
   },
   "CalmarRatio": {

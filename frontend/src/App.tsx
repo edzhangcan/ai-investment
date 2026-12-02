@@ -343,26 +343,8 @@ export const App: React.FC = () => {
               </button>
             </form>
 
-            {/* Right Controls: Watchlist Quick Jump, Notification Centre, Language & Theme Switchers */}
+            {/* Right Controls: Notification Centre, Language & Theme Switchers */}
             <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setActiveTab('watchlist')}
-                title={t.watchlistTitle}
-                className={`h-9 px-2.5 rounded border text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors ${
-                  activeTab === 'watchlist'
-                    ? 'bg-brand-bg border-brand text-brand'
-                    : 'bg-surface border-border-subtle hover:border-brand text-content-secondary hover:text-content-primary'
-                }`}
-              >
-                <Star className="w-3.5 h-3.5 text-warning fill-warning" />
-                <span className="hidden sm:inline">{language === 'zh' ? '自选' : 'Watchlist'}</span>
-                {watchlistSymbols.size > 0 && (
-                  <span className="min-w-[18px] h-[18px] px-1 flex items-center justify-center bg-brand text-white text-xs font-mono font-semibold rounded-[4px]">
-                    {watchlistSymbols.size}
-                  </span>
-                )}
-              </button>
               <NotificationCenter onSelectTicker={handleSelectRecommendedStock} />
               <LanguageSelector />
               <ThemeToggle />
@@ -372,7 +354,7 @@ export const App: React.FC = () => {
           {/* Editorial Navigation Bar (2px Ink Baseline + Single Vermilion Active Underline) */}
           <nav
             aria-label="Primary Workstation Sections"
-            className="flex items-center gap-6 overflow-x-auto border-b-2 border-border-ink pt-1"
+            className="flex items-center gap-4 md:gap-5 overflow-x-auto border-b-2 border-border-ink pt-1"
           >
             <button
               onClick={() => setActiveTab('macro')}
@@ -412,6 +394,24 @@ export const App: React.FC = () => {
             >
               <Sparkles className="w-3.5 h-3.5 opacity-80" />
               <span>{t.tabPicks}</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('watchlist')}
+              aria-current={activeTab === 'watchlist' ? 'page' : undefined}
+              className={`py-2.5 text-xs md:text-sm whitespace-nowrap transition-colors cursor-pointer border-b-2 -mb-[2px] flex items-center gap-1.5 ${
+                activeTab === 'watchlist'
+                  ? 'border-brand text-content-primary font-medium'
+                  : 'border-transparent text-content-muted hover:text-content-primary'
+              }`}
+            >
+              <Star className="w-3.5 h-3.5 text-warning opacity-90" />
+              <span>{t.tabWatchlist}</span>
+              {watchlistSymbols.size > 0 && (
+                <span className="px-1.5 py-0.5 bg-surface-subtle border border-border-subtle text-xs font-mono font-semibold text-content-primary rounded-[4px] leading-none">
+                  {watchlistSymbols.size}
+                </span>
+              )}
             </button>
 
             <button

@@ -271,7 +271,7 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
           </div>
 
           <div className="text-xs text-content-muted flex items-center justify-between font-mono">
-            <span>Prism Loop · Paper &amp; Vermilion</span>
+            <span>Prism Loop Workstation</span>
             <a
               href="https://github.com/edzhangcan/ai-investment"
               target="_blank"
