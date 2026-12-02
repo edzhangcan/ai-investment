@@ -1,5 +1,5 @@
 import React from 'react';
-import { Calculator, AlertTriangle, LineChart as ChartIcon } from 'lucide-react';
+import { Calculator, AlertTriangle, LineChart as ChartIcon, Layers } from 'lucide-react';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -11,9 +11,9 @@ import {
   CartesianGrid,
 } from 'recharts';
 import { BilingualHoverCard } from '../BilingualHoverCard';
-import { TooBusyBacktestResponse, TooBusyRebalanceResponse } from '../../types';
+import { TooBusyBacktestResponse, TooBusyRebalanceResponse, TooBusyStrategyMode } from '../../types';
 
-interface RebalanceAndBacktestProps {
+export interface RebalanceTicketCardProps {
   vehicles: { long_etf: string; short_etf: string; cash_etf: string };
   accountType: 'ROTH_IRA' | 'TFSA' | 'RRSP' | 'TAXABLE';
   onChangeAccountType: (val: 'ROTH_IRA' | 'TFSA' | 'RRSP' | 'TAXABLE') => void;
@@ -30,6 +30,14 @@ interface RebalanceAndBacktestProps {
   onSubmitTicket: (e: React.FormEvent) => void;
   calcLoading: boolean;
   ticketData: TooBusyRebalanceResponse | null;
+  simulatedSubId?: string | null;
+  onResetSimulation?: () => void;
+  isZh: boolean;
+}
+
+export interface BacktestAuditorCardProps {
+  strategyMode: TooBusyStrategyMode;
+  onSelectMode?: (mode: TooBusyStrategyMode) => void;
   horizon: '16Y_POST_2010' | '40Y_FULL_1986' | '5Y_RECENT';
   onChangeHorizon: (h: '16Y_POST_2010' | '40Y_FULL_1986' | '5Y_RECENT') => void;
   backtestData: TooBusyBacktestResponse | null;
@@ -43,9 +51,9 @@ const HORIZON_OPTIONS: ReadonlyArray<{ id: '16Y_POST_2010' | '40Y_FULL_1986' | '
 ];
 
 /**
- * Interactive <$10K Whole-Share EOD Rebalance Calculator + Honest Leveraged Backtest Auditor.
+ * Interactive Whole-Share EOD Rebalance Ticket (Action-Driven Top Module).
  */
-export const TooBusyRebalanceAndBacktest: React.FC<RebalanceAndBacktestProps> = ({
+export const TooBusyRebalanceTicketCard: React.FC<RebalanceTicketCardProps> = ({
   vehicles,
   accountType,
   onChangeAccountType,
@@ -62,26 +70,38 @@ export const TooBusyRebalanceAndBacktest: React.FC<RebalanceAndBacktestProps> = 
   onSubmitTicket,
   calcLoading,
   ticketData,
-  horizon,
-  onChangeHorizon,
-  backtestData,
+  simulatedSubId,
+  onResetSimulation,
   isZh,
 }) => {
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      <div className="lg:col-span-5 prism-card p-6">
-        <div className="prism-section-head flex items-start gap-2.5">
-          <Calculator className="w-4 h-4 text-positive mt-1 shrink-0" />
-          <div>
-            <h3 className="text-base font-semibold text-content-primary">
-              <BilingualHoverCard termKey="Hysteresis_Band">
-                <span>{isZh ? '<$10K 迷你账户尾盘调仓计算器' : '<$10K Small-Account EOD Rebalance Ticket'}</span>
-              </BilingualHoverCard>
-            </h3>
-            <p className="text-xs text-content-muted mt-0.5">
-              {isZh ? '含 10% 迟滞防磨损过滤，自动先卖后买释放资金（自动保存）' : 'Includes 10% hysteresis filter & SELL-before-BUY whole-share sequencing'}
-            </p>
+    <div id="eod-rebalance-ticket" className="prism-card p-6 h-full flex flex-col justify-between">
+      <div>
+        <div className="prism-section-head flex items-start justify-between gap-2.5">
+          <div className="flex items-start gap-2.5">
+            <Calculator className="w-4 h-4 text-positive mt-1 shrink-0" />
+            <div>
+              <h3 className="text-base font-semibold text-content-primary">
+                <BilingualHoverCard termKey="Hysteresis_Band">
+                  <span>{isZh ? '尾盘整股实盘调仓计算器' : 'EOD Whole-Share Rebalance Ticket'}</span>
+                </BilingualHoverCard>
+              </h3>
+              <p className="text-xs text-content-muted mt-0.5">
+                {isZh
+                  ? '输入当前持仓即出明日整股挂单（含 10% 迟滞防磨损与先卖后买顺序）'
+                  : 'Enter your current shares to generate SELL-before-BUY whole-share orders with hysteresis filter'}
+              </p>
+            </div>
           </div>
+          {simulatedSubId && onResetSimulation && (
+            <button
+              type="button"
+              onClick={onResetSimulation}
+              className="px-2.5 py-1 rounded bg-brand-bg border border-brand text-brand-text text-xs font-medium shrink-0 cursor-pointer hover:opacity-90"
+            >
+              {isZh ? `模拟 ${simulatedSubId} · 恢复实时` : `Sim ${simulatedSubId} · Reset`}
+            </button>
+          )}
         </div>
 
         <form onSubmit={onSubmitTicket} className="space-y-3 text-xs">
@@ -182,181 +202,271 @@ export const TooBusyRebalanceAndBacktest: React.FC<RebalanceAndBacktestProps> = 
               : (isZh ? '基于实时现价生成 15:50 EST 调仓单' : 'Generate Live 15:50 EST Whole-Share Ticket')}
           </button>
         </form>
-
-        {ticketData && (
-          <div className="mt-4 pt-4 border-t border-border-subtle space-y-3">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-content-secondary">
-                {isZh ? '账户总净值:' : 'Total Portfolio Equity:'}{' '}
-                <strong className="font-mono text-content-primary">${ticketData.total_equity.toLocaleString()}</strong>
-              </span>
-              <span
-                className={`text-xs ${
-                  ticketData.rebalance_required ? 'prism-badge-warning' : 'prism-badge-positive'
-                }`}
-              >
-                {ticketData.rebalance_required
-                  ? (isZh ? '需要调仓 (REBALANCE)' : 'REBALANCE REQUIRED')
-                  : (isZh ? '无需交易 (HOLD)' : 'HOLD (WITHIN HYSTERESIS)')}
-              </span>
-            </div>
-
-            <div className="p-3 rounded bg-surface-subtle border border-border-subtle text-xs font-medium text-content-primary">
-              {isZh ? ticketData.action_summary_zh : ticketData.action_summary_en}
-            </div>
-
-            {ticketData.order_steps.length > 0 && (
-              <div className="space-y-2">
-                {ticketData.order_steps.map((step) => (
-                  <div
-                    key={step.step_number}
-                    className={`p-3 rounded border text-xs font-mono font-medium flex items-center justify-between ${
-                      step.action === 'SELL'
-                        ? 'bg-warning-bg border-warning-border text-warning-text'
-                        : 'bg-positive-bg border-positive-border text-positive-text'
-                    }`}
-                  >
-                    <span>
-                      Step {step.step_number}: {isZh ? step.instruction_zh : step.instruction_en}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {ticketData.friction_warnings.map((w, i) => (
-              <div
-                key={i}
-                className="p-3 rounded bg-warning-bg border border-warning-border text-xs text-warning-text flex items-start gap-2"
-              >
-                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-warning" />
-                <span>{isZh ? w.message_zh : w.message_en}</span>
-              </div>
-            ))}
-          </div>
-        )}
       </div>
 
-      <div className="lg:col-span-7 prism-card p-6">
-        <div className="prism-section-head flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-2.5">
-            <ChartIcon className="w-4 h-4 text-brand mt-1 shrink-0" />
-            <div>
-              <h3 className="text-base font-semibold text-content-primary">
-                <BilingualHoverCard termKey="Financing_Drag_Audit">
-                  <span>{isZh ? '真实杠杆融资损耗回测审计 ($10,000 本金)' : 'Honest Leveraged Backtest Auditor ($10,000 Initial)'}</span>
-                </BilingualHoverCard>
-              </h3>
-              <p className="text-xs text-content-muted mt-0.5">
-                {isZh ? '扣除 2倍联邦基金利率借贷成本 + 0.95% 管理费 + 5 bps 滑点' : 'Deducts 2x Fed Funds swap borrowing drag + 0.95% ER + 5 bps slippage'}
-              </p>
-            </div>
+      {ticketData && (
+        <div className="mt-4 pt-4 border-t border-border-subtle space-y-3">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-medium text-content-secondary">
+              {isZh ? '账户总净值:' : 'Total Portfolio Equity:'}{' '}
+              <strong className="font-mono text-content-primary">${ticketData.total_equity.toLocaleString()}</strong>
+            </span>
+            <span
+              className={`text-xs ${
+                ticketData.rebalance_required ? 'prism-badge-warning' : 'prism-badge-positive'
+              }`}
+            >
+              {ticketData.rebalance_required
+                ? (isZh ? '需要调仓 (REBALANCE)' : 'REBALANCE REQUIRED')
+                : (isZh ? '无需交易 (HOLD)' : 'HOLD (WITHIN HYSTERESIS)')}
+            </span>
           </div>
 
-          <div className="flex items-center gap-1.5 bg-surface-subtle p-1 rounded border border-border-subtle text-xs">
-            {HORIZON_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => onChangeHorizon(opt.id)}
-                className={`px-2.5 py-1 rounded font-medium cursor-pointer transition-colors ${
-                  horizon === opt.id ? 'bg-brand text-white' : 'text-content-secondary hover:text-content-primary'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
+          <div className="p-3 rounded bg-surface-subtle border border-border-subtle text-xs font-medium text-content-primary">
+            {isZh ? ticketData.action_summary_zh : ticketData.action_summary_en}
+          </div>
+
+          {ticketData.order_steps.length > 0 && (
+            <div className="space-y-2">
+              {ticketData.order_steps.map((step) => (
+                <div
+                  key={step.step_number}
+                  className={`p-3 rounded border text-xs font-mono font-medium flex items-center justify-between ${
+                    step.action === 'SELL'
+                      ? 'bg-warning-bg border-warning-border text-warning-text'
+                      : 'bg-positive-bg border-positive-border text-positive-text'
+                  }`}
+                >
+                  <span>
+                    Step {step.step_number}: {isZh ? step.instruction_zh : step.instruction_en}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {ticketData.friction_warnings.map((w, i) => (
+            <div
+              key={i}
+              className="p-3 rounded bg-warning-bg border border-warning-border text-xs text-warning-text flex items-start gap-2"
+            >
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-warning" />
+              <span>{isZh ? w.message_zh : w.message_en}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+/**
+ * Historical Backtest Auditor directly linked to the Strategy Track & S1-S7 Rule Engine,
+ * displaying side-by-side performance impact across strategy choices without hardcoded account-size labels.
+ */
+export const TooBusyBacktestAuditorCard: React.FC<BacktestAuditorCardProps> = ({
+  strategyMode,
+  onSelectMode,
+  horizon,
+  onChangeHorizon,
+  backtestData,
+  isZh,
+}) => {
+  const modeLabel =
+    strategyMode === 'TOO_BUSY_DUAL'
+      ? isZh
+        ? 'Dual 双向进攻 (S1–S7)'
+        : 'Dual Attack (S1–S7)'
+      : strategyMode === 'CORE_1X'
+      ? isZh
+        ? '1x 无杠杆 (S1–S5)'
+        : '1x Core (S1–S5)'
+      : isZh
+      ? 'Long-Only 长多护盾 (S1–S5)'
+      : 'Long-Only Shield (S1–S5)';
+
+  return (
+    <div className="prism-card p-6 space-y-5">
+      <div className="prism-section-head flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex items-start gap-2.5">
+          <ChartIcon className="w-4 h-4 text-brand mt-1 shrink-0" />
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-base font-semibold text-content-primary">
+                <BilingualHoverCard termKey="Financing_Drag_Audit">
+                  <span>{isZh ? '策略引擎历史回测与模式对比审计' : 'Strategy Engine Historical Backtest & Impact Auditor'}</span>
+                </BilingualHoverCard>
+              </h3>
+              <span className="prism-badge-brand text-xs flex items-center gap-1">
+                <Layers className="w-3 h-3" />
+                <span>{modeLabel}</span>
+              </span>
+            </div>
+            <p className="text-xs text-content-muted mt-0.5">
+              {isZh
+                ? '基于上方 S1–S7 相同量化规则链路回测，已扣除 2倍联邦基金利率融资损耗 + 0.95% 年费 + 5 bps 滑点'
+                : 'Runs the exact S1–S7 rule sequence above after deducting 2x Fed Funds swap drag + 0.95% ER + 5 bps slippage'}
+            </p>
           </div>
         </div>
 
-        {backtestData && (
-          <>
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 mb-4">
-              <div className="p-3 rounded bg-surface-subtle border border-border-subtle">
-                <div className="text-xs text-content-muted font-medium">
-                  <BilingualHoverCard termKey="CAGR"><span>Realistic Net CAGR</span></BilingualHoverCard>
-                </div>
-                <div className="text-base font-semibold text-positive font-mono">+{backtestData.realistic_net_cagr_pct}%</div>
-                <div className="text-xs font-mono text-content-muted">Vs QQQ: +{backtestData.qqq_cagr_pct}%</div>
-              </div>
-              <div className="p-3 rounded bg-surface-subtle border border-border-subtle">
-                <div className="text-xs text-content-muted font-medium">
-                  <BilingualHoverCard termKey="Financing_Drag_Audit"><span>Naive (No-Drag)</span></BilingualHoverCard>
-                </div>
-                <div className="text-base font-semibold text-warning-text font-mono">+{backtestData.naive_no_drag_cagr_pct}%</div>
-                <div className="text-xs font-mono text-content-muted">Drag: -{backtestData.annual_financing_drag_pct}%/yr</div>
-              </div>
-              <div className="p-3 rounded bg-surface-subtle border border-border-subtle">
-                <div className="text-xs text-content-muted font-medium">
-                  <BilingualHoverCard termKey="MaxDrawdown"><span>Max Drawdown</span></BilingualHoverCard>
-                </div>
-                <div className="text-base font-semibold text-negative font-mono">-{backtestData.max_drawdown_pct}%</div>
-                <div className="text-xs font-mono text-content-muted">TQQQ B&amp;H: -{backtestData.tqqq_bh_max_drawdown_pct}%</div>
-              </div>
-              <div className="p-3 rounded bg-surface-subtle border border-border-subtle">
-                <div className="text-xs text-content-muted font-medium">
-                  <BilingualHoverCard termKey="CalmarRatio"><span>Calmar / Deflated SR</span></BilingualHoverCard>
-                </div>
-                <div className="text-base font-semibold text-brand font-mono">
-                  {backtestData.calmar_ratio} / {backtestData.deflated_sharpe_ratio}
-                </div>
-                <div className="text-xs font-mono text-content-muted">M=350 Adjusted</div>
-              </div>
-              <div className="p-3 rounded bg-surface-subtle border border-border-subtle">
-                <div className="text-xs text-content-muted font-medium">
-                  <BilingualHoverCard termKey="Hysteresis_Band"><span>Trades / Year</span></BilingualHoverCard>
-                </div>
-                <div className="text-base font-semibold text-content-primary font-mono">{backtestData.trades_per_year}</div>
-                <div className="text-xs font-mono text-content-muted">~{(backtestData.trades_per_year / 52).toFixed(1)} / wk</div>
-              </div>
-            </div>
-
-            <div className="h-56 w-full mb-4">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={backtestData.equity_curve} margin={{ top: 10, right: 15, bottom: 5, left: 5 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-subtle)" />
-                  <XAxis dataKey="year" tick={{ fontSize: 12, fill: 'var(--text-muted)' }} />
-                  <YAxis
-                    tick={{ fontSize: 12, fill: 'var(--text-muted)' }}
-                    tickFormatter={(v) => `$${v >= 1000000 ? `${(v / 1000000).toFixed(1)}M` : `${(v / 1000).toFixed(0)}k`}`}
-                  />
-                  <RechartsTooltip
-                    contentStyle={{
-                      backgroundColor: 'var(--bg-surface)',
-                      borderColor: 'var(--border-subtle)',
-                      color: 'var(--text-primary)',
-                      borderRadius: '4px',
-                      fontSize: '12px',
-                    }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="strategy_value"
-                    name="EOD Kanban (Realistic Net)"
-                    stroke="var(--accent-brand)"
-                    strokeWidth={2}
-                    fill="var(--accent-brand)"
-                    fillOpacity={0.14}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="qqq_value"
-                    name="QQQ Buy & Hold"
-                    stroke="var(--accent-positive)"
-                    strokeWidth={1.75}
-                    strokeDasharray="4 4"
-                    dot={false}
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-
-            <p className="p-3.5 rounded bg-surface-subtle border border-border-subtle text-xs text-content-secondary leading-relaxed">
-              {isZh ? backtestData.audit_disclosure_zh : backtestData.audit_disclosure_en}
-            </p>
-          </>
-        )}
+        <div className="flex flex-wrap items-center gap-1.5 bg-surface-subtle p-1 rounded border border-border-subtle text-xs shrink-0">
+          {HORIZON_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => onChangeHorizon(opt.id)}
+              className={`px-2.5 py-1 rounded font-medium cursor-pointer transition-colors ${
+                horizon === opt.id ? 'bg-brand text-white' : 'text-content-secondary hover:text-content-primary'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
       </div>
+
+      {backtestData && (
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            <div className="p-3 rounded bg-surface-subtle border border-border-subtle">
+              <div className="text-xs text-content-muted font-medium">
+                <BilingualHoverCard termKey="CAGR"><span>Realistic Net CAGR</span></BilingualHoverCard>
+              </div>
+              <div className="text-base font-semibold text-positive font-mono">+{backtestData.realistic_net_cagr_pct}%</div>
+              <div className="text-xs font-mono text-content-muted">Vs QQQ: +{backtestData.qqq_cagr_pct}%</div>
+            </div>
+            <div className="p-3 rounded bg-surface-subtle border border-border-subtle">
+              <div className="text-xs text-content-muted font-medium">
+                <BilingualHoverCard termKey="Financing_Drag_Audit"><span>Naive (No-Drag)</span></BilingualHoverCard>
+              </div>
+              <div className="text-base font-semibold text-warning-text font-mono">+{backtestData.naive_no_drag_cagr_pct}%</div>
+              <div className="text-xs font-mono text-content-muted">Drag: -{backtestData.annual_financing_drag_pct}%/yr</div>
+            </div>
+            <div className="p-3 rounded bg-surface-subtle border border-border-subtle">
+              <div className="text-xs text-content-muted font-medium">
+                <BilingualHoverCard termKey="MaxDrawdown"><span>Max Drawdown</span></BilingualHoverCard>
+              </div>
+              <div className="text-base font-semibold text-negative font-mono">-{backtestData.max_drawdown_pct}%</div>
+              <div className="text-xs font-mono text-content-muted">TQQQ B&amp;H: -{backtestData.tqqq_bh_max_drawdown_pct}%</div>
+            </div>
+            <div className="p-3 rounded bg-surface-subtle border border-border-subtle">
+              <div className="text-xs text-content-muted font-medium">
+                <BilingualHoverCard termKey="CalmarRatio"><span>Calmar / Deflated SR</span></BilingualHoverCard>
+              </div>
+              <div className="text-base font-semibold text-brand font-mono">
+                {backtestData.calmar_ratio} / {backtestData.deflated_sharpe_ratio}
+              </div>
+              <div className="text-xs font-mono text-content-muted">M=350 Adjusted</div>
+            </div>
+            <div className="p-3 rounded bg-surface-subtle border border-border-subtle">
+              <div className="text-xs text-content-muted font-medium">
+                <BilingualHoverCard termKey="Hysteresis_Band"><span>Trades / Year</span></BilingualHoverCard>
+              </div>
+              <div className="text-base font-semibold text-content-primary font-mono">{backtestData.trades_per_year}</div>
+              <div className="text-xs font-mono text-content-muted">~{(backtestData.trades_per_year / 52).toFixed(1)} / wk</div>
+            </div>
+          </div>
+
+          {backtestData.strategy_comparison && backtestData.strategy_comparison.length > 0 && (
+            <div className="overflow-x-auto rounded border border-border-subtle">
+              <table className="min-w-full text-xs text-left">
+                <thead className="bg-surface-subtle text-content-secondary border-b border-border-subtle font-medium">
+                  <tr>
+                    <th className="py-2 px-3">{isZh ? '策略模式选择（点击切换对比）' : 'Strategy Mode Impact (Click Row to Switch)'}</th>
+                    <th className="py-2 px-3">{isZh ? '调用子规则范围' : 'Rule Scope'}</th>
+                    <th className="py-2 px-3 font-mono">{isZh ? '真实净年化 CAGR' : 'Net CAGR'}</th>
+                    <th className="py-2 px-3 font-mono">{isZh ? '最大回撤' : 'Max DD'}</th>
+                    <th className="py-2 px-3 font-mono">{isZh ? '卡玛 / 去偏夏普' : 'Calmar / DSR'}</th>
+                    <th className="py-2 px-3 font-mono">{isZh ? '年换手次数' : 'Trades/Yr'}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border-subtle bg-surface">
+                  {backtestData.strategy_comparison.map((row) => (
+                    <tr
+                      key={row.mode}
+                      onClick={() => onSelectMode && onSelectMode(row.mode)}
+                      className={`transition-colors ${onSelectMode ? 'cursor-pointer' : ''} ${
+                        row.is_selected ? 'bg-brand-bg/50 font-semibold' : 'hover:bg-surface-subtle'
+                      }`}
+                    >
+                      <td className="py-2 px-3 text-content-primary flex items-center gap-2 whitespace-nowrap">
+                        <span>{isZh ? row.label_zh : row.label_en}</span>
+                        {row.is_selected && (
+                          <span className="prism-badge-brand text-xs">{isZh ? '当前激活' : 'Active'}</span>
+                        )}
+                      </td>
+                      <td className="py-2 px-3 text-content-secondary whitespace-nowrap">
+                        {isZh ? row.rule_scope_zh : row.rule_scope_en}
+                      </td>
+                      <td className="py-2 px-3 font-mono text-positive-text">+{row.realistic_net_cagr_pct}%</td>
+                      <td className="py-2 px-3 font-mono text-negative">-{row.max_drawdown_pct}%</td>
+                      <td className="py-2 px-3 font-mono text-content-primary">
+                        {row.calmar_ratio} / {row.deflated_sharpe_ratio}
+                      </td>
+                      <td className="py-2 px-3 font-mono text-content-secondary">{row.trades_per_year}</td>
+                    </tr>
+                  ))}
+                  <tr className="bg-surface-subtle/60 text-content-muted">
+                    <td className="py-2 px-3 whitespace-nowrap">{isZh ? 'QQQ 买入并持有基准 (1x)' : 'QQQ Buy & Hold Benchmark (1x)'}</td>
+                    <td className="py-2 px-3 whitespace-nowrap">{isZh ? '无择时对照基准' : 'Passive Benchmark'}</td>
+                    <td className="py-2 px-3 font-mono">+{backtestData.qqq_cagr_pct}%</td>
+                    <td className="py-2 px-3 font-mono text-negative">-{backtestData.qqq_max_drawdown_pct}%</td>
+                    <td className="py-2 px-3 font-mono">
+                      {(backtestData.qqq_cagr_pct / Math.max(0.01, backtestData.qqq_max_drawdown_pct)).toFixed(2)} / —
+                    </td>
+                    <td className="py-2 px-3 font-mono">0</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <div className="h-56 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={backtestData.equity_curve} margin={{ top: 10, right: 15, bottom: 5, left: 5 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-subtle)" />
+                <XAxis dataKey="year" tick={{ fontSize: 12, fill: 'var(--text-muted)' }} />
+                <YAxis
+                  tick={{ fontSize: 12, fill: 'var(--text-muted)' }}
+                  tickFormatter={(v) => `$${v >= 1000000 ? `${(v / 1000000).toFixed(1)}M` : `${(v / 1000).toFixed(0)}k`}`}
+                />
+                <RechartsTooltip
+                  contentStyle={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-primary)',
+                    borderRadius: '4px',
+                    fontSize: '12px',
+                  }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="strategy_value"
+                  name={isZh ? '策略净值 (已扣息)' : 'Strategy Curve (Net of Drag)'}
+                  stroke="var(--accent-brand)"
+                  strokeWidth={2}
+                  fill="var(--accent-brand)"
+                  fillOpacity={0.14}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="qqq_value"
+                  name="QQQ Buy & Hold"
+                  stroke="var(--accent-positive)"
+                  strokeWidth={1.75}
+                  strokeDasharray="4 4"
+                  dot={false}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+
+          <p className="p-3.5 rounded bg-surface-subtle border border-border-subtle text-xs text-content-secondary leading-relaxed">
+            {isZh ? backtestData.audit_disclosure_zh : backtestData.audit_disclosure_en}
+          </p>
+        </>
+      )}
     </div>
   );
 };

@@ -64,34 +64,34 @@ EQUIVALENT_ETF_FAMILIES: List[Dict[str, str]] = [
         "best_for_zh": "零杠杆安心底仓（如加元 QQC.TO + CBIL.TO 或美元 QQQ + SGOV）：零融券成本与每日复利损耗。",
     },
     {
-        "family_id": "CA_TSX_2X",
-        "index_name_en": "Nasdaq-100 CAD-Hedged (TSX)",
-        "index_name_zh": "加股 TSX 纳指100对冲 (CAD)",
-        "leverage": "2x Daily (IIROC Cap)",
+        "family_id": "CA_TSX_3X",
+        "index_name_en": "Nasdaq-100 Canada BetaPro (Cboe CA / TSX)",
+        "index_name_zh": "加股 BetaPro 纳指100 (Cboe CA / TSX)",
+        "leverage": "3x Daily (2x Alt Available)",
         "market": "CA",
         "currency": "CAD",
-        "long_etf": "QQU.TO / HQU.TO (BetaPro 2x)",
-        "short_etf": "QQD.TO / HQD.TO (-2x)",
+        "long_etf": "TQQQ.TO (+3x BetaPro) / QQU.TO (+2x)",
+        "short_etf": "SQQQ.TO (-3x BetaPro) / QQD.TO (-2x)",
         "cash_etf": "CBIL.TO / CASH.TO / PSA.TO",
-        "best_for_en": "Native CAD TFSA/RRSP pod: avoids 1.5% FX fees & IRS 15% US dividend withholding.",
-        "best_for_zh": "原生加元 TFSA/RRSP 账户专属：免 1.5% 换汇损费及美股股息预扣税，原生 2倍加元护航。",
+        "best_for_en": "Native CAD TFSA/RRSP account: matches US 3x engine 1:1 with TQQQ.TO/SQQQ.TO while avoiding 1.5% FX conversion fees (legacy HQU.TO/HQD.TO rebranded to QQU.TO/QQD.TO).",
+        "best_for_zh": "原生加元 TFSA/RRSP 账户首选：使用 Global X BetaPro TQQQ.TO/SQQQ.TO 即可实现与美股 1:1 的 3倍策略跟踪，免 1.5% 换汇损费（原 HQU/HQD 已更名为 QQU.TO/QQD.TO）。",
     },
 ]
 
 US_VS_CANADA_DIFFERENCES: List[Dict[str, str]] = [
     {
-        "id": "max_leverage_cap",
-        "title_en": "1. 3x vs 2x Leverage Ceiling (SEC vs. CIRO/IIROC)",
-        "title_zh": "1. 杠杆上限差异：美国 3倍 vs 加拿大法定 2倍封顶",
-        "detail_en": "US exchanges allow 3x daily ETFs (TQQQ / SQQQ). Canadian regulators cap TSX daily leveraged ETFs at 2x (HQU.TO / HQD.TO).",
-        "detail_zh": "美国交易所允许 3倍杠杆 ETF (TQQQ / SQQQ)；加拿大监管机构规定多伦多 TSX 上市杠杆 ETF 最高只能 2倍 (HQU.TO / HQD.TO)。",
+        "id": "ca_3x_liquidity_mer",
+        "title_en": "1. 3x Exists in Canada Too (TQQQ.TO vs. US TQQQ Liquidity & MER)",
+        "title_zh": "1. 加拿大同样可交易原生 3倍 ETF（TQQQ.TO vs 美股 TQQQ 流动性与费率差异）",
+        "detail_en": "Global X BetaPro offers native CAD 3x Alternative ETFs (TQQQ.TO / SQQQ.TO) alongside 2x TSX ETFs (QQU.TO / QQD.TO; replacing legacy HQU.TO / HQD.TO). US TQQQ remains far deeper in volume with 1-cent spreads and lower MER (~0.82–0.95%), whereas CAD ETFs suit pure-CAD accounts avoiding FX tolls.",
+        "detail_zh": "加拿大现已通过 Global X BetaPro 另类 ETF 框架上线原生加元 3倍 TQQQ.TO / SQQQ.TO（同时保留 2倍 QQU.TO / QQD.TO，替代已下线的 HQU.TO / HQD.TO）。美股 TQQQ 成交深度与买卖点差（1美分）及管理费显著优于加股，而 TQQQ.TO 适合不愿换汇的加元 TFSA/RRSP 账户。",
     },
     {
         "id": "currency_and_fx",
         "title_en": "2. Hidden 1.5% Currency Conversion Trap in CAD Accounts",
         "title_zh": "2. 加元账户直接买美股 ETF 的 1.5% 隐藏换汇杀手",
-        "detail_en": "Buying TQQQ in a pure CAD broker account triggers ~1.5% FX spread each trade (~3% round-trip), eating small-account profits. Trade TSX ETFs in CAD or use a USD sub-account.",
-        "detail_zh": "如果在纯加元账户频繁买卖美股 TQQQ，单边约 1.5% 的换汇点差会吞噬小账户收益。加元请留在 TSX (HQU.TO/CASH.TO)，美元请用独立美元账户。",
+        "detail_en": "Buying US-listed TQQQ in a pure CAD broker account triggers ~1.5% FX spread each trade (~3% round-trip), compounding fast drag. Trade native TQQQ.TO / CASH.TO in CAD or keep USD trades strictly inside a USD sub-account.",
+        "detail_zh": "如果在纯加元账户频繁买卖美股 TQQQ，单边约 1.5% 的换汇点差会严重侵蚀复利收益。加元资金请直接用 TQQQ.TO / CASH.TO，美元资金请放在独立美元子账户。",
     },
     {
         "id": "tax_sheltered_accounts",
@@ -189,7 +189,7 @@ def build_sub_strategy_cards(
     shorts_off_en = "1X CORE (SHORTS OFF)" if is_1x else "LONG-ONLY (SHORTS OFF)"
     shorts_off_zh = "1倍模式关闭做空" if is_1x else "长多护盾禁用做空"
 
-    return [
+    cards = [
         {
             "id": "S1",
             "code": "TF_LONG_CORE",
@@ -748,6 +748,22 @@ def build_sub_strategy_cards(
             "analogy_zh": "在结冰下坡路换上冰爪借势下行，但只要宏观金叉未破或动量向上就立即锁死刹车防轧空。",
         },
     ]
+    sequence_meta = {
+        "S1": (1, 1, "Stage 1 · Primary Core", "第1步 · 趋势底座"),
+        "S2": (1, 2, "Stage 1 · Momentum Add-on", "第1步 · 动量涡轮"),
+        "S3": (1, 3, "Stage 1 · Priority Over S4 Bridge", "第1步 · 优先于 S4 过渡桥"),
+        "S4": (1, 4, "Stage 1 · Fallback Bridge / Flush", "第1步 · 兜底过渡桥 / 极值抄底"),
+        "S5": (2, 5, "Stage 2 · Overheat Cap Guard", "第2步 · 超涨降仓上限阀"),
+        "S6": (3, 6, "Stage 3 · Dual Bear Rally Short", "第3步 · 双工熊市反抽做空"),
+        "S7": (3, 7, "Stage 3 · Dual Bear Crash Short", "第3步 · 双工熊市下破做空"),
+    }
+    for card in cards:
+        stage, order, badge_en, badge_zh = sequence_meta.get(card["id"], (1, 9, "Stage 1", "第1步"))
+        card["sequence_stage"] = stage
+        card["sequence_order"] = order
+        card["sequence_badge_en"] = badge_en
+        card["sequence_badge_zh"] = badge_zh
+    return cards
 
 
 def _build_action_verdict(regime: Dict[str, Any]) -> Dict[str, str]:
@@ -1286,41 +1302,49 @@ def build_beginner_decision_guide(
     return {
         "recommended_strategy": {
             "mode": mode,
-            "badge_en": "DUAL ATTACK VS BALANCED SHIELD TRACKS" if mode == "TOO_BUSY_DUAL" else "SIDE-BY-SIDE BEGINNER TRACKS",
-            "badge_zh": "激进双向 vs 稳健护盾双路线对比" if mode == "TOO_BUSY_DUAL" else "新手双路线清晰对比",
+            "badge_en": "DUAL ATTACK VS BALANCED SHIELD TRACKS" if mode == "TOO_BUSY_DUAL" else "SIDE-BY-SIDE STRATEGY TRACKS",
+            "badge_zh": "激进双向 vs 稳健护盾双路线对比" if mode == "TOO_BUSY_DUAL" else "核心策略路线清晰对比",
             "title_en": (
-                "Aggressive Dual Attack (TQQQ + SQQQ + SGOV) — Bear Profit Enabled"
+                f"Aggressive Dual Attack ({v['long_etf']} + {v['short_etf']} + {v['cash_etf']}) — Bear Profit Enabled"
                 if mode == "TOO_BUSY_DUAL"
-                else "Balanced Long-Only Shield (TQQQ + SGOV) — Zero Short-Squeeze Risk"
+                else (
+                    f"Sleep-Well 1x Core ({etf_1x} + {cash_1x}) — Zero Leverage Decay"
+                    if mode == "CORE_1X"
+                    else f"Balanced Long-Only Shield ({v['long_etf']} + {v['cash_etf']}) — Zero Short-Squeeze Risk"
+                )
             ),
             "title_zh": (
-                "激进双向攻击 (TQQQ + SQQQ + SGOV) — 允许熊市顺势做空"
+                f"激进双向攻击 ({v['long_etf']} + {v['short_etf']} + {v['cash_etf']}) — 允许熊市顺势做空"
                 if mode == "TOO_BUSY_DUAL"
-                else "稳健长多护盾 (TQQQ + SGOV) — 新手免轧空默认护航"
+                else (
+                    f"稳健 1倍基石 ({etf_1x} + {cash_1x}) — 零杠杆融资损耗"
+                    if mode == "CORE_1X"
+                    else f"稳健长多护盾 ({v['long_etf']} + {v['cash_etf']}) — 默认免轧空护航"
+                )
             ),
             "why_en": f"Right now in Dual mode your plan is {dual_today_en}; in Long-Only Shield your plan is {long_only_today_en}.",
             "why_zh": f"按今日真实行情，激进双向模式建议 {dual_today_en}；稳健长多护盾建议 {long_only_today_en}。",
-            "analogy_en": "Long-Only is a sailboat anchored in harbor (SGOV) during storms; Dual Attack flips into reverse turbines (SQQQ) to ride downhill waves too.",
-            "analogy_zh": "稳健长多护盾是暴风雨时停进避风港收租；激进双向模式则是装上反推引擎，下坡浪头也能赚差价，但颠簸更大。",
+            "analogy_en": "Long-Only is a sailboat anchored in harbor (T-Bills) during storms; Dual Attack flips into reverse turbines to ride downhill waves too.",
+            "analogy_zh": "稳健长多护盾是暴风雨时停进国债避风港收租；激进双向模式则是装上反推引擎，下坡浪头也能赚差价，但颠簸更大。",
             "aggressive_dual_track": {
                 "mode": "TOO_BUSY_DUAL",
                 "badge_en": "HIGHER RISK / HIGH UPSIDE",
                 "badge_zh": "高风险 / 高弹性收益",
-                "title_en": "Dual Attack: TQQQ + SQQQ + SGOV",
-                "title_zh": "激进双向引擎：TQQQ + SQQQ + SGOV",
-                "why_en": "Includes SQQQ (3x inverse) in confirmed bear downtrends while keeping an RSI_10 >= 30 anti-squeeze floor.",
-                "why_zh": "在确诊熊市下跌时派出 SQQQ 反手做空获利，并内置 RSI_10 >= 30 防暴弹安全刹车。",
+                "title_en": f"Dual Attack: {v['long_etf']} + {v['short_etf']} + {v['cash_etf']}",
+                "title_zh": f"激进双向引擎：{v['long_etf']} + {v['short_etf']} + {v['cash_etf']}",
+                "why_en": f"Includes {v['short_etf']} (3x inverse) in confirmed bear downtrends while keeping an RSI_10 >= 30 anti-squeeze floor.",
+                "why_zh": f"在确诊熊市下跌时派出 {v['short_etf']} 反手做空获利，并内置 RSI_10 >= 30 防暴弹安全刹车。",
                 "today_target_en": f"Today Target: {dual_today_en}",
                 "today_target_zh": f"今日目标：{dual_today_en}",
             },
             "balanced_long_only_track": {
                 "mode": "TOO_BUSY_LONG_ONLY",
-                "badge_en": "BEGINNER RECOMMENDED <$10K",
-                "badge_zh": "<$10K 新手首选护盾",
-                "title_en": "Long-Only Shield: TQQQ + SGOV",
-                "title_zh": "稳健长多护盾：TQQQ + SGOV",
-                "why_en": "Never shorts! Parks in interest-earning SGOV T-Bills during bear seasons to eliminate violent bear-rally whipsaws.",
-                "why_zh": "绝不做空！熊市全额躲进生息国债 SGOV，零轧空爆仓风险，省心度最高。",
+                "badge_en": "DEFAULT RECOMMENDED",
+                "badge_zh": "默认稳健首选",
+                "title_en": f"Long-Only Shield: {v['long_etf']} + {v['cash_etf']}",
+                "title_zh": f"稳健长多护盾：{v['long_etf']} + {v['cash_etf']}",
+                "why_en": f"Never shorts! Parks in interest-earning {v['cash_etf']} during bear seasons to eliminate violent bear-rally whipsaws.",
+                "why_zh": f"绝不做空！熊市全额躲进生息安全垫 {v['cash_etf']}，零轧空爆仓风险，省心度最高。",
                 "today_target_en": f"Today Target: {long_only_today_en}",
                 "today_target_zh": f"今日目标：{long_only_today_en}",
             },

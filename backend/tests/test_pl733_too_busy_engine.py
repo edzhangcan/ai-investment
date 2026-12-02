@@ -535,3 +535,27 @@ def test_pl737_backtest_parity_and_non_regression():
     assert bt_du["trades_per_year"] > 0.0
 
 
+def test_canada_tqqq_to_parity_sequence_metadata_and_strategy_comparison():
+    """Verifies CA 3x BetaPro tickers (TQQQ.TO/SQQQ.TO), S1-S7 sequence metadata, and 3-mode backtest comparison."""
+    ca_vehicles = TooBusyEngine.get_vehicle_map("TOO_BUSY_DUAL", market="CA")
+    assert ca_vehicles["long_etf"] == "TQQQ.TO"
+    assert ca_vehicles["short_etf"] == "SQQQ.TO"
+    assert ca_vehicles["cash_etf"] == "CASH.TO"
+    assert ca_vehicles["leverage"] == 3.0
+    assert ca_vehicles["currency"] == "CAD"
+
+    reg = TooBusyEngine.evaluate_live_regime(strategy_mode="TOO_BUSY_LONG_ONLY", market="CA", use_live=False)
+    subs = reg["sub_strategies"]
+    assert [s["sequence_stage"] for s in subs] == [1, 1, 1, 1, 2, 3, 3]
+    assert all("sequence_badge_en" in s and "sequence_badge_zh" in s for s in subs)
+
+    bt = TooBusyEngine.run_backtest(horizon="16Y_POST_2010", strategy_mode="TOO_BUSY_DUAL", use_live=False)
+    comp = bt["strategy_comparison"]
+    assert len(comp) == 3
+    assert [row["mode"] for row in comp] == ["TOO_BUSY_LONG_ONLY", "TOO_BUSY_DUAL", "CORE_1X"]
+    selected_rows = [row for row in comp if row["is_selected"]]
+    assert len(selected_rows) == 1
+    assert selected_rows[0]["mode"] == "TOO_BUSY_DUAL"
+
+
+

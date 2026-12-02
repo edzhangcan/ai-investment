@@ -1160,6 +1160,10 @@ export interface TooBusySubStrategyItem {
   why_status_zh?: string;
   analogy_en?: string;
   analogy_zh?: string;
+  sequence_stage?: number;
+  sequence_order?: number;
+  sequence_badge_en?: string;
+  sequence_badge_zh?: string;
 }
 
 export interface TooBusyRegimeResponse {
@@ -1373,6 +1377,19 @@ export interface TooBusyBacktestResponse {
   sharpe_ratio: number;
   deflated_sharpe_ratio: number;
   trades_per_year: number;
+  strategy_comparison?: Array<{
+    mode: TooBusyStrategyMode;
+    label_en: string;
+    label_zh: string;
+    rule_scope_en: string;
+    rule_scope_zh: string;
+    realistic_net_cagr_pct: number;
+    max_drawdown_pct: number;
+    calmar_ratio: number;
+    deflated_sharpe_ratio: number;
+    trades_per_year: number;
+    is_selected: boolean;
+  }>;
   equity_curve: Array<{
     year: string;
     strategy_value: number;
