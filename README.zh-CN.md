@@ -2,43 +2,53 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-[![Release](https://img.shields.io/badge/release-v15.0.0-sky.svg)](https://github.com/edzhangcan/ai-investment/tags)
-[![Tests](https://img.shields.io/badge/pytest-262_项自动化测试-brightgreen.svg)](backend/tests)
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Accessibility](https://img.shields.io/badge/无障碍-WCAG%20AAA-purple.svg)](#)
-[![Theme](https://img.shields.io/badge/主题-明亮%20%2F%20暗黑-slate.svg)](#)
-[![Markets](https://img.shields.io/badge/市场-美股%20%26%20加股-amber.svg)](#)
+[![Release](https://img.shields.io/badge/release-v15.0.0-B84A27.svg)](https://github.com/edzhangcan/ai-investment/tags)
+[![Tests](https://img.shields.io/badge/pytest-263_项自动化测试-3D6B58.svg)](backend/tests)
+[![Design System](https://img.shields.io/badge/设计系统-纸墨朱砂_v2.0-B84A27.svg)](#)
+[![License](https://img.shields.io/badge/license-MIT-161514.svg)](LICENSE)
+[![Accessibility](https://img.shields.io/badge/无障碍-WCAG%20AAA-3D6B58.svg)](#)
+[![Markets](https://img.shields.io/badge/市场-美股%20%26%20加股-B57C14.svg)](#)
 
-Prism Loop 是一款面向美股（NYSE/NASDAQ）与加股（TSX/TSXV）自主投资者的桌面级多维投研工作站。在一个响应迅捷的统一界面中，融合了宏观周期扫描、美加投资新闻与超级投资者智库精简简报、3 状态股票生命周期、SEC 10-K 与 SEDAR+ 连续 5 年年报文本差异挖掘、多智能体对抗辩论、DCF 估值引擎，以及**100% 独立解耦的 `Too Busy` 每日 10 分钟尾盘指数导航系统**（专为忙碌上班族与 `<$10K` 小资金打造）。
+Prism Loop 是一款面向美股（NYSE/NASDAQ）与加股（TSX/TSXV）自主投资者的桌面级多维投研工作站，现已全面升级至 **“纸墨朱砂” (`Paper & Vermilion`) 编辑出版级设计系统 v2.0**（严格 `<= 3` 色系、暗黑模式 `0%` 蓝紫喧宾夺主、中英文正文与标题全面采用 `Noto Serif SC` 衬线排版）。在一个响应迅捷的统一界面中，融合了宏观周期扫描、美加投资新闻与超级投资者智库精简简报、3 状态股票生命周期、SEC 10-K 与 SEDAR+ 连续 5 年年报文本差异挖掘、多智能体对抗辩论、DCF 估值引擎，以及**100% 独立解耦的 `Too Busy` 每日 10 分钟尾盘指数导航系统**（专为忙碌上班族与 `<$10K` 小资金打造）。
 
 ---
 
-## 工作站界面预览
+## 工作站界面预览（纸墨朱砂 v2.0）
 
 ### Tab 1：宏观周期扫描仪与按需央行实时流
 美联储（FOMC）与加拿大央行（BoC）政策声明按需流式 NLP 情绪打分、修正巴菲特指标、AIAE 与 4 层黄金拓扑看板。
 
 ![Macro Economic Scanner and Central Bank Streamer](docs/screenshots/workstation-full.png)
 
+### Tab 2：5 个工作日投资新闻与持仓简报引擎 (`PL-732`)
+全宽英雄区行动建议标签（`HOLD CORE` / `WATCH PULLBACK` / `DEFEND FLOOR` 等）、5 个工作日强相关催化与风险过滤，以及 18 家北美价值机构信源摘录。
+
+![News and Portfolio Intelligence Briefing](docs/screenshots/workstation-news.png)
+
 ### Tab 3：3 状态股票生命周期与动态组合估值
-按**持仓库（Holdings）**、**自选池（Watchlist）**与**常规发现池（Regular）**清晰划分，支持整数股与零碎股精确核算、累计盈亏与实时组合权重。
+单色调朱砂下划线分类视图（板块冠军 / 核心龙头 / 深度金矿），清晰联动**持仓库（Holdings）**、**自选池（Watchlist）**与**常规发现池（Regular）**抽屉。
 
 ![Top Stock Recommendations and 3-Bucket Management](docs/screenshots/workstation-picks.png)
 
-### Tab 4：技术均线叠加、动态斩仓护盾与 Reverse-DCF
-交互式技术图表叠加 50 日 / 200 日均线、DCF 安全边际估值区间、基于成本/支撑位的动态防守止损线，以及 Reverse-DCF 十年隐含复合增速推导。
+### Tab 4：技术均线叠加、动态斩仓护盾与多智能体对抗辩论
+3 色 CSS 变量同步的交互式 Recharts 图表叠加 50 日 / 200 日均线、DCF 安全边际估值区间、基于成本/支撑位的动态防守止损线，以及多头/空头/CIO 研究型长文辩论。
 
 ![Single Stock Deep-Dive and Valuation Overlay](docs/screenshots/workstation-deepdive.png)
 
-### Tab 5：独立 `"Too Busy"` 每日 10 分钟尾盘指数导航 (`PL-733` / `PL-734`)
-极简新手友好决策舱：含开屏每日操作信号横幅、**稳健长多护盾 (`TQQQ + SGOV`)** 与 **激进双向进攻 (`TQQQ + SQQQ + SGOV`)** 双路线同屏对比、大白话生活比喻开关、“今天 15:50 评估 → 明天行情收益”高中生级可视化时间线，以及直连 Yahoo Finance 实时行情的 4 大红绿灯体检清单。
+### Tab 5：独立 `"Too Busy"` 每日 10 分钟尾盘指数导航 (`PL-733`–`PL-735`)
+极简新手友好决策舱：含开屏每日操作信号横幅、**稳健长多护盾 (`TQQQ + SGOV` / `QQC.TO + CBIL.TO`)** 与 **激进双向进攻 (`TQQQ + SQQQ + SGOV`)** 双路线同屏对比、**实时市场新闻与提案逻辑依据**、周末收盘缓冲 (`S3`)、大白话生活比喻开关，以及直连 Yahoo Finance 实时行情的 4 大红绿灯体检清单。
 
 ![Too Busy Standalone 10-Min EOD Decision Cockpit](docs/screenshots/workstation-too-busy.png)
 
-### 美加跨市场双账户联动计算器与 5 大同类 ETF 矩阵
-支持美国账户（`USD 3x 双向`，0% 换汇损耗）与加拿大原生账户（`CAD 2x 纯多 HQU.TO + CASH.TO` 避税账户）联动仓位与净杠杆计算，并对照展示 5 大同类可替代 ETF 家族与 `<$10K` 先卖后买整数股调仓计算器。
+### 美加跨市场双账户联动、`S1–S7` 交互归因与 5 大同类 ETF 矩阵
+直观呈现 **`S1–S7`** 策略联动语义徽标（`已启防空盾 → 100% SGOV` / `止盈锁利 → SGOV` / `安全拦截 → 0% SQQQ` / `仅限做多`）、美国账户（`USD 3x 双向`）与加拿大原生账户（`CAD 2x 纯多 HQU.TO + CASH.TO`）联动测算，以及 `<$10K` 先卖后买整数股调仓计算器。
 
 ![Cross-Border Two-Account Barbell and S1-S7 Breakdown](docs/screenshots/workstation-too-busy-duet.png)
+
+### 暖墨暗黑模式 (`#161514`, `0%` 蓝紫) 与中文 `Noto Serif SC` 衬线排版
+摒弃传统深蓝紫 AI 霓虹感，采用 Warm Obsidian Ink (`#161514`) 与纸感暖白正文，中文标题与说明段落统一采用 `Noto Serif SC`（`400–600` 字重、`1.72–1.75` 行高）及 `IBM Plex Mono` 等宽数字对齐。
+
+![Warm Obsidian Dark Mode and Chinese Editorial Typography](docs/screenshots/workstation-dark.png)
 
 ---
 
@@ -61,13 +71,21 @@ Prism Loop 是一款面向美股（NYSE/NASDAQ）与加股（TSX/TSXV）自主�
 - **分商业模式估值 + 24 小时基本面缓存 (`PL-731`)**：为周期制造、支付网络、银行保险、公用事业与成长股自动匹配模型。
 - **多智能体对抗与 5 年 MD&A 纵向差异**：由多头先锋、空头检察官与 CIO 输出风险收益比裁决，并自动识别 SEC EDGAR / SEDAR+ 年报指引删除与新增诉讼。
 
-### 5. 独立 `"Too Busy"` 每日 10 分钟尾盘指数导航 (`PL-733` / `PL-734` — Tab 5)
+### 5. 独立 `"Too Busy"` 每日 10 分钟尾盘指数导航 (`PL-733`–`PL-735` — Tab 5)
 **100% 独立解耦**构建（[`too_busy_engine.py`](backend/engines/too_busy_engine.py)、[`too_busy_guide.py`](backend/engines/too_busy_guide.py)、[`too_busy.py`](backend/routers/too_busy.py)），绝不干扰原有单票与宏观核心引擎：
-- **单一数据源 `S1`–`S7` 量化核心**：实盘与多年代回测共享一套无漂移规则引擎（50/250 日趋势、ROC/dROC 动量速率、Wilder RSI 超卖低吸、20 日线右侧收复、S5 超涨减速止盈、以及 S6/S7 含 `RSI_10 >= 30` 防轧空底线的熊市双向做空）。
+- **单一数据源 `S1`–`S7` 量化核心与语义归因徽标**：实盘与多年代回测共享一套无漂移规则引擎（50/250 日趋势、ROC/dROC 动量速率、`S3` 周末收盘结算缓冲 `Ext_50 <= -6.0% & RSI_10 < 48.0`、20 日线右侧收复、S5 超涨减速止盈、以及 S6/S7 含 `RSI_10 >= 30` 防轧空底线的熊市双向做空），`S1–S7` 卡片随顶部策略实时联动并高亮明确动作语义。
+- **实时提案逻辑与新闻关联 (`PL-735`)**：结合 `NQ=F` 隔夜期货缺口、`^VXN` 波动率与 Yahoo `QQQ` 实时新闻标题，直接给出为何配置 `TQQQ + SGOV` 或加股 `QQC.TO + CBIL.TO` 的透明依据。
 - **新手大白话与生活比喻模式**：支持一键开关 **`新手大白话+生活比喻`**，并内置 16 条 `<BilingualHoverCard>` 交互式术语词典（[`jargon_dictionary.json`](frontend/data/jargon_dictionary.json)）。
 - **实时行情直连与无缓存刷新**：30 秒 / 60 秒超短缓存 + `Cache-Control: no-store` 强制禁缓存响应头 + Tab 5 与启动横幅一键 **立即刷新实时行情** 按钮 + 盘中每 60 秒自动轮询。
 - **小账户 (`<$10K`) 整数股调仓与风控审计**：自动 **先卖后买** 释放现金，支持 `10%` 迟滞过滤减少无效换手；严格 `15:50 EST` 尾盘下单隔夜持有，100% 豁免 `$25K` 美股 PDT 日内交易限制，并提示美股应税洗售及加元 1.5% 换汇损耗。
 - **美加跨市场双账户联动与真实融资回测**：联动测算美元 3 倍双向与加元 2 倍护盾净敞口，并在长期回测中全额扣除 2 倍联邦基金利率融资成本、0.95% 管理费与 5 bps 滑点。
+
+---
+
+## 纸墨朱砂设计系统 v2.0 (`PL-736`)
+
+- **严格 `<= 3` 色编辑出版视觉规范**：全站由 `90%` 暖纸白 (`#F4F2EC` / `#FFFDF9`) 与暖墨黑 (`#161514` / `#1F1E1C`，暗黑模式 `0%` 蓝紫) 构成主画布，`6%` 赤陶朱砂 (`#B84A27` / `#D96B43`) 作为唯一核心强调色，`4%` 青瓷绿 (`#3D6B58` / `#6FA38B`) 表征正向收益，搭配 `2px` 报刊分隔线、利落 `4px–6px` 圆角及 `100%` 实心弹窗抽屉。
+- **三语智能衬线排版**：简体中文 (`zh`) 与双语 (`hybrid`) 模式的**标题与正文段落**自动切换为 **`Noto Serif SC`**（`400–600` 字重、`1.72–1.75` 行高），财务数字与股票代码统一采用 **`IBM Plex Mono`** (`tabular-nums`)，最低字号 `>= 12px`。
 
 ---
 

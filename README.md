@@ -2,45 +2,55 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-[![Release](https://img.shields.io/badge/release-v15.0.0-sky.svg)](https://github.com/edzhangcan/ai-investment/tags)
-[![Tests](https://img.shields.io/badge/pytest-262_automated_cases-brightgreen.svg)](backend/tests)
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Accessibility](https://img.shields.io/badge/accessibility-WCAG%20AAA-purple.svg)](#)
-[![Theme](https://img.shields.io/badge/theme-Light%20%2F%20Dark-slate.svg)](#)
-[![Markets](https://img.shields.io/badge/markets-US%20%26%20Canada-amber.svg)](#)
+[![Release](https://img.shields.io/badge/release-v15.0.0-B84A27.svg)](https://github.com/edzhangcan/ai-investment/tags)
+[![Tests](https://img.shields.io/badge/pytest-263_automated_cases-3D6B58.svg)](backend/tests)
+[![Design System](https://img.shields.io/badge/UI-Paper_%26_Vermilion_v2.0-B84A27.svg)](#)
+[![License](https://img.shields.io/badge/license-MIT-161514.svg)](LICENSE)
+[![Accessibility](https://img.shields.io/badge/accessibility-WCAG%20AAA-3D6B58.svg)](#)
+[![Markets](https://img.shields.io/badge/markets-US%20%26%20Canada-B57C14.svg)](#)
 
-Prism Loop is a desktop-grade equity research and systematic portfolio workstation built for self-directed investors across US (NYSE/NASDAQ) and Canadian (TSX/TSXV) markets. It combines fundamental valuation, 5-year SEC 10-K / SEDAR+ text mining, real-time FOMC & Bank of Canada speech streaming, multi-agent adversarial debates, 3-bucket portfolio tracking, and a **100% decoupled 10-Minute End-of-Day Index Navigator (`Too Busy`)** designed for busy schedules and small accounts (`<$10K`).
+Prism Loop is a desktop-grade equity research and systematic portfolio workstation built for self-directed investors across US (NYSE/NASDAQ) and Canadian (TSX/TSXV) markets, styled with the **`Paper & Vermilion` (`纸墨朱砂`) Editorial Design System v2.0**. It combines fundamental valuation, 5-year SEC 10-K / SEDAR+ text mining, real-time FOMC & Bank of Canada speech streaming, multi-agent adversarial debates, 3-bucket portfolio tracking, and a **100% decoupled 10-Minute End-of-Day Index Navigator (`Too Busy`)** designed for busy schedules and small accounts (`<$10K`).
 
 Rather than reading hundreds of pages of boilerplate filings or relying on ungrounded AI summaries that invent metrics, investors use Prism Loop to compute mathematical buy zones, surface 5-business-day portfolio catalysts, enforce clear holding discipline, and manage systematic `15:50 EST` index allocations in under 10 minutes a day.
 
 ---
 
-## Workstation Previews
+## Workstation Previews (`Paper & Vermilion` v2.0)
 
 ### Tab 1: Macro Dashboard & On-Demand Central Bank Speech Streamer
 Live macroeconomic cycle classification, Big Picture systemic metrics (Modified Buffett Indicator, AIAE, ERP), 4-layer gold topology, and on-demand FOMC / Bank of Canada policy speech NLP streaming.
 
 ![Macro Economic Scanner and Central Bank Streamer](docs/screenshots/workstation-full.png)
 
+### Tab 2: News & 5-Day Portfolio Intelligence Briefing (`PL-732`)
+Full-width editorial action advice (`HOLD CORE`, `WATCH PULLBACK`, `DEFEND FLOOR`, `SCALE IN READY`, `TRIM EXTENDED`), 5-business-day catalyst/risk filtering, and 18 North American superinvestor commentary letters.
+
+![News and Portfolio Intelligence Briefing](docs/screenshots/workstation-news.png)
+
 ### Tab 3: 3-Bucket Stock Tracking & Dynamic Portfolio Valuation
-Lifecycle management divided into **Holdings**, **Watchlist**, and **Regular Discoveries** with live valuations, integer & fractional share support, total return tracking, and real-time portfolio weighting.
+Unified single-accent editorial ledger across **Sector Champions**, **Core Leaders**, and **Gold Nuggets**, paired with **Holdings**, **Watchlist**, and **Regular Discoveries** drawers supporting integer & fractional shares.
 
 ![Top Stock Recommendations and 3-Bucket Management](docs/screenshots/workstation-picks.png)
 
-### Tab 4: Technical Overlay, Holdings-Aware Kill-Switch & Reverse-DCF
-Interactive price charts overlaying 50-day / 200-day SMAs, DCF fair value brackets, adaptive stop floors, and Reverse-DCF implied 10-year earnings expectations.
+### Tab 4: Technical Overlay, Reverse-DCF & Multi-Agent Debate Arena
+3-color CSS-tokenized Recharts curves overlaying 50D / 200D SMAs, DCF fair value brackets, adaptive stop floors, Reverse-DCF implied 10-year CAGRs, and Bull/Bear/CIO research essays.
 
 ![Single Stock Deep-Dive and Valuation Overlay](docs/screenshots/workstation-deepdive.png)
 
-### Tab 5: Standalone "Too Busy" 10-Min EOD Index Navigator (`PL-733` / `PL-734`)
-Beginner-first decision cockpit featuring an App-Launch Daily Signal Banner, side-by-side **Balanced Long-Only (`TQQQ + SGOV`)** vs. **Aggressive Dual Attack (`TQQQ + SQQQ + SGOV`)** tracks, Plain-Talk everyday analogies, a high-school `3:50 PM Today → Tomorrow` timeline, and a 4-Key-Signal traffic-light checklist synced to live Yahoo Finance quotes.
+### Tab 5: Standalone "Too Busy" 10-Min EOD Index Navigator (`PL-733`–`PL-735`)
+Beginner-first decision cockpit featuring an App-Launch Daily Signal Banner, side-by-side **Balanced Long-Only (`TQQQ + SGOV` / `QQC.TO + CBIL.TO`)** vs. **Aggressive Dual Attack (`TQQQ + SQQQ + SGOV`)** tracks, **Live Market News & Dynamic Proposal Rationale**, weekend closing-settlement buffer (`S3`), Plain-Talk analogies, and a 4-Key-Signal checklist synced to live Yahoo Finance quotes.
 
 ![Too Busy Standalone 10-Min EOD Decision Cockpit](docs/screenshots/workstation-too-busy.png)
 
-### Cross-Border Two-Account Barbell & 5-Family ETF Matrix
-Combines a US `3x Dual` pod (`USD`, 0% FX) and a Canadian `2x Long-Only` pod (`CAD` native `HQU.TO / CASH.TO` in TFSA/RRSP) alongside 5 alternative index/sector ETF families and a `<$10K` SELL-before-BUY whole-share ticket solver.
+### Cross-Border Two-Account Barbell, Interactive `S1–S7` Attribution & ETF Matrix
+Interactive **`S1–S7`** sub-strategy attribution badges (`SHIELD ON → 100% SGOV`, `PROFIT LOCKED → SGOV`, `SAFE BLOCK → 0% SQQQ`, `LONG-ONLY (SHORTS OFF)`), dual-account US (`USD 3x Dual`) + Canada (`CAD 2x Long-Only`) allocation modeling, and `<$10K` SELL-before-BUY whole-share ticket solver.
 
 ![Cross-Border Two-Account Barbell and S1-S7 Breakdown](docs/screenshots/workstation-too-busy-duet.png)
+
+### Dark Mode (Warm Obsidian Ink `#161514`) & Bilingual `Noto Serif SC` Editorial View
+Warm Obsidian Ink dark canvas (`0%` dark purple-blue) paired with `Noto Serif SC` (`400–600`) across both Chinese headings and narrative prose and `IBM Plex Mono` tabular telemetry.
+
+![Warm Obsidian Dark Mode and Chinese Editorial Typography](docs/screenshots/workstation-dark.png)
 
 ---
 
@@ -66,9 +76,10 @@ Combines a US `3x Dual` pod (`USD`, 0% FX) and a Canadian `2x Long-Only` pod (`C
 - **Reverse-DCF Penetration**: Derives the 10-year implied earnings multiple and required CAGR baked into current share prices.
 - **Multi-Agent Debate & 5-Year Text Miner**: Runs structured Bull vs. Bear vs. CIO verdicts and compares 5 years of SEC EDGAR / SEDAR+ MD&A disclosures for hidden guidance deletions or litigation risks.
 
-### 5. Standalone "Too Busy" 10-Min EOD Systematic Tool (`PL-733` / `PL-734` — Tab 5)
+### 5. Standalone "Too Busy" 10-Min EOD Systematic Tool (`PL-733`–`PL-735` — Tab 5)
 Built **100% outside and decoupled from core single-stock engines** (`too_busy_engine.py`, `too_busy_guide.py`, `too_busy.py`):
-- **Single-Source `S1`–`S7` Engine**: Evaluates `^NDX` daily price-action across trend (`50D/250D SMA`), momentum velocity (`ROC/dROC`), oversold dips (`Wilder RSI`), 20D reclaim pivots, parabolic deceleration trims (`S5`), and tactical bear shorts (`S6`/`S7` with `RSI(10) >= 30` anti-squeeze floor).
+- **Single-Source `S1`–`S7` Engine**: Evaluates `^NDX` daily price-action across trend (`50D/250D SMA`), momentum velocity (`ROC/dROC`), `S3` weekend closing-settlement protection (`Ext_50 <= -6.0% & RSI_10 < 48.0`), 20D reclaim pivots, parabolic deceleration trims (`S5`), and tactical bear shorts (`S6`/`S7` with `RSI(10) >= 30` anti-squeeze floor) with interactive `S1–S7` strategy badges.
+- **Live Proposal Rationale & News Context (`PL-735`)**: Dynamically links today's `NQ=F` overnight futures gap, `^VXN` volatility, and live Yahoo `QQQ` headlines directly to the active target allocation (`TQQQ + SGOV` or Canadian `QQC.TO + CBIL.TO`).
 - **Beginner Explanation Mode**: Toggleable **`Beginner Plain-Talk Guide: ON / OFF`** with `<BilingualHoverCard>` tooltips and daily-life analogies across 16 entries in `frontend/data/jargon_dictionary.json`.
 - **Real-Time Feeds & No-Cache Refresh**: `30s`/`60s` live quote TTLs, `Cache-Control: no-store` headers, one-click **Refresh Live Prices** (on both Tab 5 and the App-Launch Daily Signal Banner), and `60s` open-market auto-polling.
 - **Small-Account (`<$10K`) Whole-Share Solver**: Sequences `SELL` orders before `BUY` orders, applies a `10%` hysteresis filter to curb churn, verifies `$25K` PDT exemption (all trades occur once daily at `15:50 EST` and hold overnight), and audits US Taxable wash-sale and Canadian `1.5%` FX conversion traps.
@@ -76,11 +87,12 @@ Built **100% outside and decoupled from core single-stock engines** (`too_busy_e
 
 ---
 
-## Additional Capabilities
+## Editorial Design System & Capabilities
 
+- **`Paper & Vermilion` Design System v2.0 (`PL-736`)**: Strict `<= 3-color` palette (`90%` Archival Paper `#F4F2EC` / Warm Obsidian Ink `#161514` with `0%` purple-blue, `6%` Terracotta Vermilion `#B84A27`/`#D96B43`, `4%` Muted Celadon Sage `#3D6B58`/`#6FA38B`), `2px` ink masthead rules, crisp `4px–6px` corners, `100%` solid `.prism-modal-content` dialogs, and WCAG AAA contrast.
+- **Trilingual Typography Engine (`EN` / `中` / `中/EN`)**: Automatically applies **`Noto Serif SC`** (`400–600`, `line-height: 1.72–1.75`) across both Chinese headings and narrative prose, **`IBM Plex Mono`** (`tabular-nums`) for prices/ratios/tickers, and **`Archivo`** for English UI controls at a strict `>= 12px` floor.
 - **App-Launch Daily Signal Banner**: Surfaces today's `15:50 EST` action signal, exact order preview, live market freshness stamp, and inline refresh trigger immediately on app startup.
-- **Trilingual Interface (`EN` / `中` / `中/EN`)**: Instant switching with plain-talk tooltips and WCAG AAA high-contrast Light & Dark themes.
-- **Discord Webhooks & A4 Print Memos**: Push daily macro briefs and valuation triggers directly to Discord, or export clean white-background A4 research memos.
+- **Discord Webhooks & A4 Print Memos**: Push daily macro briefs and valuation triggers directly to Discord, or export clean archival white-background A4 research memos.
 - **Lazy Code-Splitting (`PL-731`)**: Tab-level `React.lazy` bundles keep initial entry chunks small and responsive.
 
 ---
@@ -131,7 +143,7 @@ ai-investment/
 │   ├── data_sources/         # Live market feeds, news/investor feeds, SEC EDGAR, SEDAR+
 │   ├── engines/              # Macro, DCF Pricing, News Portfolio, TooBusyEngine & TooBusyGuide
 │   ├── routers/              # REST & SSE endpoints (macro, news_portfolio, stock, debate, too_busy, alerts)
-│   └── tests/                # 262 automated pytest cases across core & standalone suites
+│   └── tests/                # 263 automated pytest cases across core & standalone suites
 ├── frontend/
 │   ├── data/                 # Bilingual glossary & everyday analogies (jargon_dictionary.json)
 │   ├── src/
