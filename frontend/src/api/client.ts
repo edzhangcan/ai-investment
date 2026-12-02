@@ -235,21 +235,29 @@ export async function fetchPushAlertConfig(
   return requestJson<PushAlertConfigResponse>(url, { signal }, 'Fetch push alert config failed');
 }
 
+export interface SavePushAlertConfigPayload {
+  discord_webhook_url: string;
+  is_discord_enabled: boolean;
+  enable_buy_alerts?: boolean;
+  enable_exit_alerts?: boolean;
+  enable_eod_kanban_alerts?: boolean;
+  eod_kanban_mode?: string;
+  eod_kanban_market?: string;
+}
+
 export async function savePushAlertConfig(
-  discordWebhookUrl: string,
-  isDiscordEnabled: boolean,
+  payloadOrUrl: SavePushAlertConfigPayload | string,
+  isDiscordEnabled?: boolean,
   signal?: AbortSignal
 ): Promise<PushAlertConfigResponse> {
   const url = `${getApiBaseUrl()}/api/push-alerts/config`;
+  const body =
+    typeof payloadOrUrl === 'string'
+      ? { discord_webhook_url: payloadOrUrl, is_discord_enabled: Boolean(isDiscordEnabled) }
+      : payloadOrUrl;
   return requestJson<PushAlertConfigResponse>(
     url,
-    jsonPostInit(
-      {
-        discord_webhook_url: discordWebhookUrl,
-        is_discord_enabled: isDiscordEnabled,
-      },
-      signal
-    ),
+    jsonPostInit(body, signal),
     'Save push alert config failed'
   );
 }
@@ -271,22 +279,19 @@ export async function dispatchMultiTypeDiscordAlert(
   discordWebhookUrl: string,
   alertType: string,
   lang: string = 'en',
+  market: string = 'US',
+  isTest: boolean = false,
   signal?: AbortSignal
 ): Promise<DiscordAlertDispatchResponse> {
   const url = `${getApiBaseUrl()}/api/push-alerts/dispatch`;
   return requestJson<DiscordAlertDispatchResponse>(
     url,
-    jsonPostInit({ discord_webhook_url: discordWebhookUrl, alert_type: alertType, lang }, signal),
+    jsonPostInit(
+      { discord_webhook_url: discordWebhookUrl, alert_type: alertType, lang, market, is_test: isTest },
+      signal
+    ),
     'Dispatch alert failed'
   );
-}
-
-export async function testMacroDigestAlert(
-  discordWebhookUrl: string,
-  lang: string = 'en',
-  signal?: AbortSignal
-): Promise<DiscordAlertDispatchResponse> {
-  return dispatchMultiTypeDiscordAlert(discordWebhookUrl, 'macro_digest', lang, signal);
 }
 
 export async function testBundledBuyAlert(
@@ -294,7 +299,12 @@ export async function testBundledBuyAlert(
   lang: string = 'en',
   signal?: AbortSignal
 ): Promise<DiscordAlertDispatchResponse> {
-  return dispatchMultiTypeDiscordAlert(discordWebhookUrl, 'bundled_buy', lang, signal);
+  const url = `${getApiBaseUrl()}/api/push-alerts/test/bundled-buy`;
+  return requestJson<DiscordAlertDispatchResponse>(
+    url,
+    jsonPostInit({ discord_webhook_url: discordWebhookUrl, lang }, signal),
+    'Buy preview dispatch failed'
+  );
 }
 
 export async function testSellDangerAlert(
@@ -302,15 +312,26 @@ export async function testSellDangerAlert(
   lang: string = 'en',
   signal?: AbortSignal
 ): Promise<DiscordAlertDispatchResponse> {
-  return dispatchMultiTypeDiscordAlert(discordWebhookUrl, 'sell_danger', lang, signal);
+  const url = `${getApiBaseUrl()}/api/push-alerts/test/sell-danger`;
+  return requestJson<DiscordAlertDispatchResponse>(
+    url,
+    jsonPostInit({ discord_webhook_url: discordWebhookUrl, lang }, signal),
+    'Holdings exit preview dispatch failed'
+  );
 }
 
-export async function testGoldNuggetsAlert(
+export async function testEodKanbanAlert(
   discordWebhookUrl: string,
+  market: string = 'US',
   lang: string = 'en',
   signal?: AbortSignal
 ): Promise<DiscordAlertDispatchResponse> {
-  return dispatchMultiTypeDiscordAlert(discordWebhookUrl, 'gold_nuggets', lang, signal);
+  const url = `${getApiBaseUrl()}/api/push-alerts/test/eod-kanban`;
+  return requestJson<DiscordAlertDispatchResponse>(
+    url,
+    jsonPostInit({ discord_webhook_url: discordWebhookUrl, market, lang }, signal),
+    'EOD Kanban preview dispatch failed'
+  );
 }
 
 export async function fetchValuationAlertSettings(

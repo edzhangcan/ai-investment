@@ -75,10 +75,10 @@ export const PrismLoopLogo: React.FC<PrismLoopLogoProps> = ({
       className={`${currentSize} ${className} shrink-0`}
       aria-label="Prism Loop Logo"
     >
-      {/* Flat Paper & Vermilion Seal Facets (Zero Neon Gradients) */}
-      <polygon points="50,8 14,29 32,40 50,50" fill="#D96B43" />
-      <polygon points="14,29 14,71 32,55 32,40" fill="#B84A27" />
-      <polygon points="14,71 50,92 32,55" fill="#96381B" />
+      {/* Flat Paper, Ochre & Celadon Seal Facets (Zero Red / Zero Neon Gradients) */}
+      <polygon points="50,8 14,29 32,40 50,50" fill="#D9A74A" />
+      <polygon points="14,29 14,71 32,55 32,40" fill="#B57C14" />
+      <polygon points="14,71 50,92 32,55" fill="#8A5D0E" />
       <polygon points="50,8 86,29 68,40 50,50" fill="#E5DEC9" />
       <polygon points="86,29 86,71 68,55 68,40" fill="#528770" />
       <polygon points="86,71 50,92 68,55" fill="#3D6B58" />

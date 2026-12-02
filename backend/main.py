@@ -85,12 +85,12 @@ async def run_universe_refresh_daemon():
 async def run_alerts_scheduler_daemon():
     """
     Background Async Alert Scheduler Daemon:
-    Runs every 300 seconds (5 minutes) to evaluate:
-    1. Scheduled triggers (Morning Macro Digest at 8:00 AM EST, Midday Gold Nuggets at 12:00 PM EST).
-    2. Watchlist target price condition triggers with 12-hour anti-spam cooldown protection.
+    Runs every 120 seconds (2 minutes) to evaluate:
+    1. Timezone-aware EOD Kanban 15:50–15:59 ET closing-bell triggers (Mon–Fri).
+    2. Conditional Watchlist & Holdings price triggers with 12-hour anti-spam cooldown protection.
     """
     await asyncio.sleep(45)  # Allow uvicorn, frontend bootstrap, and client connections to fully settle
-    logging.info("Starting Automated Scheduled & Conditional Alerts Daemon...")
+    logging.info("Starting Automated Scheduled & Conditional Alerts Daemon (120s loop)...")
     while True:
         try:
             from backend.services.alert_engine import alert_engine
@@ -98,7 +98,7 @@ async def run_alerts_scheduler_daemon():
                 await alert_engine.evaluate_scheduled_and_conditional_alerts(session)
         except Exception as e:
             logging.error(f"Error in scheduled alerts daemon: {e}")
-        await asyncio.sleep(300)
+        await asyncio.sleep(120)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):

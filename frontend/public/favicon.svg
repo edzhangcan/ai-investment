@@ -1,11 +1,11 @@
 <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <!-- Prism Loop v2.0 ("Paper & Vermilion" / 纸墨朱砂) Flat Architectural Seal-Facet Mark -->
-  <!-- Top-Left Vermilion Peak -->
-  <polygon points="50,8 14,29 32,40 50,50" fill="#D96B43" />
-  <!-- Left Terracotta Vermilion Facet -->
-  <polygon points="14,29 14,71 32,55 32,40" fill="#B84A27" />
-  <!-- Lower-Left Deep Seal Cinnabar -->
-  <polygon points="14,71 50,92 32,55" fill="#96381B" />
+  <!-- Prism Loop v2.0 ("Paper, Ochre & Ink") Flat Architectural Seal-Facet Mark (Zero Red) -->
+  <!-- Top-Left Archival Amber Ochre -->
+  <polygon points="50,8 14,29 32,40 50,50" fill="#D9A74A" />
+  <!-- Left Warm Brass Ochre Facet -->
+  <polygon points="14,29 14,71 32,55 32,40" fill="#B57C14" />
+  <!-- Lower-Left Deep Bronze Ochre -->
+  <polygon points="14,71 50,92 32,55" fill="#8A5D0E" />
   <!-- Top-Right Warm Archival Parchment -->
   <polygon points="50,8 86,29 68,40 50,50" fill="#E5DEC9" />
   <!-- Right Muted Celadon Sage -->

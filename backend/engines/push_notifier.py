@@ -1,10 +1,9 @@
 """
-Discord Push Alert Dispatcher Module.
-Dispatches 4 institutional alert channels with live dynamic data integration:
-1. Daily 8:00 AM EST Macro & Policy Digest (Live FRED & Macro Engine data)
-2. Bundled Watchlist Buy-In Notification (Live Watchlist DB & Real-Time Prices)
-3. Watchlist Sell & Danger Zone Risk Alert (Live Risk & Valuation Audit)
-4. Gold Nuggets High-Potential Discovery Alerts (Live Recommendation Universe)
+Discord Push Alert Dispatcher Module (PL-738 3-Channel High-Signal Action Architecture).
+Dispatches 3 focused, actionable channels with live dynamic data integration:
+1. Watchlist Right-Side Buy-In Alert (Live Watchlist + Custom Overrides + DCF MoS + Starter Cap)
+2. Holdings Exit & Profit Guard (200D Falsification Floor, -7% Stop-Loss & Profit-Taking Target + P&L)
+3. EOD Kanban 15:50 EST Signal (Daily Trading-Bell Verdict, Target Allocation & ^NDX Telemetry)
 """
 
 import json
@@ -15,17 +14,32 @@ import urllib.error
 
 logger = logging.getLogger(__name__)
 
-class DiscordNotifier:
-    """Discord Webhook Push Notifier with Institutional Rich Embeds."""
 
-    # Curated Brand Color Palettes for Embeds
-    DISCORD_COLOR_MACRO_DIGEST = 0x38BDF8   # Sky Brand Blue
-    DISCORD_COLOR_BUY_ZONE = 0x10B981       # Positive Emerald
-    DISCORD_COLOR_DANGER_ZONE = 0xF43F5E    # Danger Rose
-    DISCORD_COLOR_SELL_DANGER = 0xF43F5E    # Danger Rose Alias
-    DISCORD_COLOR_FALSIFICATION = 0xEF4444  # High Alert Red
-    DISCORD_COLOR_GOLD_NUGGET = 0xF59E0B    # Gold Amber
-    DISCORD_COLOR_TEST = 0x6366F1           # Indigo
+def _serialize_config_payload(config: Any) -> Dict[str, Any]:
+    """Helper used by push_alerts router to serialize PushAlertConfigDB cleanly."""
+    return {
+        "discord_webhook_url": config.discord_webhook_url or "",
+        "is_discord_enabled": bool(config.is_discord_enabled),
+        "enable_buy_alerts": bool(getattr(config, "enable_buy_alerts", True)),
+        "enable_exit_alerts": bool(getattr(config, "enable_exit_alerts", True)),
+        "enable_eod_kanban_alerts": bool(getattr(config, "enable_eod_kanban_alerts", True)),
+        "eod_kanban_mode": getattr(config, "eod_kanban_mode", None) or "DAILY_1550",
+        "eod_kanban_market": getattr(config, "eod_kanban_market", None) or "US",
+        "last_eod_regime_hash": getattr(config, "last_eod_regime_hash", None),
+        "updated_at": config.updated_at.isoformat() if config.updated_at else None,
+    }
+
+
+class DiscordNotifier:
+    """Discord Webhook Push Notifier styled with Paper & Vermilion v2.0 signal accents."""
+
+    DISCORD_COLOR_BUY_ZONE = 0x3D6B58       # Celadon Sage (Right-Side Entry)
+    DISCORD_COLOR_DANGER_ZONE = 0xB84A27    # Terracotta Vermilion
+    DISCORD_COLOR_SELL_DANGER = 0xB84A27    # Terracotta Vermilion Alias
+    DISCORD_COLOR_FALSIFICATION = 0x96381B  # Deep Vermilion Seal (Cut-Loss)
+    DISCORD_COLOR_EOD_KANBAN = 0xB57C14     # Warm Archival Ochre (EOD Decision)
+    DISCORD_COLOR_MACRO_DIGEST = 0x24211D   # Warm Obsidian Ink (Legacy Fallback)
+    DISCORD_COLOR_TEST = 0x24211D           # Warm Obsidian Ink
 
     @classmethod
     def send_discord_alert(
@@ -33,11 +47,11 @@ class DiscordNotifier:
         webhook_url: str,
         title: str,
         description: str,
-        color: int = 0x38BDF8,
+        color: int = 0x3D6B58,
         fields: Optional[List[Dict[str, Any]]] = None,
-        footer_text: Optional[str] = None
+        footer_text: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Dispatches an institutional embed card to a Discord channel via standard HTTP."""
+        """Dispatches a rich embed card to a Discord channel via HTTPS POST."""
         if not webhook_url or not webhook_url.startswith("https://discord.com/api/webhooks/"):
             return {"status": "error", "success": False, "error": "Invalid Discord Webhook URL format."}
 
@@ -48,19 +62,19 @@ class DiscordNotifier:
             "fields": fields or [],
             "author": {
                 "name": "Prism Loop Autonomous Workstation",
-                "icon_url": "https://raw.githubusercontent.com/edzhangcan/ai-investment/main/frontend/public/favicon.svg"
+                "icon_url": "https://raw.githubusercontent.com/edzhangcan/ai-investment/main/frontend/public/favicon.svg",
             },
             "footer": {
                 "text": footer_text or "Prism Loop • Multi-Spectrum Equity Intelligence",
-                "icon_url": "https://raw.githubusercontent.com/edzhangcan/ai-investment/main/frontend/public/favicon.svg"
+                "icon_url": "https://raw.githubusercontent.com/edzhangcan/ai-investment/main/frontend/public/favicon.svg",
             },
-            "timestamp": None
+            "timestamp": None,
         }
 
         body = json.dumps({
             "username": "Prism Loop Intelligence",
             "avatar_url": "https://raw.githubusercontent.com/edzhangcan/ai-investment/main/frontend/public/favicon.svg",
-            "embeds": [embed_payload]
+            "embeds": [embed_payload],
         }).encode("utf-8")
 
         req = urllib.request.Request(
@@ -68,9 +82,9 @@ class DiscordNotifier:
             data=body,
             headers={
                 "Content-Type": "application/json",
-                "User-Agent": "PrismLoop-AlertDispatcher/2.0"
+                "User-Agent": "PrismLoop-AlertDispatcher/3.0",
             },
-            method="POST"
+            method="POST",
         )
 
         try:
@@ -83,8 +97,7 @@ class DiscordNotifier:
 
                 if status_code in (200, 204):
                     return {"status": "ok", "success": True, "status_code": status_code}
-                else:
-                    return {"status": "error", "success": False, "status_code": status_code}
+                return {"status": "error", "success": False, "status_code": status_code}
         except urllib.error.HTTPError as e:
             logger.error(f"Discord Webhook HTTP Error: {e.code} - {e.reason}")
             return {"status": "error", "success": False, "error": f"HTTP {e.code}: {e.reason}"}
@@ -92,158 +105,160 @@ class DiscordNotifier:
             logger.error(f"Failed to dispatch Discord webhook alert: {e}")
             return {"status": "error", "success": False, "error": str(e)}
 
-    @classmethod
-    def send_macro_digest_alert(cls, webhook_url: str, lang: str = "en") -> Dict[str, Any]:
-        """1. Daily 8:00 AM EST Macro & Industry Policy Newsletter Digest with live engine data."""
+    @staticmethod
+    def _load_ticker_overrides(session: Any) -> Dict[str, Dict[str, Any]]:
+        """Loads saved custom per-ticker overrides from ValuationAlertSettingsDB safely."""
         try:
-            from backend.engines.macro_engine import MacroEngine
-            macro = MacroEngine.analyze_macro_environment(lang=lang)
-            cycle_stage = macro.get("cycle_stage", "Late Expansion / Overheat")
-            fed_tone = macro.get("fed_tone", "Hawkish")
-            boc_tone = macro.get("boc_tone", "Neutral")
-            cpi_val = macro.get("cpi_yoy", 3.4)
-            yield_spread = macro.get("yield_spread_10y_2y", -0.15)
-            overweights = macro.get("recommended_overweights", ["Tech & AI Infrastructure", "Energy & Oil Sands", "Commercial Banking"])
-        except Exception as e:
-            logger.debug(f"Macro data fallback for alert: {e}")
-            cycle_stage = "Late Expansion / Overheat"
-            fed_tone = "Hawkish"
-            boc_tone = "Neutral"
-            cpi_val = 3.4
-            yield_spread = -0.15
-            overweights = ["Tech & AI Infrastructure", "Energy & Oil Sands", "Commercial Banking"]
+            from sqlmodel import select
+            from backend.models.db_models import ValuationAlertSettingsDB
 
-        ow_str = ", ".join(overweights[:3])
-
-        if lang == "zh":
-            title = "每日宏观经济与政策新闻简报 (8:00 AM EST)"
-            description = (
-                f"**美加宏观周期**: `{cycle_stage}`\n"
-                f"**央行立场**: 美联储 `{fed_tone}` | 加拿大央行 `{boc_tone}`\n\n"
-                f"**今日建议超配板块**: `{ow_str}`"
-            )
-            fields = [
-                {"name": "美国 CPI 通胀率", "value": f"`{cpi_val}%` (FRED 官方数据)", "inline": True},
-                {"name": "10Y-2Y 收益率利差", "value": f"`{yield_spread}%` (基准国债)", "inline": True},
-                {"name": "加拿大央行基准利率", "value": "`4.75%` (Bank of Canada)", "inline": True},
-                {"name": "核心政策要闻 1", "value": "央行维持限制性利率以确保通胀率平稳回归 2% 长期目标区间。", "inline": False},
-                {"name": "核心政策要闻 2", "value": "北美能源与 AI 数据中心电网基础设施资本开支保持高景气扩张。", "inline": False}
-            ]
-        else:
-            title = "Daily Macro & Industry Policy Digest (8:00 AM EST)"
-            description = (
-                f"**Macro Economic Cycle**: `{cycle_stage}`\n"
-                f"**Central Bank Stance**: Fed `{fed_tone}` | BoC `{boc_tone}`\n\n"
-                f"**Hot Sector Overweights**: `{ow_str}`"
-            )
-            fields = [
-                {"name": "US CPI Inflation", "value": f"`{cpi_val}%` (FRED Live Data)", "inline": True},
-                {"name": "10Y-2Y Yield Spread", "value": f"`{yield_spread}%` (Treasury Spread)", "inline": True},
-                {"name": "BoC Policy Rate", "value": "`4.75%` (Bank of Canada)", "inline": True},
-                {"name": "Key Policy Headline 1", "value": "Central banks reaffirm restrictive monetary policy to return inflation to 2.0% target.", "inline": False},
-                {"name": "Key Policy Headline 2", "value": "North American AI Data Center Power Grid & Energy CapEx expands at record pace.", "inline": False}
-            ]
-
-        return cls.send_discord_alert(
-            webhook_url=webhook_url,
-            title=title,
-            description=description,
-            color=cls.DISCORD_COLOR_MACRO_DIGEST,
-            fields=fields,
-            footer_text="Prism Loop • Daily 8:00 AM EST Macro Digest"
-        )
+            rec = session.exec(select(ValuationAlertSettingsDB)).first()
+            if rec and rec.ticker_overrides_json:
+                parsed = json.loads(rec.ticker_overrides_json)
+                if isinstance(parsed, dict):
+                    return parsed
+        except Exception as exc:
+            logger.debug(f"Could not load ticker overrides: {exc}")
+        return {}
 
     @classmethod
     def send_bundled_buy_alert(
         cls,
         webhook_url: str,
         buy_stocks: Optional[List[Dict[str, Any]]] = None,
-        lang: str = "en"
+        lang: str = "en",
+        is_test: bool = False,
     ) -> Dict[str, Any]:
-        """2. Bundled Watchlist Buy-In Notification (Single Combined Embed) with live quotes & Right-Side Batting Zone confirmation."""
+        """
+        Channel 1: Watchlist Right-Side Buy-In Alert.
+        Includes live quotes, target buy price (respecting custom overrides),
+        DCF Margin of Safety %, batting zone status, and 2%-4% starter sizing hint.
+        Never sends fabricated sample tickers when `is_test=False`.
+        """
         from backend.data_sources.data_provider import DataProviderManager
         from sqlmodel import Session, select
         from backend.database import engine
         from backend.models.db_models import UserWatchlistDB
 
-        stocks = buy_stocks
+        stocks = list(buy_stocks) if buy_stocks is not None else None
 
-        if not stocks:
+        if stocks is None:
             stocks = []
             try:
                 from backend.services.alert_engine import PriceAlertEngine
                 from backend.engines.pricing_engine import PricingEngine
+
                 with Session(engine) as session:
-                    watchlist_items = session.exec(select(UserWatchlistDB)).all()
+                    overrides = cls._load_ticker_overrides(session)
+                    watchlist_items = session.exec(
+                        select(UserWatchlistDB).where(UserWatchlistDB.bucket == "WATCHLIST")
+                    ).all()
                     for item in watchlist_items:
                         s_data = DataProviderManager.get_stock_data(item.symbol)
-                        if s_data.get("is_valid"):
-                            curr_price = float(s_data.get("current_price", 0.0))
-                            pricing_eval = PricingEngine.evaluate_pricing_and_entry_zone(s_data)
-                            target_buy = float(item.target_buy_price) if item.target_buy_price else float(pricing_eval.get("ideal_buy_range_max") or 0.0)
-                            if target_buy <= 0:
-                                target_buy = round(curr_price * 0.90, 2)
+                        if not s_data.get("is_valid"):
+                            continue
+                        curr_price = float(s_data.get("current_price", 0.0))
+                        pricing_eval = PricingEngine.evaluate_pricing_and_entry_zone(s_data)
+                        dcf_val = float(pricing_eval.get("dcf_fair_value") or 0.0)
+                        ceiling = float(pricing_eval.get("ideal_buy_range_max") or 0.0)
+                        sym_key = item.symbol.upper().strip()
+                        override_buy = overrides.get(sym_key, {}).get("target_buy")
+                        target_buy = (
+                            float(override_buy)
+                            if override_buy
+                            else float(item.target_buy_price)
+                            if item.target_buy_price
+                            else (round(ceiling * 0.95, 2) if ceiling > 0 else round(curr_price * 0.90, 2))
+                        )
 
-                            trend_eval = PriceAlertEngine.evaluate_symbol_trend_temperature(s_data)
-                            is_right_side = trend_eval.get("is_right_side", False)
-                            trend_state = trend_eval.get("state", "WARM")
+                        trend_eval = PriceAlertEngine.evaluate_symbol_trend_temperature(s_data)
+                        is_right_side = trend_eval.get("is_right_side", False)
+                        trend_state = trend_eval.get("state", "WARM")
 
-                            # Dual Condition: Inside Buy Zone AND Right-Side Batting Zone
-                            if curr_price <= target_buy and is_right_side:
-                                discount = round(((target_buy - curr_price) / target_buy) * 100, 2) if target_buy > 0 else 0.0
-                                stocks.append({
-                                    "symbol": item.symbol,
-                                    "company_name": s_data.get("company_name", item.company_name),
-                                    "current_price": curr_price,
-                                    "target_buy_price": target_buy,
-                                    "discount_pct": max(0.0, discount),
-                                    "currency": s_data.get("currency", "USD"),
-                                    "trend_state": trend_state,
-                                    "batting_zone": "RIGHT_SIDE"
-                                })
+                        if curr_price > 0 and curr_price <= target_buy and is_right_side:
+                            discount = round(((target_buy - curr_price) / target_buy) * 100, 1) if target_buy > 0 else 0.0
+                            mos_pct = round(((dcf_val - curr_price) / dcf_val) * 100, 1) if dcf_val > 0 else None
+                            stocks.append({
+                                "symbol": item.symbol,
+                                "company_name": s_data.get("company_name", item.company_name),
+                                "current_price": curr_price,
+                                "target_buy_price": target_buy,
+                                "dcf_fair_value": round(dcf_val, 2) if dcf_val > 0 else None,
+                                "mos_pct": mos_pct,
+                                "discount_pct": max(0.0, discount),
+                                "currency": s_data.get("currency", "USD"),
+                                "trend_state": trend_state,
+                                "batting_zone": "RIGHT_SIDE",
+                                "starter_cap": "2.0%–4.0%",
+                            })
             except Exception as e:
-                logger.debug(f"Error reading watchlist for buy alert: {e}")
+                logger.debug(f"Error scanning watchlist for buy alert: {e}")
 
-        # Fallback simulation if no active watchlist stocks currently meet dual condition
         if not stocks:
-            sample_candidates = ["SHOP.TO", "TD.TO", "NVDA"]
-            for sym in sample_candidates:
+            if not is_test:
+                return {
+                    "status": "skipped",
+                    "success": True,
+                    "skipped": True,
+                    "reason": "No watchlist stocks currently in Right-Side Buy Zone",
+                }
+            # Test-only labeled preview payload
+            for sym, default_px in [("NVDA", 132.0), ("SHOP.TO", 118.0)]:
                 s_data = DataProviderManager.get_stock_data(sym)
-                if s_data.get("is_valid"):
-                    p = float(s_data.get("current_price", 100.0))
-                    dcf = round(p * 1.18, 2)
-                    stocks.append({
-                        "symbol": sym,
-                        "company_name": s_data.get("company_name", sym),
-                        "current_price": p,
-                        "target_buy_price": dcf,
-                        "discount_pct": 15.2,
-                        "currency": s_data.get("currency", "USD"),
-                        "trend_state": "WARM",
-                        "batting_zone": "RIGHT_SIDE"
-                    })
+                p = float(s_data.get("current_price", default_px)) if s_data.get("is_valid") else default_px
+                target = round(p * 1.06, 2)
+                dcf = round(p * 1.22, 2)
+                stocks.append({
+                    "symbol": sym,
+                    "company_name": s_data.get("company_name", sym),
+                    "current_price": p,
+                    "target_buy_price": target,
+                    "dcf_fair_value": dcf,
+                    "mos_pct": 18.0,
+                    "discount_pct": 5.7,
+                    "currency": s_data.get("currency", "USD"),
+                    "trend_state": "WARM",
+                    "batting_zone": "RIGHT_SIDE",
+                    "starter_cap": "2.0%–4.0%",
+                })
 
-        stocks = stocks[:4]  # Bounded to top 4 for concise embed card
+        stocks = stocks[:4]
+        preview_prefix = "[TEST PREVIEW] " if is_test else ""
+        preview_prefix_zh = "[测试预览] " if is_test else ""
 
         if lang == "zh":
-            title = f"🎯 观察列表买入信号汇总 ({len(stocks)} 只标的已进入买入区间且处于右侧击球区)"
-            description = "以下关注列表中的优质股票已到达**理想买入区间**，并且量价技术指标已**确认右侧反转（温/热击球区）**，拒绝左侧接飞刀，安全边际充沛：\n"
+            title = f"{preview_prefix_zh}🎯 自选股右侧买点通知 ({len(stocks)} 只标的)"
+            description = (
+                "以下自选股已进入目标买入区，且技术面确认处于**右侧安全击球区 (WARM/HOT)**，"
+                "可前往工作站仓位规划页计算精确股数：\n"
+            )
             fields = []
             for s in stocks:
+                dcf_line = f" | DCF 公允价 `${s['dcf_fair_value']}` (安全边际 `{s['mos_pct']}%`)" if s.get("dcf_fair_value") else ""
                 fields.append({
                     "name": f"{s['company_name']} (${s['symbol']})",
-                    "value": f"• 实时现价: `${s['current_price']} {s.get('currency', '')}`\n• 目标买入价: `${s['target_buy_price']} {s.get('currency', '')}` (折价 `{s['discount_pct']}%`)\n• 击球区确认: `🎯 右侧安全击球区 ({s.get('trend_state', 'WARM')})`",
-                    "inline": False
+                    "value": (
+                        f"• 现价 `${s['current_price']} {s.get('currency', '')}` vs 目标买入 `${s['target_buy_price']}` (折价 `{s['discount_pct']}%`){dcf_line}\n"
+                        f"• 趋势温度: `🎯 右侧击球区 ({s.get('trend_state', 'WARM')})` · 建议试仓上限: `{s.get('starter_cap', '2.0%–4.0%')}`"
+                    ),
+                    "inline": False,
                 })
         else:
-            title = f"🎯 BUNDLED BUY-IN ALERT ({len(stocks)} Stocks in Buy Zone with Right-Side Momentum)"
-            description = "The following Watchlist stocks have entered their target **BUY Zone** with **confirmed Right-Side Batting Zone pivot (WARM/HOT)**. Strictly avoids left-side falling knives:\n"
+            title = f"{preview_prefix}🎯 WATCHLIST RIGHT-SIDE BUY-IN ({len(stocks)} Stocks Ready)"
+            description = (
+                "Monitored Watchlist stocks have reached their **Target Buy Threshold** with **confirmed Right-Side Momentum (WARM/HOT)**. "
+                "Open Position Sizing (`?tab=sizing`) to calculate risk-capped shares:\n"
+            )
             fields = []
             for s in stocks:
+                dcf_line = f" | DCF `${s['dcf_fair_value']}` (`{s['mos_pct']}%` MoS)" if s.get("dcf_fair_value") else ""
                 fields.append({
                     "name": f"{s['company_name']} (${s['symbol']})",
-                    "value": f"• Live Market Price: `${s['current_price']} {s.get('currency', '')}`\n• Target Buy Threshold: `${s['target_buy_price']} {s.get('currency', '')}` (Discount `{s['discount_pct']}%`)\n• Batting Zone: `🎯 Confirmed Right-Side ({s.get('trend_state', 'WARM')})`",
-                    "inline": False
+                    "value": (
+                        f"• Live `${s['current_price']} {s.get('currency', '')}` vs Buy Target `${s['target_buy_price']}` (`-{s['discount_pct']}%`){dcf_line}\n"
+                        f"• Trend: `🎯 Right-Side ({s.get('trend_state', 'WARM')})` · Starter Cap: `{s.get('starter_cap', '2.0%–4.0%')}`"
+                    ),
+                    "inline": False,
                 })
 
         return cls.send_discord_alert(
@@ -252,7 +267,7 @@ class DiscordNotifier:
             description=description,
             color=cls.DISCORD_COLOR_BUY_ZONE,
             fields=fields,
-            footer_text="Prism Loop • Right-Side Batting Zone Buy Alert"
+            footer_text="Prism Loop • Channel 1: Watchlist Right-Side Buy-In",
         )
 
     @classmethod
@@ -260,207 +275,339 @@ class DiscordNotifier:
         cls,
         webhook_url: str,
         sell_stocks: Optional[List[Dict[str, Any]]] = None,
-        lang: str = "en"
+        lang: str = "en",
+        is_test: bool = False,
     ) -> Dict[str, Any]:
-        """3. Watchlist Sell & Danger Zone Risk Alert triggered when price breaches falsification threshold."""
+        """
+        Channel 2: Holdings Exit & Profit Guard Alert.
+        Scans owned `HOLDING` items across ALL 3 exit rules:
+          1. Thesis Falsification Floor breach (< 200D SMA * 0.97)
+          2. Hard Stop-Loss breach (<= -7.0% from buy-in cost basis)
+          3. Profit-Taking Target reached (>= custom/override target_sell)
+        Includes owned shares, avg cost, and unrealized P&L. Never sends fake tickers in live mode.
+        """
         from backend.data_sources.data_provider import DataProviderManager
 
-        stocks = sell_stocks
+        stocks = list(sell_stocks) if sell_stocks is not None else None
 
-        if not stocks:
+        if stocks is None:
             stocks = []
             try:
                 from sqlmodel import Session, select
                 from backend.database import engine
                 from backend.models.db_models import UserWatchlistDB
+
                 with Session(engine) as session:
+                    overrides = cls._load_ticker_overrides(session)
                     holdings_items = session.exec(
                         select(UserWatchlistDB).where(UserWatchlistDB.bucket == "HOLDING")
                     ).all()
                     for item in holdings_items:
                         s_data = DataProviderManager.get_stock_data(item.symbol)
-                        if s_data.get("is_valid"):
-                            curr_p = float(s_data.get("current_price", 0.0))
-                            sma200 = float(s_data.get("two_hundred_day_sma") or 0.0)
-                            falsification_floor = round(sma200 * 0.97, 2) if sma200 > 0 else 0.0
-                            if falsification_floor > 0 and curr_p < falsification_floor:
-                                breakdown = round(((falsification_floor - curr_p) / falsification_floor) * 100, 2)
-                                stocks.append({
-                                    "symbol": item.symbol,
-                                    "company_name": s_data.get("company_name", item.company_name),
-                                    "current_price": curr_p,
-                                    "falsification_floor": falsification_floor,
-                                    "breakdown_pct": breakdown,
-                                    "currency": s_data.get("currency", "USD"),
-                                    "risk_reason_zh": f"股价跌破 200日均线支撑底线 (-3% 缓冲)，击穿价位 ${falsification_floor}，假说证伪。",
-                                    "risk_reason_en": f"Price breached 200D SMA support floor (-3% buffer) at ${falsification_floor}. Thesis falsified.",
-                                    "suggested_action": "🚨 强制机械离场 / 止损 (MANDATORY CUT-LOSS EXIT)"
-                                })
-            except Exception as e:
-                logger.debug(f"Error scanning watchlist for falsification breaches: {e}")
+                        if not s_data.get("is_valid"):
+                            continue
+                        curr_p = float(s_data.get("current_price", 0.0))
+                        if curr_p <= 0:
+                            continue
+                        sma200 = float(s_data.get("two_hundred_day_sma") or 0.0)
+                        falsification_floor = round(sma200 * 0.97, 2) if sma200 > 0 else 0.0
+                        buy_in = float(item.buy_in_price) if item.buy_in_price else None
+                        shares = float(item.shares_held) if item.shares_held else None
+                        sym_key = item.symbol.upper().strip()
+                        override_sell = overrides.get(sym_key, {}).get("target_sell")
+                        target_sell = (
+                            float(override_sell)
+                            if override_sell
+                            else float(item.target_sell_price)
+                            if item.target_sell_price
+                            else None
+                        )
 
-        # Fallback simulation when no active watchlist stock is currently breached
+                        pnl_pct = round(((curr_p - buy_in) / buy_in) * 100, 2) if buy_in and buy_in > 0 else None
+                        pnl_usd = round((curr_p - buy_in) * shares, 2) if (buy_in and shares) else None
+
+                        trigger_type = None
+                        trigger_price = None
+                        reason_en = ""
+                        reason_zh = ""
+                        action_en = ""
+
+                        if falsification_floor > 0 and curr_p < falsification_floor:
+                            breakdown = round(((falsification_floor - curr_p) / falsification_floor) * 100, 2)
+                            trigger_type = "FALSIFICATION"
+                            trigger_price = falsification_floor
+                            reason_en = f"Breached 200D SMA exit floor (${falsification_floor}, -{breakdown}%)."
+                            reason_zh = f"跌破 200日均线量化证伪底线 (${falsification_floor}, -{breakdown}%)。"
+                            action_en = "🚨 MANDATORY CUT-LOSS EXIT (Never average down)"
+                        elif buy_in and pnl_pct is not None and pnl_pct <= -7.0:
+                            stop_px = round(buy_in * 0.93, 2)
+                            trigger_type = "STOP_LOSS"
+                            trigger_price = stop_px
+                            reason_en = f"Drawdown hit {pnl_pct}% (<= -7.0% hard stop floor ${stop_px})."
+                            reason_zh = f"持仓回撤达 {pnl_pct}%（触及 -7.0% 硬止损线 ${stop_px}）。"
+                            action_en = "⚠️ EXECUTE HARD -7% STOP-LOSS"
+                        elif target_sell and target_sell > 0 and curr_p >= target_sell:
+                            gain_above = round(((curr_p - target_sell) / target_sell) * 100, 2)
+                            trigger_type = "PROFIT_TARGET"
+                            trigger_price = target_sell
+                            reason_en = f"Reached custom Profit-Taking Target (${target_sell}, +{gain_above}%)."
+                            reason_zh = f"到达预设止盈目标价 (${target_sell}, +{gain_above}%)。"
+                            action_en = "💰 TRIM / TAKE PROFIT AT TARGET"
+
+                        if trigger_type:
+                            stocks.append({
+                                "symbol": item.symbol,
+                                "company_name": s_data.get("company_name", item.company_name),
+                                "current_price": curr_p,
+                                "falsification_floor": trigger_price,
+                                "trigger_type": trigger_type,
+                                "shares_held": shares,
+                                "buy_in_price": buy_in,
+                                "pnl_pct": pnl_pct,
+                                "pnl_usd": pnl_usd,
+                                "breakdown_pct": abs(round(((trigger_price - curr_p) / max(0.01, trigger_price)) * 100, 2)),
+                                "currency": s_data.get("currency", "USD"),
+                                "risk_reason_zh": reason_zh,
+                                "risk_reason_en": reason_en,
+                                "suggested_action": action_en,
+                            })
+            except Exception as e:
+                logger.debug(f"Error scanning holdings for exit alert: {e}")
+
         if not stocks:
-            sample_candidates = ["INTC", "BLDP.TO"]
-            for sym in sample_candidates:
+            if not is_test:
+                return {
+                    "status": "skipped",
+                    "success": True,
+                    "skipped": True,
+                    "reason": "No owned holdings currently triggered exit, stop-loss, or profit target",
+                }
+            for sym, default_px, trig in [("INTC", 24.0, "FALSIFICATION"), ("NVDA", 148.0, "PROFIT_TARGET")]:
                 s_data = DataProviderManager.get_stock_data(sym)
-                p = float(s_data.get("current_price", 20.0)) if s_data.get("is_valid") else 20.0
-                floor = round(p * 1.05, 2)  # Simulated breached floor
-                breakdown = round(((floor - p) / floor) * 100, 1)
+                p = float(s_data.get("current_price", default_px)) if s_data.get("is_valid") else default_px
+                trig_px = round(p * (1.06 if trig == "FALSIFICATION" else 0.96), 2)
                 stocks.append({
                     "symbol": sym,
                     "company_name": s_data.get("company_name", sym),
                     "current_price": p,
-                    "falsification_floor": floor,
-                    "breakdown_pct": breakdown,
+                    "falsification_floor": trig_px,
+                    "trigger_type": trig,
+                    "shares_held": 25.0,
+                    "buy_in_price": round(p * 1.09, 2) if trig == "FALSIFICATION" else round(p * 0.78, 2),
+                    "pnl_pct": -8.2 if trig == "FALSIFICATION" else 28.2,
+                    "pnl_usd": -55.0 if trig == "FALSIFICATION" else 814.0,
+                    "breakdown_pct": 5.7,
                     "currency": s_data.get("currency", "USD"),
-                    "risk_reason_zh": f"跌破 200日均线离场底线 (${floor})，投资假说逻辑证伪。",
-                    "risk_reason_en": f"Decisively breached 200D MA exit floor (${floor}). Investment thesis falsified.",
-                    "suggested_action": "🚨 强制机械离场 / 止损 (MANDATORY CUT-LOSS EXIT)"
+                    "risk_reason_zh": "跌破 200日均线离场底线" if trig == "FALSIFICATION" else "到达止盈目标价位",
+                    "risk_reason_en": "Breached 200D SMA exit floor" if trig == "FALSIFICATION" else "Reached profit-taking target",
+                    "suggested_action": "🚨 MANDATORY CUT-LOSS EXIT" if trig == "FALSIFICATION" else "💰 TRIM / TAKE PROFIT AT TARGET",
                 })
 
         stocks = stocks[:4]
+        preview_prefix = "[TEST PREVIEW] " if is_test else ""
+        preview_prefix_zh = "[测试预览] " if is_test else ""
 
         if lang == "zh":
-            title = f"🚨 假说证伪熔断预警: 观察列表标的击穿量化离场底线 ({len(stocks)} 只股票)"
-            description = "**高风险熔断触发**: 观察列表与持仓监控中检测到以下标的已**跌破 200D 均线量化证伪底线（-3%缓冲带）**。投资假说已被证伪，严格恪守反破产投资宪法：**破位机械离场，严禁逆势抄底加仓！**\n"
+            title = f"{preview_prefix_zh}🚨 持仓离场与止盈守护提醒 ({len(stocks)} 只持仓触发)"
+            description = "持仓监控引擎检测到以下已持仓股票触发保护底线或止盈目标：\n"
             fields = []
             for s in stocks:
+                pos_meta = ""
+                if s.get("shares_held") is not None and s.get("buy_in_price") is not None:
+                    pnl_str = f"{s['pnl_pct']:+.2f}%" if s.get("pnl_pct") is not None else "--"
+                    usd_str = f" (${s['pnl_usd']:+,.2f})" if s.get("pnl_usd") is not None else ""
+                    pos_meta = f"\n• 持仓概况: `{s['shares_held']} 股` · 成本 `${s['buy_in_price']}` · 浮盈亏 `{pnl_str}{usd_str}`"
                 fields.append({
-                    "name": f"{s['company_name']} (${s['symbol']}) - 现价 ${s['current_price']} {s.get('currency', '')}",
-                    "value": f"• 证伪熔断底线: `${s['falsification_floor']} {s.get('currency', '')}` (跌破幅度 `-{s['breakdown_pct']}%`)\n• 熔断诱因: {s.get('risk_reason_zh')}\n• 纪律操作要求: **{s['suggested_action']}**",
-                    "inline": False
+                    "name": f"{s['company_name']} (${s['symbol']}) — 现价 ${s['current_price']} {s.get('currency', '')}",
+                    "value": (
+                        f"• 触发阈值: `${s['falsification_floor']} {s.get('currency', '')}` (`{s.get('trigger_type', 'FALSIFICATION')}`)"
+                        f"{pos_meta}\n• 触发原因: {s.get('risk_reason_zh')}\n• 执行纪律: **{s['suggested_action']}**"
+                    ),
+                    "inline": False,
                 })
         else:
-            title = f"🚨 FALSIFICATION ALERT: Watchlist Stocks Breached Exit Floor ({len(stocks)} Stocks)"
-            description = "**High Risk Falsification Alert**: Monitored stocks have **breached their quantified 200D SMA exit floor (-3% buffer)**. Pre-trade investment thesis is falsified. Strictly obey anti-ruin constitution: **Execute stop-loss discipline, never average down on the left side!**\n"
+            title = f"{preview_prefix}🚨 HOLDINGS EXIT & PROFIT GUARD ({len(stocks)} Position Alerts)"
+            description = "Portfolio defense monitor detected owned holdings breaching an exit guardrail or reaching a profit-taking ceiling:\n"
             fields = []
             for s in stocks:
+                pos_meta = ""
+                if s.get("shares_held") is not None and s.get("buy_in_price") is not None:
+                    pnl_str = f"{s['pnl_pct']:+.2f}%" if s.get("pnl_pct") is not None else "--"
+                    usd_str = f" (${s['pnl_usd']:+,.2f})" if s.get("pnl_usd") is not None else ""
+                    pos_meta = f"\n• Position: `{s['shares_held']} sh` @ `${s['buy_in_price']}` · P&L `{pnl_str}{usd_str}`"
                 fields.append({
-                    "name": f"{s['company_name']} (${s['symbol']}) - Live ${s['current_price']} {s.get('currency', '')}",
-                    "value": f"• Falsification Floor: `${s['falsification_floor']} {s.get('currency', '')}` (Breach Margin `-{s['breakdown_pct']}%`)\n• Trigger Factor: {s.get('risk_reason_en')}\n• Mandatory Action: **{s['suggested_action']}**",
-                    "inline": False
+                    "name": f"{s['company_name']} (${s['symbol']}) — Live ${s['current_price']} {s.get('currency', '')}",
+                    "value": (
+                        f"• Trigger Level: `${s['falsification_floor']} {s.get('currency', '')}` (`{s.get('trigger_type', 'FALSIFICATION')}`)"
+                        f"{pos_meta}\n• Factor: {s.get('risk_reason_en')}\n• Required Action: **{s['suggested_action']}**"
+                    ),
+                    "inline": False,
                 })
 
+        has_cutloss = any(s.get("trigger_type") in ("FALSIFICATION", "STOP_LOSS") for s in stocks)
+        embed_color = cls.DISCORD_COLOR_FALSIFICATION if has_cutloss else cls.DISCORD_COLOR_SELL_DANGER
         return cls.send_discord_alert(
             webhook_url=webhook_url,
             title=title,
             description=description,
-            color=cls.DISCORD_COLOR_FALSIFICATION,
+            color=embed_color,
             fields=fields,
-            footer_text="Prism Loop • Pre-Trade Constitution Falsification Alert"
+            footer_text="Prism Loop • Channel 2: Holdings Exit & Profit Guard",
         )
 
     @classmethod
-    def send_gold_nuggets_alert(cls, webhook_url: str, lang: str = "en") -> Dict[str, Any]:
-        """4. Gold Nuggets High-Potential Discovery Alerts with live recommendation engine items."""
-        try:
-            from backend.engines.recommendation_engine import RecommendationEngine
-            recs = RecommendationEngine.get_top_recommendations(force_refresh=False, lang=lang)
-            gold_items = recs.get("gold_nugget_stocks", [])[:2]
-        except Exception as e:
-            logger.debug(f"Error fetching live gold nuggets: {e}")
-            gold_items = []
+    def send_eod_kanban_alert(
+        cls,
+        webhook_url: str,
+        market: str = "US",
+        lang: str = "en",
+        is_test: bool = False,
+    ) -> Dict[str, Any]:
+        """
+        Channel 3: EOD Kanban 15:50 EST Systematic Signal Alert.
+        Evaluates live `^NDX` 15:50 EST state and pushes target allocation (US/CA/BOTH),
+        key telemetry (`50D/250D SMA`, `10D EMA`, `RVol_10`, `RSI`), and active `S1–S7` rule(s).
+        """
+        from backend.engines.too_busy_engine import TooBusyEngine
 
-        fields = []
-        if gold_items:
-            for g in gold_items:
-                sym = g.get("symbol", "SHOP.TO")
-                name = g.get("company_name", "Shopify Inc.")
-                price = g.get("current_price", 0.0)
-                curr = g.get("currency", "CAD")
-                sec = g.get("sector", "Technology")
-                score = round(float(g.get("total_recommendation_score", 0.85)) * 100)
-                cats = g.get("growth_catalysts", ["Dominant e-commerce infrastructure"])[0]
-                
-                if lang == "zh":
-                    fields.append({
-                        "name": f"{name} (${sym}) - 现价 ${price} {curr}",
-                        "value": f"• 板块行业: {sec}\n• 核心看好催化剂: {cats}\n• 投委会胜率评估: `{score}%` 高确定性",
-                        "inline": False
-                    })
-                else:
-                    fields.append({
-                        "name": f"{name} (${sym}) - Live ${price} {curr}",
-                        "value": f"• Sector: {sec}\n• Core Growth Catalyst: {cats}\n• CIO Conviction Rating: `{score}%` High Probability",
-                        "inline": False
-                    })
+        mkt_clean = (market or "US").strip().upper()
+        target_markets = ["US", "CA"] if mkt_clean == "BOTH" else (["CA"] if mkt_clean == "CA" else ["US"])
+
+        regimes: List[Dict[str, Any]] = []
+        for m in target_markets:
+            regimes.append(
+                TooBusyEngine.evaluate_live_regime(
+                    strategy_mode="TOO_BUSY_LONG_ONLY",
+                    market=m,
+                    lang=lang,
+                    use_live=not is_test,
+                )
+            )
+
+        primary = regimes[0]
+        feat = primary.get("features", {})
+        guide = primary.get("beginner_decision_guide", {})
+        verdict = guide.get("verdict", {})
+        active_subs = [
+            s for s in primary.get("sub_strategies", [])
+            if s.get("status") in ("ACTIVE", "ACTIVE_TRIM")
+        ]
+
+        preview_prefix = "[TEST PREVIEW] " if is_test else ""
+        preview_prefix_zh = "[测试预览] " if is_test else ""
+
+        fields: List[Dict[str, Any]] = []
+        for r in regimes:
+            v = r.get("vehicles", {})
+            long_etf = v.get("long_etf", "TQQQ")
+            cash_etf = v.get("cash_etf", "SGOV")
+            short_etf = v.get("short_etf", "SQQQ")
+            mkt_tag = r.get("market", "US")
+            dual_note = (
+                f" (Dual mode short signal: `{r.get('would_allocate_short_pct', 0)}% {short_etf}`)"
+                if r.get("would_allocate_short_pct", 0) > 0
+                else ""
+            )
+            fields.append({
+                "name": f"{'美股 3x 组合' if lang == 'zh' else 'Target Weights'} [{mkt_tag}]",
+                "value": (
+                    f"**`{r.get('target_long_pct', 0)}%` {long_etf}** · "
+                    f"**`{r.get('target_cash_pct', 100)}%` {cash_etf}** · "
+                    f"`{r.get('target_short_pct', 0)}%` {short_etf}{dual_note}"
+                ),
+                "inline": False,
+            })
+
+        sma50 = feat.get("sma_50", "--")
+        sma250 = feat.get("sma_250", "--")
+        ema10 = feat.get("ema_10", "--")
+        rvol10 = feat.get("rvol_10_pct", "--")
+        rsi10 = feat.get("rsi_10", "--")
+        close_px = feat.get("current_close", "--")
+
+        fields.append({
+            "name": "^NDX 实时尾盘体检 Telemetry" if lang == "zh" else "^NDX Live Telemetry",
+            "value": (
+                f"Close: `{close_px}` | 50D SMA: `{sma50}` | 250D SMA: `{sma250}`\n"
+                f"10D EMA: `{ema10}` | RVol(10D): `{rvol10}%` | RSI(10): `{rsi10}`"
+            ),
+            "inline": False,
+        })
+
+        if active_subs:
+            active_summary = ", ".join(
+                f"{s.get('id')}: {s.get('name_zh' if lang == 'zh' else 'name_en')}"
+                for s in active_subs
+            )
         else:
-            if lang == "zh":
-                fields = [
-                    {
-                        "name": "Shopify Inc. ($SHOP.TO) - 实时现价",
-                        "value": "• 行业: 电子商务与 SaaS 基础设施\n• 核心看好逻辑: 自由现金流转化率达 16%，商户 GPV 持续扩张。\n• CIO 胜率评估: `88%` 高确信度",
-                        "inline": False
-                    },
-                    {
-                        "name": "多伦多道明银行 / TD Bank ($TD.TO)",
-                        "value": "• 行业: 商业银行与财富管理\n• 核心看好逻辑: 5.2% 高股息率托底，Tier-1 资本充足率 14.2%，准备金充裕。\n• CIO 胜率评估: `82%` 防守复苏型",
-                        "inline": False
-                    }
-                ]
-            else:
-                fields = [
-                    {
-                        "name": "Shopify Inc. ($SHOP.TO) - Live Quote",
-                        "value": "• Sector: E-Commerce & SaaS Infrastructure\n• Investment Rationale: Free cash flow margin expanded to 16%, merchant GPV surging.\n• CIO Confidence: `88%` High Conviction",
-                        "inline": False
-                    },
-                    {
-                        "name": "TD Bank ($TD.TO) - Live Quote",
-                        "value": "• Sector: Commercial Banking & Wealth Management\n• Investment Rationale: 5.2% dividend yield floor, CET1 ratio strong at 14.2%.\n• CIO Confidence: `82%` Defensive Recovery",
-                        "inline": False
-                    }
-                ]
+            active_summary = (
+                "100% 国债现金护盾 (今日无进攻规则触发)"
+                if lang == "zh"
+                else "100% T-Bill Cash Shield (No attack sub-strategy triggered)"
+            )
+        fields.append({
+            "name": "今日生效策略 (Applicable Strategy)" if lang == "zh" else "Applicable Sub-Strategy",
+            "value": active_summary,
+            "inline": False,
+        })
 
         if lang == "zh":
-            title = "淘金组合 (Gold Nuggets) 发现: 高潜潜力股推荐"
-            description = "系统量化引擎解码出以下被市场忽视、但具有极高风险收益比的优质标的：\n"
+            title = f"{preview_prefix_zh}⏱️ 尾盘看板 15:50 EST 信号: {verdict.get('badge_zh') or primary.get('regime_label_zh')}"
+            description = (
+                f"**结论**: {verdict.get('headline_zh') or primary.get('regime_label_zh')}\n"
+                f"**操作时段**: 美东 15:50–16:00 收盘前调仓（隔夜持有 · 100% 豁免 PDT）"
+            )
         else:
-            title = "Gold Nuggets Discovery: High-Potential Stock Selection"
-            description = "Our quantitative engine has identified top high-potential equity opportunities with attractive risk-reward profiles:\n"
+            title = f"{preview_prefix}⏱️ EOD KANBAN 15:50 EST: {verdict.get('badge_en') or primary.get('regime_label_en')}"
+            description = (
+                f"**Verdict**: {verdict.get('headline_en') or primary.get('regime_label_en')}\n"
+                f"**Execution Window**: `15:50–16:00 EST` closing bell rebalance (Overnight hold · PDT-exempt)"
+            )
 
+        color = (
+            cls.DISCORD_COLOR_BUY_ZONE
+            if primary.get("target_long_pct", 0) > 0
+            else cls.DISCORD_COLOR_EOD_KANBAN
+        )
         return cls.send_discord_alert(
             webhook_url=webhook_url,
             title=title,
             description=description,
-            color=cls.DISCORD_COLOR_GOLD_NUGGET,
+            color=color,
             fields=fields,
-            footer_text="Prism Loop • Daily Gold Nuggets Discovery Alert"
+            footer_text="Prism Loop • Channel 3: EOD Kanban 15:50 EST Signal",
         )
 
     @classmethod
     def test_discord_connection(cls, webhook_url: str, lang: str = "en") -> Dict[str, Any]:
-        """Sends an instant test embed to verify Discord Webhook connectivity."""
+        """Sends an instant test embed verifying Discord connectivity and the 3 active alert channels."""
         if lang == "zh":
             title = "Discord Webhook 通道关联成功!"
             description = (
-                "恭喜！您的 Discord 频道已成功关联 **Prism Loop 智能投研工作站**。\n\n"
-                "系统将为您自动实时推送 4 种多类型投资警报:\n"
-                "1. **每日 8:00 AM EST 宏观经济与政策新闻简报**\n"
-                "2. **观察列表买入信号汇总** (合并单张 Embed 卡片)\n"
-                "3. **观察列表卖出与危险区间预警**\n"
-                "4. **淘金组合 (Gold Nuggets) 发现** (8:00 AM & 12:00 PM EST)"
+                "您的 Discord 频道已成功关联 **Prism Loop 智能投研工作站**。\n\n"
+                "系统将为您精准推送 3 大高信噪比决策提醒：\n"
+                "1. **自选股右侧买点汇总**（价格落入买入区 + 右侧趋势确认 + DCF 安全边际）\n"
+                "2. **持仓离场与止盈守护**（200D 证伪底线 / -7% 硬止损 / 止盈目标 + 盈亏明细）\n"
+                "3. **尾盘看板 15:50 EST 信号**（美股/加股目标仓位 + `^NDX` 波动与均线体检）"
             )
             fields = [
                 {"name": "通道状态", "value": "已激活就绪", "inline": True},
                 {"name": "通道类型", "value": "Discord Webhook", "inline": True},
-                {"name": "推送模式", "value": "直接推送 (Direct Webhook)", "inline": True}
+                {"name": "推送架构", "value": "3 通道高信噪比执行", "inline": True},
             ]
         else:
             title = "Discord Webhook Connected Successfully!"
             description = (
-                "Congratulations! Your Discord channel is now connected to **Prism Loop Autonomous Workstation**.\n\n"
-                "You will receive 4 multi-type automated alerts:\n"
-                "1. **Daily Macro & Policy Digest** (8:00 AM EST)\n"
-                "2. **Bundled Watchlist Buy-In Alert** (Combined Embed)\n"
-                "3. **Watchlist Sell & Danger Risk Alert**\n"
-                "4. **Gold Nuggets Discovery** (8:00 AM & 12:00 PM EST)"
+                "Your Discord channel is connected to **Prism Loop Autonomous Workstation**.\n\n"
+                "Configured for 3 high-signal action alerts:\n"
+                "1. **Watchlist Right-Side Buy-In** (Buy Zone + Right-Side Trend + DCF Margin of Safety)\n"
+                "2. **Holdings Exit & Profit Guard** (200D Falsification Floor, -7% Stop-Loss & Profit Targets)\n"
+                "3. **EOD Kanban 15:50 EST Signal** (Target US/CA Allocations & `^NDX` Telemetry)"
             )
             fields = [
                 {"name": "Status", "value": "Active & Ready", "inline": True},
                 {"name": "Channel Type", "value": "Discord Webhook", "inline": True},
-                {"name": "Delivery Mode", "value": "Direct Webhook", "inline": True}
+                {"name": "Alert Suite", "value": "3 Action Channels", "inline": True},
             ]
 
         return cls.send_discord_alert(
@@ -469,8 +616,9 @@ class DiscordNotifier:
             description=description,
             color=cls.DISCORD_COLOR_TEST,
             fields=fields,
-            footer_text="Prism Loop • Multi-Spectrum Equity Intelligence"
+            footer_text="Prism Loop • Multi-Spectrum Equity Intelligence",
         )
+
 
 # Backward Compatibility Alias
 PushNotifier = DiscordNotifier

@@ -65,12 +65,18 @@ class NotificationDispatcher:
 
         logger.info(f"[DISPATCH ALERT] {payload['message']}")
 
-        # Dispatch Discord Push Alert if enabled in DB
+        # Dispatch Discord Push Alert if enabled in DB (respecting PL-738 per-channel switches)
         discord_result = None
         if session:
             try:
                 config = session.exec(select(PushAlertConfigDB)).first()
-                if config and config.is_discord_enabled and config.discord_webhook_url:
+                is_exit_event = is_falsification or is_stop_loss or is_sell
+                channel_enabled = (
+                    bool(getattr(config, "enable_exit_alerts", True))
+                    if is_exit_event
+                    else bool(getattr(config, "enable_buy_alerts", True))
+                )
+                if config and config.is_discord_enabled and config.discord_webhook_url and channel_enabled:
                     if is_falsification:
                         title = f"🚨 FALSIFICATION ALERT: Holding ${symbol} Breached Floor"
                         description = (

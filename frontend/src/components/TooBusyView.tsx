@@ -96,7 +96,7 @@ export const TooBusyView: React.FC = () => {
   const [usdCapInput, setUsdCapInput] = useState<string>('4000');
   const [cadCapInput, setCadCapInput] = useState<string>('4000');
   const [duetLoading, setDuetLoading] = useState<boolean>(false);
-  const [selectedSubId, setSelectedSubId] = useState<string>('S3');
+  const [selectedSubId, setSelectedSubId] = useState<string | null>(null);
   const [simulatedSubId, setSimulatedSubId] = useState<string | null>(null);
 
   const buildPayload = useCallback(
@@ -264,12 +264,13 @@ export const TooBusyView: React.FC = () => {
     <div className="space-y-6">
       {/* Section 1: Top Live Freshness Header, Plain-Talk Toggle & Risk Track Selector */}
       <div className="prism-card p-6">
-        <div className="prism-section-head flex flex-col lg:flex-row lg:items-start justify-between gap-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 mb-2.5">
+        <div className="prism-section-head space-y-4">
+          {/* Top Control Strip: Identity, Live Sync & Settings Toggles */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="prism-badge-brand text-xs flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5" />
-                <span>{isZh ? 'Too Busy · 每日10分钟尾盘助手' : 'Too Busy · 10-Min EOD Assistant'}</span>
+                <span>{isZh ? '尾盘看板 · 每日10分钟助手' : 'EOD Kanban · 10-Min EOD Assistant'}</span>
               </span>
 
               {data_freshness && (
@@ -296,8 +297,45 @@ export const TooBusyView: React.FC = () => {
               </button>
             </div>
 
-            <h2 className="text-lg md:text-xl font-semibold text-content-primary flex flex-wrap items-center gap-2">
-              <BilingualHoverCard termKey="TooBusyStrategy">
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setPlainTalkOn((prev) => !prev)}
+                className={`px-3 py-1.5 rounded text-xs font-medium border flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  plainTalkOn
+                    ? 'bg-positive text-white border-positive'
+                    : 'bg-surface-subtle text-content-secondary border-border-subtle hover:text-content-primary'
+                }`}
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                <span>
+                  {isZh
+                    ? `新手大白话+生活比喻: ${plainTalkOn ? '已开启' : '已关闭'}`
+                    : `Beginner Plain-Talk Guide: ${plainTalkOn ? 'ON' : 'OFF'}`}
+                </span>
+              </button>
+
+              <div className="flex items-center bg-surface-subtle p-1 rounded border border-border-subtle text-xs font-mono">
+                {(['US', 'CA'] as const).map((mkt) => (
+                  <button
+                    key={mkt}
+                    type="button"
+                    onClick={() => setMarket(mkt)}
+                    className={`px-3 py-1.5 rounded font-medium cursor-pointer transition-colors ${
+                      market === mkt ? 'bg-brand text-white' : 'text-content-secondary hover:text-content-primary'
+                    }`}
+                  >
+                    {mkt === 'US' ? 'US (TQQQ / SQQQ / SGOV)' : 'CA (HQU.TO / HQD.TO / CASH.TO)'}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Full-Width Daily 15:50 EST Index Navigator Headline, Signal Basis & Live NQ=F Strip */}
+          <div className="w-full space-y-2.5">
+            <h2 className="text-xl md:text-2xl font-semibold text-content-primary flex flex-wrap items-center gap-2">
+              <BilingualHoverCard termKey="EOD_1550_Window">
                 <span>
                   {isZh
                     ? '每日 15:50 尾盘指数导航系统 (今日现价 → 明天持仓)'
@@ -305,59 +343,27 @@ export const TooBusyView: React.FC = () => {
                 </span>
               </BilingualHoverCard>
             </h2>
-            <p className="text-xs md:text-sm text-content-secondary mt-1">
+            <p className="text-xs md:text-sm text-content-secondary leading-relaxed">
               {isZh ? data_freshness?.signal_basis_zh : data_freshness?.signal_basis_en}
             </p>
             {regimeData.after_hours_futures && Math.abs(regimeData.after_hours_futures.futures_change_pct) >= 0.25 && (
               <div
-                className={`mt-2.5 px-3 py-2 rounded border text-xs font-medium flex items-center gap-2 ${
+                className={`w-full px-3.5 py-2.5 rounded border text-xs font-medium flex flex-wrap items-center gap-2.5 ${
                   regimeData.after_hours_futures.squeeze_warning_active
                     ? 'bg-warning-bg border-warning-border text-warning-text'
                     : 'bg-positive-bg border-positive-border text-positive-text'
                 }`}
               >
-                <span className="prism-badge-brand text-xs">
-                  NQ=F LIVE
-                </span>
+                <BilingualHoverCard termKey="NQ_Futures">
+                  <span className="prism-badge-brand text-xs">
+                    NQ=F LIVE
+                  </span>
+                </BilingualHoverCard>
                 <span>
                   {isZh ? regimeData.after_hours_futures.warning_zh : regimeData.after_hours_futures.warning_en}
                 </span>
               </div>
             )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setPlainTalkOn((prev) => !prev)}
-              className={`px-3 py-1.5 rounded text-xs font-medium border flex items-center gap-1.5 cursor-pointer transition-colors ${
-                plainTalkOn
-                  ? 'bg-positive text-white border-positive'
-                  : 'bg-surface-subtle text-content-secondary border-border-subtle hover:text-content-primary'
-              }`}
-            >
-              <BookOpen className="w-3.5 h-3.5" />
-              <span>
-                {isZh
-                  ? `新手大白话+生活比喻: ${plainTalkOn ? '已开启' : '已关闭'}`
-                  : `Beginner Plain-Talk Guide: ${plainTalkOn ? 'ON' : 'OFF'}`}
-              </span>
-            </button>
-
-            <div className="flex items-center bg-surface-subtle p-1 rounded border border-border-subtle text-xs font-mono">
-              {(['US', 'CA'] as const).map((mkt) => (
-                <button
-                  key={mkt}
-                  type="button"
-                  onClick={() => setMarket(mkt)}
-                  className={`px-3 py-1.5 rounded font-medium cursor-pointer transition-colors ${
-                    market === mkt ? 'bg-brand text-white' : 'text-content-secondary hover:text-content-primary'
-                  }`}
-                >
-                  {mkt === 'US' ? 'US (TQQQ / SQQQ / SGOV)' : 'CA (HQU.TO / HQD.TO / CASH.TO)'}
-                </button>
-              ))}
-            </div>
           </div>
         </div>
 
@@ -517,8 +523,14 @@ export const TooBusyView: React.FC = () => {
             </div>
             {features.ema_10 !== undefined && features.rvol_10_pct !== undefined && (
               <div className="pt-2.5 flex items-center justify-between gap-2">
-                <div className="text-content-secondary font-medium">
-                  <span>{isZh ? '10日均线 / 10日波动率 (<=52%门禁)' : '10D EMA / 10D Realized Vol (<=52% Gate)'}</span>
+                <div className="text-content-secondary font-medium flex flex-wrap items-center gap-1.5">
+                  <BilingualHoverCard termKey="EMA10_Trend">
+                    <span>{isZh ? '10日均线' : '10D EMA'}</span>
+                  </BilingualHoverCard>
+                  <span>/</span>
+                  <BilingualHoverCard termKey="RVol10_Gate">
+                    <span>{isZh ? '10日波动率 (<=52%门禁)' : '10D Realized Vol (<=52% Gate)'}</span>
+                  </BilingualHoverCard>
                 </div>
                 <div className="font-mono font-medium flex items-center gap-2">
                   <span className="text-content-primary">${features.ema_10.toLocaleString()}</span>
@@ -583,12 +595,50 @@ export const TooBusyView: React.FC = () => {
           </div>
         </div>
 
-        {/* Interactive Selected Rule Inspector & What-If Simulator Bar */}
+        {/* Interactive Selected Rule Inspector & Applicable Strategy Summary Bar */}
         {(() => {
-          const activeSub = regimeData.sub_strategies.find((s) => s.id === selectedSubId) || regimeData.sub_strategies[0];
-          if (!activeSub) return null;
-          const isShortRule = activeSub.id === 'S6' || activeSub.id === 'S7';
-          const simWeight = activeSub.potential_weight_pct || 40;
+          const inspectedSub = selectedSubId
+            ? regimeData.sub_strategies.find((s) => s.id === selectedSubId) || null
+            : null;
+          const applicableSubs = regimeData.sub_strategies.filter(
+            (s) => s.status === 'ACTIVE' || s.status === 'ACTIVE_TRIM'
+          );
+
+          if (!inspectedSub) {
+            return (
+              <div className="p-3.5 rounded bg-surface-subtle border border-border-subtle flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="prism-badge-positive text-xs font-semibold">
+                    {isZh ? '今日适用策略' : 'APPLICABLE TODAY'}
+                  </span>
+                  {applicableSubs.length > 0 ? (
+                    applicableSubs.map((sub) => (
+                      <button
+                        key={sub.id}
+                        type="button"
+                        onClick={() => setSelectedSubId(sub.id)}
+                        className="px-2.5 py-1 rounded bg-surface border border-positive-border text-positive-text font-medium hover:bg-positive-bg cursor-pointer transition-colors"
+                      >
+                        {sub.id}: {isZh ? sub.name_zh : sub.name_en} ({sub.effect_label})
+                      </button>
+                    ))
+                  ) : (
+                    <span className="text-content-secondary font-medium">
+                      {isZh
+                        ? `纯国债避险护盾 (${regimeData.target_cash_pct}% ${vehicles.cash_etf}) — 今日暂无激活子策略`
+                        : `100% T-Bill Shield (${regimeData.target_cash_pct}% ${vehicles.cash_etf}) — No Attack Rule Triggered`}
+                    </span>
+                  )}
+                </div>
+                <span className="text-content-muted">
+                  {isZh ? '点击下方任意规则卡片可展开触发距离与沙盒模拟' : 'Click any card below to inspect trigger distance or simulate'}
+                </span>
+              </div>
+            );
+          }
+
+          const isShortRule = inspectedSub.id === 'S6' || inspectedSub.id === 'S7';
+          const simWeight = inspectedSub.potential_weight_pct || 40;
           const simLong = isShortRule ? 0 : simWeight;
           const simShort = isShortRule ? simWeight : 0;
 
@@ -597,19 +647,19 @@ export const TooBusyView: React.FC = () => {
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="prism-badge-brand text-xs">
-                    {isZh ? `当前选中规则: ${activeSub.id}` : `SELECTED RULE: ${activeSub.id}`}
+                    {isZh ? `正在查看规则: ${inspectedSub.id}` : `INSPECTING RULE: ${inspectedSub.id}`}
                   </span>
                   <span className="text-xs font-semibold text-content-primary">
-                    {isZh ? activeSub.name_zh : activeSub.name_en}
+                    {isZh ? inspectedSub.name_zh : inspectedSub.name_en}
                   </span>
-                  {simulatedSubId === activeSub.id && (
+                  {simulatedSubId === inspectedSub.id && (
                     <span className="prism-badge-warning text-xs">
                       {isZh ? '下方调仓单正在预演此规则' : 'SIMULATING IN REBALANCE TICKET BELOW'}
                     </span>
                   )}
                 </div>
                 <p className="text-xs md:text-sm text-content-secondary leading-relaxed">
-                  {isZh ? (activeSub.next_trigger_zh || activeSub.why_status_zh) : (activeSub.next_trigger_en || activeSub.why_status_en)}
+                  {isZh ? (inspectedSub.next_trigger_zh || inspectedSub.why_status_zh) : (inspectedSub.next_trigger_en || inspectedSub.why_status_en)}
                 </p>
               </div>
 
@@ -625,12 +675,12 @@ export const TooBusyView: React.FC = () => {
                 )}
                 <button
                   type="button"
-                  onClick={() => handleSimulateSubStrategy(activeSub.id, simLong, simShort)}
+                  onClick={() => handleSimulateSubStrategy(inspectedSub.id, simLong, simShort)}
                   className="px-3.5 py-1.5 rounded bg-brand hover:bg-brand-hover text-white text-xs font-medium cursor-pointer transition-colors"
                 >
                   {isZh
-                    ? `在下方调仓器预演 ${activeSub.id} (${isShortRule ? `${simShort}% ${vehicles.short_etf}` : `${simLong}% ${vehicles.long_etf}`})`
-                    : `Simulate ${activeSub.id} (${isShortRule ? `${simShort}% ${vehicles.short_etf}` : `${simLong}% ${vehicles.long_etf}`}) in Ticket`}
+                    ? `在下方调仓器预演 ${inspectedSub.id} (${isShortRule ? `${simShort}% ${vehicles.short_etf}` : `${simLong}% ${vehicles.long_etf}`})`
+                    : `Simulate ${inspectedSub.id} (${isShortRule ? `${simShort}% ${vehicles.short_etf}` : `${simLong}% ${vehicles.long_etf}`}) in Ticket`}
                 </button>
                 {simulatedSubId && (
                   <button
@@ -641,6 +691,13 @@ export const TooBusyView: React.FC = () => {
                     {isZh ? `恢复今日真实信号 (${regimeData.target_cash_pct}% ${vehicles.cash_etf})` : `Reset to Live Signal (${regimeData.target_cash_pct}% ${vehicles.cash_etf})`}
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => setSelectedSubId(null)}
+                  className="px-2.5 py-1.5 rounded bg-surface border border-border-subtle hover:border-border-strong text-xs text-content-secondary hover:text-content-primary cursor-pointer transition-colors"
+                >
+                  {isZh ? '收起' : 'Close'}
+                </button>
               </div>
             </div>
           );
@@ -650,12 +707,13 @@ export const TooBusyView: React.FC = () => {
           {regimeData.sub_strategies.map((sub) => {
             const tone = sub.tag_tone || (sub.status === 'ACTIVE' ? 'GREEN' : sub.status === 'DISABLED_IN_LONG_ONLY' ? 'AMBER' : 'MUTED');
             const isSelected = selectedSubId === sub.id;
+            const isApplicable = sub.status === 'ACTIVE' || sub.status === 'ACTIVE_TRIM';
             const cardToneClass: Record<string, string> = {
-              GREEN: 'bg-positive-bg border-positive-border',
-              ROSE: 'bg-brand-bg border-brand-border',
-              SKY: 'bg-positive-bg border-positive-border',
-              AMBER: 'bg-surface-subtle border-dashed border-border-strong hover:border-brand',
-              MUTED: 'bg-surface border-border-subtle hover:border-border-strong',
+              GREEN: 'bg-positive-bg border-2 border-positive',
+              ROSE: 'bg-brand-bg border-2 border-brand',
+              SKY: 'bg-positive-bg border-2 border-positive',
+              AMBER: 'bg-surface-subtle border border-dashed border-border-strong hover:border-brand opacity-85 hover:opacity-100',
+              MUTED: 'bg-surface border border-border-subtle hover:border-border-strong opacity-80 hover:opacity-100',
             };
             const badgeToneClass: Record<string, string> = {
               GREEN: 'prism-badge-positive',
@@ -678,12 +736,14 @@ export const TooBusyView: React.FC = () => {
                 key={sub.id}
                 role="button"
                 tabIndex={0}
-                onClick={() => setSelectedSubId(sub.id)}
-                onKeyDown={(e) => e.key === 'Enter' && setSelectedSubId(sub.id)}
-                className={`p-4 rounded border flex flex-col justify-between transition-colors cursor-pointer ${
+                onClick={() => setSelectedSubId((prev) => (prev === sub.id ? null : sub.id))}
+                onKeyDown={(e) => e.key === 'Enter' && setSelectedSubId((prev) => (prev === sub.id ? null : sub.id))}
+                className={`p-4 rounded flex flex-col justify-between transition-colors cursor-pointer ${
                   isSelected
-                    ? 'ring-2 ring-brand border-brand bg-brand-bg/50'
-                    : (cardToneClass[tone] || cardToneClass.MUTED)
+                    ? 'ring-2 ring-brand border-2 border-brand bg-brand-bg/50'
+                    : isApplicable
+                      ? (cardToneClass[tone] || 'bg-positive-bg border-2 border-positive')
+                      : (cardToneClass[tone] || cardToneClass.MUTED)
                 }`}
               >
                 <div>

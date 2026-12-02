@@ -273,29 +273,39 @@ export const TooBusyRebalanceAndBacktest: React.FC<RebalanceAndBacktestProps> = 
           <>
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 mb-4">
               <div className="p-3 rounded bg-surface-subtle border border-border-subtle">
-                <div className="text-xs text-content-muted font-medium">Realistic Net CAGR</div>
+                <div className="text-xs text-content-muted font-medium">
+                  <BilingualHoverCard termKey="CAGR"><span>Realistic Net CAGR</span></BilingualHoverCard>
+                </div>
                 <div className="text-base font-semibold text-positive font-mono">+{backtestData.realistic_net_cagr_pct}%</div>
                 <div className="text-xs font-mono text-content-muted">Vs QQQ: +{backtestData.qqq_cagr_pct}%</div>
               </div>
               <div className="p-3 rounded bg-surface-subtle border border-border-subtle">
-                <div className="text-xs text-content-muted font-medium">Naive (No-Drag)</div>
+                <div className="text-xs text-content-muted font-medium">
+                  <BilingualHoverCard termKey="Financing_Drag_Audit"><span>Naive (No-Drag)</span></BilingualHoverCard>
+                </div>
                 <div className="text-base font-semibold text-warning-text font-mono">+{backtestData.naive_no_drag_cagr_pct}%</div>
                 <div className="text-xs font-mono text-content-muted">Drag: -{backtestData.annual_financing_drag_pct}%/yr</div>
               </div>
               <div className="p-3 rounded bg-surface-subtle border border-border-subtle">
-                <div className="text-xs text-content-muted font-medium">Max Drawdown</div>
+                <div className="text-xs text-content-muted font-medium">
+                  <BilingualHoverCard termKey="MaxDrawdown"><span>Max Drawdown</span></BilingualHoverCard>
+                </div>
                 <div className="text-base font-semibold text-negative font-mono">-{backtestData.max_drawdown_pct}%</div>
                 <div className="text-xs font-mono text-content-muted">TQQQ B&amp;H: -{backtestData.tqqq_bh_max_drawdown_pct}%</div>
               </div>
               <div className="p-3 rounded bg-surface-subtle border border-border-subtle">
-                <div className="text-xs text-content-muted font-medium">Calmar / Deflated SR</div>
+                <div className="text-xs text-content-muted font-medium">
+                  <BilingualHoverCard termKey="CalmarRatio"><span>Calmar / Deflated SR</span></BilingualHoverCard>
+                </div>
                 <div className="text-base font-semibold text-brand font-mono">
                   {backtestData.calmar_ratio} / {backtestData.deflated_sharpe_ratio}
                 </div>
                 <div className="text-xs font-mono text-content-muted">M=350 Adjusted</div>
               </div>
               <div className="p-3 rounded bg-surface-subtle border border-border-subtle">
-                <div className="text-xs text-content-muted font-medium">Trades / Year</div>
+                <div className="text-xs text-content-muted font-medium">
+                  <BilingualHoverCard termKey="Hysteresis_Band"><span>Trades / Year</span></BilingualHoverCard>
+                </div>
                 <div className="text-base font-semibold text-content-primary font-mono">{backtestData.trades_per_year}</div>
                 <div className="text-xs font-mono text-content-muted">~{(backtestData.trades_per_year / 52).toFixed(1)} / wk</div>
               </div>
@@ -322,7 +332,7 @@ export const TooBusyRebalanceAndBacktest: React.FC<RebalanceAndBacktestProps> = 
                   <Area
                     type="monotone"
                     dataKey="strategy_value"
-                    name="Too Busy (Realistic Net)"
+                    name="EOD Kanban (Realistic Net)"
                     stroke="var(--accent-brand)"
                     strokeWidth={2}
                     fill="var(--accent-brand)"

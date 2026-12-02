@@ -57,6 +57,12 @@ def ensure_schema_migrations() -> None:
         ("debate_transcripts", "falsification_trigger_condition", "TEXT"),
         ("debate_transcripts", "source_mode", "TEXT DEFAULT 'LIVE'"),
         ("guidance_shifts", "source_mode", "TEXT DEFAULT 'LIVE'"),
+        ("push_alert_configs", "enable_buy_alerts", "INTEGER DEFAULT 1"),
+        ("push_alert_configs", "enable_exit_alerts", "INTEGER DEFAULT 1"),
+        ("push_alert_configs", "enable_eod_kanban_alerts", "INTEGER DEFAULT 1"),
+        ("push_alert_configs", "eod_kanban_mode", "TEXT DEFAULT 'DAILY_1550'"),
+        ("push_alert_configs", "eod_kanban_market", "TEXT DEFAULT 'US'"),
+        ("push_alert_configs", "last_eod_regime_hash", "TEXT"),
     ]
     with engine.begin() as conn:
         for table_name, col_name, col_type in migrations:

@@ -96,10 +96,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             >
               <div className="flex items-center gap-2">
                 <Star className="w-4 h-4 text-warning" />
-                <span>打开自选股与价格提醒抽屉 (Watchlist)</span>
+                <span>打开自选股与价格提醒中心 (Watchlist &amp; Alerts)</span>
               </div>
               <span className="prism-badge-neutral font-mono">
-                Drawer
+                Page
               </span>
             </button>
           )}
