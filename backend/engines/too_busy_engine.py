@@ -35,7 +35,10 @@ logger = logging.getLogger(__name__)
 _ENGINE_LOCK = threading.Lock()
 _NDX_LIVE_CACHE: Dict[str, Any] = {"timestamp": 0.0, "bars": [], "is_live_source": False}
 _NDX_OFFLINE_CACHE: List[Tuple[str, float]] = []
-_ETF_PRICE_CACHE: Dict[str, Tuple[float, float]] = {}
+from backend.core.resilience import BoundedTTLCache, fetch_json_resilient
+
+_ETF_PRICE_CACHE: BoundedTTLCache[str, float] = BoundedTTLCache("toobusy_etf_prices", max_size=64, default_ttl=30.0)
+_FUTURES_GAP_CACHE: BoundedTTLCache[str, Dict[str, Any]] = BoundedTTLCache("toobusy_futures_gap", max_size=16, default_ttl=30.0)
 _MARKET_NEWS_CACHE: Dict[str, Any] = {"timestamp": 0.0, "items": []}
 
 _LIVE_PRICE_TTL_SECONDS = 30.0
@@ -194,15 +197,13 @@ class TooBusyEngine:
             headers["Cache-Control"] = "no-cache"
             headers["Pragma"] = "no-cache"
 
-        try:
-            req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                results = data.get("chart", {}).get("result", [])
-                return results[0] if results else None
-        except Exception as exc:
-            logger.debug("TooBusyEngine Yahoo fetch failed for %s: %s", symbol, exc)
+        data = fetch_json_resilient(
+            url, host_key="yahoo_chart", timeout=timeout, retries=1, extra_headers=headers, force_refresh=force_refresh
+        )
+        if not isinstance(data, dict):
             return None
+        results = data.get("chart", {}).get("result", [])
+        return results[0] if results else None
 
     # Horizons ETFs rebranded 2x Nasdaq-100 TSX tickers on Yahoo Finance from HQU.TO/HQD.TO to QQU.TO/QQD.TO
     _YAHOO_TICKER_ALIASES: Dict[str, str] = {
@@ -217,12 +218,10 @@ class TooBusyEngine:
         if not use_live:
             return cls.DEFAULT_ETF_PRICES.get(sym, 100.0)
 
-        now = time.time()
         if not force_refresh:
-            with _ENGINE_LOCK:
-                cached = _ETF_PRICE_CACHE.get(sym)
-                if cached and (now - cached[0]) < _LIVE_PRICE_TTL_SECONDS:
-                    return cached[1]
+            cached = _ETF_PRICE_CACHE.get(sym)
+            if cached is not None:
+                return cached
 
         yahoo_sym = cls._YAHOO_TICKER_ALIASES.get(sym, sym)
         chart = cls._fetch_yahoo_chart_json(yahoo_sym, "range=5d&interval=1d", timeout=3.5, force_refresh=force_refresh)
@@ -230,15 +229,13 @@ class TooBusyEngine:
             meta_p = chart.get("meta", {}).get("regularMarketPrice")
             if meta_p and float(meta_p) > 0:
                 val = round(float(meta_p), 2)
-                with _ENGINE_LOCK:
-                    _ETF_PRICE_CACHE[sym] = (now, val)
+                _ETF_PRICE_CACHE.set(sym, val, ttl=_LIVE_PRICE_TTL_SECONDS)
                 return val
 
             closes = [c for c in chart.get("indicators", {}).get("quote", [{}])[0].get("close", []) if c is not None]
             if closes:
                 val = round(float(closes[-1]), 2)
-                with _ENGINE_LOCK:
-                    _ETF_PRICE_CACHE[sym] = (now, val)
+                _ETF_PRICE_CACHE.set(sym, val, ttl=_LIVE_PRICE_TTL_SECONDS)
                 return val
 
         return cls.DEFAULT_ETF_PRICES.get(sym, 100.0)
@@ -704,10 +701,12 @@ class TooBusyEngine:
         last_ndx_close: float,
         use_live: bool = True,
         force_refresh: bool = False,
+        features: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """
-        Fetches Nasdaq-100 E-Mini Futures (NQ=F) to detect overnight/holiday/after-hours gaps
-        against the last regular ^NDX cash close and estimate 3x TQQQ/SQQQ opening impact.
+        Triangulates real-time NASDAQ extended-hours TQQQ (16:00-20:00 & 04:00-09:30 ET),
+        CME Globex NQ=F (23h overnight), and ^VIX/^VXN implied vol against today's 16:00 ET
+        settled close and structural trend rails (250D SMA upside vs 20D SMA / 10D EMA support).
         """
         if not use_live:
             return {
@@ -718,50 +717,220 @@ class TooBusyEngine:
                 "implied_ndx_open": round(last_ndx_close, 2),
                 "implied_tqqq_gap_pct": 0.0,
                 "implied_sqqq_gap_pct": 0.0,
+                "tqqq_regular_close": None,
+                "tqqq_extended_price": None,
+                "tqqq_extended_change_pct": None,
+                "vix_live": None,
+                "vxn_live": None,
+                "posture_code": "NEUTRAL_NOISE",
+                "posture_badge_en": "FLAT AFTER-HOURS",
+                "posture_badge_zh": "盘后平稳震荡",
+                "rail_status_en": "Offline simulation mode.",
+                "rail_status_zh": "离线模拟模式。",
                 "squeeze_warning_active": False,
                 "warning_en": "Offline deterministic mode — no live NQ=F futures divergence.",
                 "warning_zh": "离线模拟模式 — 无实时纳指期货偏离。",
             }
 
-        chart = cls._fetch_yahoo_chart_json("NQ=F", "range=5d&interval=1d", timeout=3.5, force_refresh=force_refresh)
+        gap_cache_key = f"{round(last_ndx_close, 1)}|{round(float((features or {}).get('sma_20') or 0.0), 1)}"
+        if not force_refresh:
+            cached_gap = _FUTURES_GAP_CACHE.get(gap_cache_key)
+            if cached_gap is not None:
+                return dict(cached_gap)
+
+        chart = cls._fetch_yahoo_chart_json(
+            "NQ=F", "range=5d&interval=5m&includePrePost=true", timeout=4.0, force_refresh=force_refresh
+        )
         nq_live = last_ndx_close
         nq_ref = last_ndx_close
+        nq_last_dt: Optional[datetime.datetime] = None
+        ny_tz = _get_ny_tz()
+        now_et = datetime.datetime.now(ny_tz)
+        now_hhmm = now_et.hour * 100 + now_et.minute
+        now_close_hhmm = 1300 if cls._is_us_early_close_day(now_et) else 1600
+        is_cash_open = (now_et.weekday() < 5) and (930 <= now_hhmm < now_close_hhmm)
+
         if chart:
             meta_p = chart.get("meta", {}).get("regularMarketPrice")
-            closes = [float(c) for c in chart.get("indicators", {}).get("quote", [{}])[0].get("close", []) if c is not None and float(c) > 0]
+            ts_list = chart.get("timestamp") or []
+            raw_closes = chart.get("indicators", {}).get("quote", [{}])[0].get("close") or []
+            valid_bars: List[Tuple[datetime.datetime, float]] = []
+            for ts, c in zip(ts_list, raw_closes):
+                if c is not None and float(c) > 0:
+                    dt_bar = datetime.datetime.fromtimestamp(int(ts), datetime.timezone.utc).astimezone(ny_tz)
+                    valid_bars.append((dt_bar, float(c)))
+
+            if valid_bars:
+                nq_last_dt = valid_bars[-1][0]
             if meta_p and float(meta_p) > 0:
                 nq_live = float(meta_p)
-            elif closes:
-                nq_live = closes[-1]
-            if len(closes) >= 2:
-                nq_ref = closes[-2]
-            elif closes:
-                nq_ref = closes[-1]
+            elif valid_bars:
+                nq_live = valid_bars[-1][1]
 
-        chg_pct = round(((nq_live / nq_ref) - 1.0) * 100.0, 2) if nq_ref > 0 else 0.0
-        implied_ndx = round(last_ndx_close * (1.0 + chg_pct / 100.0), 2)
-        imp_tqqq = round(chg_pct * 3.0, 2)
-        imp_sqqq = round(-chg_pct * 3.0, 2)
-        squeeze_warn = bool(chg_pct >= 0.5)
+            if is_cash_open:
+                nq_ref = nq_live
+            elif valid_bars:
+                # Yahoo CME NQ=F bars are delayed; the bar stamped at the cash close (16:00 / 13:00 ET) best matches
+                # the settled ^NDX close + futures basis, so include it (<=) when anchoring the after-hours reference.
+                reg_close_bars: List[Tuple[datetime.datetime, float]] = []
+                for dt_bar, c_val in valid_bars:
+                    if dt_bar.weekday() >= 5:
+                        continue
+                    bar_hhmm = dt_bar.hour * 100 + dt_bar.minute
+                    bar_close_hhmm = 1300 if cls._is_us_early_close_day(dt_bar) else 1600
+                    if 930 <= bar_hhmm <= bar_close_hhmm:
+                        reg_close_bars.append((dt_bar, c_val))
+                if reg_close_bars:
+                    nq_ref = reg_close_bars[-1][1]
+                else:
+                    nq_ref = nq_live
 
-        return {
+        # Real-time NASDAQ Extended-Hours TQQQ quote (zero CME 10m lag during 16:00-20:00 & 04:00-09:30 ET)
+        tqqq_reg_close: Optional[float] = None
+        tqqq_ext_px: Optional[float] = None
+        tqqq_ext_chg_pct: Optional[float] = None
+        tqqq_last_dt: Optional[datetime.datetime] = None
+        if not is_cash_open:
+            tqqq_chart = cls._fetch_yahoo_chart_json(
+                "TQQQ", "range=2d&interval=5m&includePrePost=true", timeout=3.5, force_refresh=force_refresh
+            )
+            if tqqq_chart:
+                t_meta = tqqq_chart.get("meta", {})
+                if t_meta.get("regularMarketPrice"):
+                    tqqq_reg_close = round(float(t_meta["regularMarketPrice"]), 2)
+                t_ts = tqqq_chart.get("timestamp") or []
+                t_closes = tqqq_chart.get("indicators", {}).get("quote", [{}])[0].get("close") or []
+                ext_bars: List[Tuple[datetime.datetime, float]] = []
+                reg_t_bars: List[Tuple[datetime.datetime, float]] = []
+                for ts, c in zip(t_ts, t_closes):
+                    if c is None or float(c) <= 0:
+                        continue
+                    dt_b = datetime.datetime.fromtimestamp(int(ts), datetime.timezone.utc).astimezone(ny_tz)
+                    hhmm_b = dt_b.hour * 100 + dt_b.minute
+                    c_hhmm = 1300 if cls._is_us_early_close_day(dt_b) else 1600
+                    if dt_b.weekday() < 5 and 930 <= hhmm_b < c_hhmm:
+                        reg_t_bars.append((dt_b, float(c)))
+                    else:
+                        ext_bars.append((dt_b, float(c)))
+                if tqqq_reg_close is None and reg_t_bars:
+                    tqqq_reg_close = round(reg_t_bars[-1][1], 2)
+                if ext_bars and (not reg_t_bars or ext_bars[-1][0] > reg_t_bars[-1][0]):
+                    tqqq_last_dt = ext_bars[-1][0]
+                    tqqq_ext_px = round(ext_bars[-1][1], 2)
+                    if tqqq_reg_close and tqqq_reg_close > 0:
+                        tqqq_ext_chg_pct = round(((tqqq_ext_px / tqqq_reg_close) - 1.0) * 100.0, 2)
+
+        # Fetch live VIX & VXN forward implied vol sensors
+        vix_live: Optional[float] = None
+        vxn_live: Optional[float] = None
+        try:
+            vix_live = cls.fetch_live_price("^VIX", use_live=True, force_refresh=False)
+            vxn_live = cls.fetch_live_price("^VXN", use_live=True, force_refresh=False)
+        except Exception:
+            pass
+
+        nq_chg_pct = round(((nq_live / nq_ref) - 1.0) * 100.0, 2) if nq_ref > 0 else 0.0
+        # Only let TQQQ extended-hours override NQ=F when TQQQ extended-hours is fresh (within 15m of NQ=F).
+        # Once NASDAQ extended-hours closes at 20:00 ET, overnight Asia/Europe NQ=F becomes authoritative.
+        tqqq_ext_is_fresh = bool(
+            tqqq_ext_chg_pct is not None
+            and tqqq_last_dt is not None
+            and (nq_last_dt is None or tqqq_last_dt >= nq_last_dt - datetime.timedelta(minutes=15))
+        )
+        effective_ndx_gap_pct = nq_chg_pct
+        if tqqq_ext_is_fresh and tqqq_ext_chg_pct is not None and abs(tqqq_ext_chg_pct / 3.0) > abs(nq_chg_pct):
+            effective_ndx_gap_pct = round(tqqq_ext_chg_pct / 3.0, 2)
+
+        implied_ndx = round(last_ndx_close * (1.0 + effective_ndx_gap_pct / 100.0), 2)
+        imp_tqqq = (
+            tqqq_ext_chg_pct
+            if (tqqq_ext_is_fresh and tqqq_ext_chg_pct is not None)
+            else round(nq_chg_pct * 3.0, 2)
+        )
+        imp_sqqq = round(-imp_tqqq, 2)
+        squeeze_warn = bool(effective_ndx_gap_pct >= 0.5)
+
+        # Rail Distance & Actionable Long/Short Posture
+        sma_20 = float((features or {}).get("sma_20") or 0.0)
+        ema_10 = float((features or {}).get("ema_10") or 0.0)
+        sma_250 = float((features or {}).get("sma_250") or 0.0)
+
+        dist_20d_pct = round(((implied_ndx / sma_20) - 1.0) * 100.0, 2) if sma_20 > 0 else None
+        dist_250d_pct = round(((implied_ndx / sma_250) - 1.0) * 100.0, 2) if sma_250 > 0 else None
+
+        if sma_250 > 0 and implied_ndx > sma_250 >= last_ndx_close:
+            posture_code = "BULLISH_BREAKOUT_WATCH"
+            posture_en = "UPSIDE 250D BREAKOUT WATCH"
+            posture_zh = "盘后突破 250D 年线观察"
+        elif sma_20 > 0 and implied_ndx <= sma_20:
+            posture_code = "RAIL_THREAT_DEFENSE_WATCH"
+            posture_en = "DOWNSIDE 20D RAIL THREAT"
+            posture_zh = "跌破 20D 支撑线预警"
+        elif effective_ndx_gap_pct >= 0.25:
+            posture_code = "BULLISH_DRIFT"
+            posture_en = "BULLISH AFTER-HOURS BID"
+            posture_zh = "盘后温和偏多"
+        elif effective_ndx_gap_pct <= -0.15:
+            posture_code = "SOFT_PULLBACK_RAILS_INTACT"
+            posture_en = "MILD PULLBACK · RAILS INTACT"
+            posture_zh = "盘后小幅回踩 · 均线支撑完好"
+        else:
+            posture_code = "NEUTRAL_NOISE"
+            posture_en = "FLAT / NORMAL NOISE"
+            posture_zh = "盘后窄幅微震 · 无需动作"
+
+        rail_en = ""
+        rail_zh = ""
+        if sma_20 > 0 and sma_250 > 0:
+            rail_en = (
+                f"Implied ^NDX ~{implied_ndx:,.0f} vs 20D SMA {sma_20:,.0f} ({dist_20d_pct:+.2f}% cushion) "
+                f"& 250D SMA {sma_250:,.0f} ({dist_250d_pct:+.2f}%)."
+            )
+            rail_zh = (
+                f"隐含开盘 ^NDX ~{implied_ndx:,.0f} | 距下方 20D 支撑 {sma_20:,.0f} ({dist_20d_pct:+.2f}% 安全垫) "
+                f"| 距上方 250D 年线 {sma_250:,.0f} ({dist_250d_pct:+.2f}%)。"
+            )
+
+        tqqq_str_en = (
+            f"Real-time TQQQ Ext ${tqqq_ext_px:.2f} ({tqqq_ext_chg_pct:+.2f}% vs ${tqqq_reg_close:.2f} close) · "
+            if (tqqq_ext_px is not None and tqqq_reg_close is not None and tqqq_ext_chg_pct is not None)
+            else ""
+        )
+        tqqq_str_zh = (
+            f"TQQQ 实时盘后 ${tqqq_ext_px:.2f}（较收盘 ${tqqq_reg_close:.2f} 变动 {tqqq_ext_chg_pct:+.2f}%）· "
+            if (tqqq_ext_px is not None and tqqq_reg_close is not None and tqqq_ext_chg_pct is not None)
+            else ""
+        )
+        vix_str = f" · VIX {vix_live:.2f} / VXN {vxn_live:.2f}" if (vix_live and vxn_live) else ""
+
+        gap_payload = {
             "symbol": "NQ=F",
             "futures_price": round(nq_live, 2),
             "reference_close": round(nq_ref, 2),
-            "futures_change_pct": chg_pct,
+            "futures_change_pct": nq_chg_pct,
             "implied_ndx_open": implied_ndx,
             "implied_tqqq_gap_pct": imp_tqqq,
             "implied_sqqq_gap_pct": imp_sqqq,
+            "tqqq_regular_close": tqqq_reg_close,
+            "tqqq_extended_price": tqqq_ext_px,
+            "tqqq_extended_change_pct": tqqq_ext_chg_pct,
+            "vix_live": vix_live,
+            "vxn_live": vxn_live,
+            "posture_code": posture_code,
+            "posture_badge_en": posture_en,
+            "posture_badge_zh": posture_zh,
+            "rail_status_en": rail_en,
+            "rail_status_zh": rail_zh,
             "squeeze_warning_active": squeeze_warn,
             "warning_en": (
-                f"Overnight Futures Alert: NQ=F is trading at {nq_live:,.2f} ({chg_pct:+.2f}% vs last regular settle {nq_ref:,.2f}), "
-                f"implying ^NDX ~{implied_ndx:,.0f}, TQQQ {imp_tqqq:+.1f}%, and SQQQ {imp_sqqq:+.1f}% at next open."
+                f"{tqqq_str_en}NQ=F {nq_live:,.2f} ({nq_chg_pct:+.2f}% vs 16:00 bell {nq_ref:,.2f}){vix_str}. {rail_en}"
             ),
             "warning_zh": (
-                f"盘后/夜盘纳指期货预警：NQ=F 现报 {nq_live:,.2f}（较前收盘 {nq_ref:,.2f} 变动 {chg_pct:+.2f}%），"
-                f"隐含下一交易日开盘 ^NDX 约 {implied_ndx:,.0f}，TQQQ 约 {imp_tqqq:+.1f}%，SQQQ 约 {imp_sqqq:+.1f}%。"
+                f"{tqqq_str_zh}NQ=F {nq_live:,.2f}（较 16:00 收盘瞬间 {nq_ref:,.2f} 变动 {nq_chg_pct:+.2f}%）{vix_str}。{rail_zh}"
             ),
         }
+        _FUTURES_GAP_CACHE.set(gap_cache_key, gap_payload, ttl=_LIVE_PRICE_TTL_SECONDS)
+        return dict(gap_payload)
 
     @classmethod
     def fetch_market_news(cls, use_live: bool = True, force_refresh: bool = False) -> List[Dict[str, Any]]:
@@ -882,7 +1051,7 @@ class TooBusyEngine:
         res["as_of_date"] = latest_bar_date
         res["execution_clock"] = cls.get_execution_clock_status(now_est=ny_now)
         res["after_hours_futures"] = cls.fetch_live_futures_gap(
-            last_ndx_close=float(features["current_close"]), use_live=use_live, force_refresh=force_refresh
+            last_ndx_close=float(features["current_close"]), use_live=use_live, force_refresh=force_refresh, features=features
         )
         res["market_news"] = cls.fetch_market_news(use_live=use_live, force_refresh=force_refresh)
 
@@ -924,7 +1093,7 @@ class TooBusyEngine:
         )
         res["equivalent_etf_matrix"] = cls.get_equivalent_etf_matrix()
         res["cross_border_duet"] = cls.compute_cross_border_duet(
-            usd_equity=4000.0, cad_equity=4000.0, regime=res, lang=lang, use_live=use_live, force_refresh=force_refresh
+            usd_equity=4000.0, cad_equity=4000.0, regime=res, lang=lang, use_live=use_live, force_refresh=False
         )
         return res
 

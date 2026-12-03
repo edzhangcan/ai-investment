@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Clock,
   ShieldCheck,
@@ -123,8 +123,13 @@ export const TooBusyView: React.FC = () => {
     }
   }, [buildPayload]);
 
+  const requestSeqRef = useRef(0);
+  const lastFetchAtRef = useRef(0);
+
   const loadAll = useCallback(
     async (forceRefresh = false) => {
+      const reqId = ++requestSeqRef.current;
+      lastFetchAtRef.current = Date.now();
       if (forceRefresh) {
         setRefreshingLive(true);
       } else if (!regimeData) {
@@ -134,6 +139,7 @@ export const TooBusyView: React.FC = () => {
       try {
         // 1. Fetch /regime first and update top strategy + S1-S7 cards immediately
         const reg = await fetchTooBusyRegimeApi(strategyMode, market, language, forceRefresh);
+        if (reqId !== requestSeqRef.current) return;
         setRegimeData(reg);
         setSimulatedSubId(null);
 
@@ -144,13 +150,18 @@ export const TooBusyView: React.FC = () => {
           fetchTooBusyBacktestApi(horizon, strategyMode, payload.hysteresis_pct, language, false),
           calculateTooBusyTicketApi(payload),
         ]);
+        if (reqId !== requestSeqRef.current) return;
         if (btRes.status === 'fulfilled') setBacktestData(btRes.value);
         if (tktRes.status === 'fulfilled') setTicketData(tktRes.value);
       } catch (err) {
-        console.error('TooBusyView load error:', err);
+        if (reqId === requestSeqRef.current) {
+          console.error('TooBusyView load error:', err);
+        }
       } finally {
-        setLoading(false);
-        setRefreshingLive(false);
+        if (reqId === requestSeqRef.current) {
+          setLoading(false);
+          setRefreshingLive(false);
+        }
       }
     },
     [strategyMode, market, horizon, language, buildPayload]
@@ -193,20 +204,20 @@ export const TooBusyView: React.FC = () => {
     }
   };
 
-  // Keep live market data fresh every 60s and whenever the user focuses/returns to the tab (even across overnight sessions)
+  // Keep live market data fresh every 60s (using backend 30s TTL cache) and throttled on tab focus (>25s)
   useEffect(() => {
-    const handleVisibilityOrFocus = () => {
-      if (document.visibilityState === 'visible') {
-        loadAll(true);
-      }
+    const handleAutoRefresh = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (Date.now() - lastFetchAtRef.current < 25000) return;
+      loadAll(false);
     };
-    const id = window.setInterval(handleVisibilityOrFocus, AUTO_POLL_MS);
-    window.addEventListener('focus', handleVisibilityOrFocus);
-    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    const id = window.setInterval(handleAutoRefresh, AUTO_POLL_MS);
+    window.addEventListener('focus', handleAutoRefresh);
+    document.addEventListener('visibilitychange', handleAutoRefresh);
     return () => {
       window.clearInterval(id);
-      window.removeEventListener('focus', handleVisibilityOrFocus);
-      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleAutoRefresh);
+      document.removeEventListener('visibilitychange', handleAutoRefresh);
     };
   }, [loadAll]);
 
@@ -324,24 +335,45 @@ export const TooBusyView: React.FC = () => {
             <p className="text-xs md:text-sm text-content-secondary leading-relaxed">
               {isZh ? data_freshness?.signal_basis_zh : data_freshness?.signal_basis_en}
             </p>
-            {regimeData.after_hours_futures && Math.abs(regimeData.after_hours_futures.futures_change_pct) >= 0.25 && (
-              <div
-                className={`w-full px-3.5 py-2.5 rounded border text-xs font-medium flex flex-wrap items-center gap-2.5 ${
-                  regimeData.after_hours_futures.squeeze_warning_active
-                    ? 'bg-warning-bg border-warning-border text-warning-text'
-                    : 'bg-positive-bg border-positive-border text-positive-text'
-                }`}
-              >
-                <BilingualHoverCard termKey="NQ_Futures">
-                  <span className="prism-badge-brand text-xs">
-                    NQ=F LIVE
-                  </span>
-                </BilingualHoverCard>
-                <span>
-                  {isZh ? regimeData.after_hours_futures.warning_zh : regimeData.after_hours_futures.warning_en}
-                </span>
-              </div>
-            )}
+            {regimeData.after_hours_futures &&
+              (regimeData.execution_clock?.window_state === 'MARKET_CLOSED' ||
+                Math.abs(regimeData.after_hours_futures.futures_change_pct) >= 0.25) && (() => {
+                const ah = regimeData.after_hours_futures;
+                const pCode = ah.posture_code || 'NEUTRAL_NOISE';
+                const boxCls =
+                  pCode === 'RAIL_THREAT_DEFENSE_WATCH'
+                    ? 'bg-brand-bg/40 border-brand-border text-content-primary'
+                    : pCode === 'SOFT_PULLBACK_RAILS_INTACT'
+                    ? 'bg-warning-bg/35 border-warning-border text-content-primary'
+                    : pCode === 'BULLISH_BREAKOUT_WATCH' || pCode === 'BULLISH_DRIFT'
+                    ? 'bg-positive-bg/40 border-positive-border text-content-primary'
+                    : 'bg-surface-subtle border-border-subtle text-content-secondary';
+                const badgeCls =
+                  pCode === 'RAIL_THREAT_DEFENSE_WATCH'
+                    ? 'prism-badge-negative'
+                    : pCode === 'SOFT_PULLBACK_RAILS_INTACT'
+                    ? 'prism-badge-warning'
+                    : pCode === 'BULLISH_BREAKOUT_WATCH' || pCode === 'BULLISH_DRIFT'
+                    ? 'prism-badge-positive'
+                    : 'prism-badge-neutral';
+                return (
+                  <div className={`w-full px-3.5 py-2.5 rounded-[4px] border text-xs flex flex-wrap items-center gap-2 ${boxCls}`}>
+                    <BilingualHoverCard termKey="NQ_Futures">
+                      <span className="prism-badge-brand text-xs font-mono cursor-help">
+                        {isZh ? '盘后/夜盘实时监控' : 'AFTER-HOURS LIVE'}
+                      </span>
+                    </BilingualHoverCard>
+                    {(ah.posture_badge_zh || ah.posture_badge_en) && (
+                      <span className={`${badgeCls} font-mono`}>
+                        {isZh ? ah.posture_badge_zh : ah.posture_badge_en}
+                      </span>
+                    )}
+                    <span className="leading-relaxed">
+                      {isZh ? ah.warning_zh : ah.warning_en}
+                    </span>
+                  </div>
+                );
+              })()}
           </div>
         </div>
 

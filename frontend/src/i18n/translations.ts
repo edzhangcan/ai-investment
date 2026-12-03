@@ -11,6 +11,7 @@ export interface Translations {
   tabPicks: string;
   tabWatchlist: string;
   tabStock: string;
+  tabPreMarket: string;
   tabTooBusy: string;
   plainTalkOn: string;
   plainTalkOff: string;
@@ -303,6 +304,7 @@ export interface Translations {
   discordTestBuyBtn: string;
   discordTestSellBtn: string;
   discordTestEodBtn: string;
+  discordTestPreMarketBtn: string;
   discordConnTestBtn: string;
   discordSaveConfigBtn: string;
   discordSavingBtn: string;
@@ -313,6 +315,7 @@ export interface Translations {
   discordBuySuccess: string;
   discordSellSuccess: string;
   discordEodSuccess: string;
+  discordPreMarketSuccess: string;
   discordDispatchFailed: string;
 
   // In-App Notification Center & Alerts
@@ -745,12 +748,13 @@ export const TRANSLATIONS: Record<LanguageMode, Translations> = {
     discordNotConfigured: "Not Configured",
     discordWebhookInputLabel: "Discord Webhook URL",
     discordEnableToggleTitle: "Enable Automatic Push Alerts",
-    discordEnableToggleDesc: "Dispatches high-signal cards for Watchlist Right-Side Buy-In, Holdings Exit & Profit Guard, and 15:50 EST EOD Kanban.",
+    discordEnableToggleDesc: "Dispatches high-signal cards for Watchlist Right-Side Buy-In, Holdings Exit & Profit Guard, 15:50 EST EOD Kanban, and 09:20 EST Pre-Market Kanban.",
     discordTestChannelsTitle: "Action Channels & Preview Dispatch",
     discordTestChannelsSub: "Toggle channels individually or send a labeled [TEST PREVIEW] card",
     discordTestBuyBtn: "1. Watchlist Right-Side Buy",
     discordTestSellBtn: "2. Holdings Exit & Profit Guard",
     discordTestEodBtn: "3. EOD Kanban 15:50 EST",
+    discordTestPreMarketBtn: "4. Pre-Market Kanban 09:20 EST",
     discordConnTestBtn: "Connection Test",
     discordSaveConfigBtn: "Save Configuration",
     discordSavingBtn: "Saving...",
@@ -761,6 +765,7 @@ export const TRANSLATIONS: Record<LanguageMode, Translations> = {
     discordBuySuccess: "[TEST PREVIEW] Watchlist Right-Side Buy-In preview sent to Discord!",
     discordSellSuccess: "[TEST PREVIEW] Holdings Exit & Profit Guard preview sent to Discord!",
     discordEodSuccess: "[TEST PREVIEW] EOD Kanban 15:50 EST signal preview sent to Discord!",
+    discordPreMarketSuccess: "[TEST PREVIEW] Pre-Market Kanban 09:20 EST briefing preview sent to Discord!",
     discordDispatchFailed: "Alert dispatch failed:",
 
     // In-App Notification Center & Alerts
@@ -908,6 +913,7 @@ export const TRANSLATIONS: Record<LanguageMode, Translations> = {
     sellOffBtn: "Sell Off",
     buyInBtn: "Buy In",
     daysUnit: "days",
+    tabPreMarket: "Pre-Market Kanban",
     tabTooBusy: "EOD Kanban",
   },
 
@@ -921,6 +927,7 @@ export const TRANSLATIONS: Record<LanguageMode, Translations> = {
     tabPicks: "精选股票池",
     tabWatchlist: "自选与预警",
     tabStock: "个股深度研报",
+    tabPreMarket: "盘前汇总",
     tabTooBusy: "尾盘看板",
     plainTalkOn: "通俗白话模式: 开",
     plainTalkOff: "专业机构模式",
@@ -1194,12 +1201,13 @@ export const TRANSLATIONS: Record<LanguageMode, Translations> = {
     discordNotConfigured: "未配置",
     discordWebhookInputLabel: "Discord Webhook URL",
     discordEnableToggleTitle: "开启 Discord Webhook 自动推送",
-    discordEnableToggleDesc: "仅推送 3 类高价值行动通知：自选股右侧买点、持仓止损/止盈守护、每日 15:50 EST 尾盘看板信号。",
-    discordTestChannelsTitle: "3 大高信噪比通道配置与预览",
+    discordEnableToggleDesc: "精准推送 4 类高价值行动通知：自选股右侧买点、持仓止损/止盈守护、15:50 尾盘看板及 09:20 盘前汇总简报。",
+    discordTestChannelsTitle: "4 大高信噪比通道配置与预览",
     discordTestChannelsSub: "支持分通道开关与发送带 [测试预览] 标记的试发卡片",
     discordTestBuyBtn: "1. 自选右侧买点",
     discordTestSellBtn: "2. 持仓离场与止盈",
     discordTestEodBtn: "3. 尾盘看板 15:50",
+    discordTestPreMarketBtn: "4. 盘前汇总 09:20",
     discordConnTestBtn: "连通性测试",
     discordSaveConfigBtn: "保存配置",
     discordSavingBtn: "保存中...",
@@ -1210,6 +1218,7 @@ export const TRANSLATIONS: Record<LanguageMode, Translations> = {
     discordBuySuccess: "[测试预览] 自选股右侧买点通知已发送至 Discord！",
     discordSellSuccess: "[测试预览] 持仓离场与止盈守护通知已发送至 Discord！",
     discordEodSuccess: "[测试预览] 尾盘看板 15:50 EST 信号预览已发送至 Discord！",
+    discordPreMarketSuccess: "[测试预览] 盘前汇总 09:20 EST 简报预览已发送至 Discord！",
     discordDispatchFailed: "警报发送失败:",
 
     // In-App Notification Center & Alerts
@@ -1369,6 +1378,7 @@ export const TRANSLATIONS: Record<LanguageMode, Translations> = {
     tabPicks: "精选股票池 (Stock Picks)",
     tabWatchlist: "自选与预警 (Watchlist)",
     tabStock: "个股深度研报 (Stock Deep-Dive)",
+    tabPreMarket: "盘前汇总 (Pre-Market)",
     tabTooBusy: "EOD Kanban (尾盘看板)",
     plainTalkOn: "通俗白话模式: 开",
     plainTalkOff: "专业机构模式 (Pro)",
@@ -1642,12 +1652,13 @@ export const TRANSLATIONS: Record<LanguageMode, Translations> = {
     discordNotConfigured: "未配置 (Not Configured)",
     discordWebhookInputLabel: "Discord Webhook URL",
     discordEnableToggleTitle: "开启 Discord Webhook 自动推送",
-    discordEnableToggleDesc: "仅推送 3 类行动信号 (Right-Side Buy, Holdings Exit Guard, 15:50 EST EOD Kanban).",
-    discordTestChannelsTitle: "3 大行动推送通道 (Action Channels)",
+    discordEnableToggleDesc: "精准推送 4 类行动信号 (Right-Side Buy, Exit Guard, 15:50 EOD & 09:20 Pre-Market).",
+    discordTestChannelsTitle: "4 大行动推送通道 (Action Channels)",
     discordTestChannelsSub: "支持独立开关与发送 [测试预览 / TEST PREVIEW] 卡片",
     discordTestBuyBtn: "1. 右侧买入 (Buy-In)",
     discordTestSellBtn: "2. 持仓离场与止盈 (Exit Guard)",
     discordTestEodBtn: "3. 尾盘看板 (15:50 EOD)",
+    discordTestPreMarketBtn: "4. 盘前汇总 (09:20 Pre-Market)",
     discordConnTestBtn: "连通性测试 (Conn Test)",
     discordSaveConfigBtn: "保存配置 (Save)",
     discordSavingBtn: "保存中...",
@@ -1658,6 +1669,7 @@ export const TRANSLATIONS: Record<LanguageMode, Translations> = {
     discordBuySuccess: "[TEST PREVIEW] 自选股右侧买点通知已发送至 Discord！",
     discordSellSuccess: "[TEST PREVIEW] 持仓离场与止盈守护通知已发送至 Discord！",
     discordEodSuccess: "[TEST PREVIEW] 尾盘看板 15:50 EST 信号预览已发送至 Discord！",
+    discordPreMarketSuccess: "[TEST PREVIEW] 盘前汇总 09:20 EST 简报预览已发送至 Discord！",
     discordDispatchFailed: "警报发送失败:",
 
     // In-App Notification Center & Alerts

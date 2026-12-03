@@ -713,5 +713,60 @@
     "favor_direction": "golden_cross",
     "favor_explanation_en": "40-year backtesting confirms shorting during a Golden Cross has only a ~46.4% win rate (negative expectancy), making this the #1 guardrail against short-squeeze losses.",
     "favor_explanation_zh": "40年纳指回测证明在金叉结构下逆势做空胜率仅 46.4%（负期望），因此该开关是防范轧空亏钱的第一铁律。"
+  },
+  "DPMR_Range": {
+    "term_en": "DPMR (Daily Price Movement Range — Volatility Envelope)",
+    "term_zh": "DPMR 日内预期波动区间 (ATR-14 + 隐含波动率双向包络线)",
+    "definition_en": "Blends 1-day implied volatility (^VXN / 20D RVol) with Wilder 14-day Average True Range (ATR-14) to project where ~68% of normal daily trading sessions stay (Expected Low to Expected High) and where extreme stress exhaustion sits (±1.5σ).",
+    "definition_zh": "融合短期隐含波动率 (^VXN / 20日实际波动率) 与 14日真实波幅 (ATR-14)，在开盘前提前划定今日约 68% 正常交易时段运行区间（预期下沿–预期上沿）以及 ±1.5σ 极端压力边界。",
+    "analogy_en": "Checking the day's projected high and low tides before launching a boat: you know immediately whether a morning dip is normal surf or a structural flood.",
+    "analogy_zh": "就像出海前先看今日潮汐涨落预报线：价格回落到预期下沿属于正常潮汐波动，一旦击穿 1.5σ 压力线则意味着海况异常。",
+    "favor_direction": "within_bands",
+    "favor_explanation_en": "Lets you place disciplined limit orders at support instead of reacting emotionally to 9:30 AM noise.",
+    "favor_explanation_zh": "让你在开盘前就心中有数，在预期支撑区从容接单，拒绝被 09:30 开盘瞬间噪音牵着鼻子走。"
+  },
+  "Clearing_Range": {
+    "term_en": "09:30–10:00 ET Clearing Range (Opening 30-Min Inventory Reset)",
+    "term_zh": "09:30–10:00 ET 开盘清理区间 (首半小时隔夜单出清窗)",
+    "definition_en": "The first 30 minutes of US cash trading (09:30–10:00 ET) when overnight institutional orders, retail market-on-open orders, and pre-market imbalances clear. Waiting for its High and Low to print avoids early head-fakes.",
+    "definition_zh": "美东 09:30–10:00 开盘首半小时，机构与隔夜积压订单集中搓合出清。记录这 30 分钟的高低点形成‘清理区间’，向上或向下有效突破才代表日内真实主导方向。",
+    "analogy_en": "Letting airport baggage claim clear out before ordering your ride rather than fighting through the first-minute crowd at the gate.",
+    "analogy_zh": "就像飞机落地后先等首批人流走出通道，看清哪条路真正畅通后再出发，避开开盘前几分钟的假动作踩踏。",
+    "favor_direction": "disciplined_timing",
+    "favor_explanation_en": "Avoids chasing deceptive 09:31 AM spikes that reverse back into overnight value.",
+    "favor_explanation_zh": "有效过滤 09:31 AM 诱多假拉升与开盘瞬间插针止损。"
+  },
+  "Gap_Sigma": {
+    "term_en": "Gap Sigma (Overnight Gap / 1σ Expected Daily Move)",
+    "term_zh": "隔夜跳空标准差倍数 (Gap Sigma — 波幅消耗比)",
+    "definition_en": "Divides today's overnight gap percentage by the asset's normal 1σ daily move. When Gap Sigma >= 0.70, more than 70% of the day's normal energy has already been spent before the bell—warning of Chase Traps or Gap-Fill pullbacks.",
+    "definition_zh": "衡量盘前隔夜跳空幅度已经消耗了全天 1σ 预期波幅的多少倍。当 Gap Sigma >= 0.70 时，说明开盘前已透支超 70% 的日内常规动能，极易出现高开回落或低开反抽。",
+    "analogy_en": "Checking your EV's remaining battery range before a highway trip: if 75% was spent climbing the mountain before 9:30 AM, don't expect another full-day sprint without recharging first.",
+    "analogy_zh": "就像出发跑长途前先看剩余电量：如果还没上高速就已经消耗了 70%+ 的续航里程，开盘再盲目追高极易半路抛锚回踩。",
+    "favor_direction": "lower_is_calmer",
+    "favor_explanation_en": "Low Gap Sigma (< 0.50) leaves plenty of intraday runway after a Clearing Range break; high Gap Sigma (>= 0.70) favors waiting for VWAP/POC pullbacks.",
+    "favor_explanation_zh": "Gap Sigma 较低 (< 0.50) 代表日内空间充沛；高于 0.70 时则应耐心等待回踩 VWAP 或 POC 密集区。"
+  },
+  "Volume_Profile_POC": {
+    "term_en": "Volume Profile (POC, VAH & VAL — Where Institutions Actually Traded)",
+    "term_zh": "筹码成交分布 (POC 控盘核心区 / VAH 价值上沿 / VAL 价值下沿)",
+    "definition_en": "Maps where real share volume concentrated over recent sessions rather than just price wicks. Point of Control (POC) is the single highest-volume magnet price; Value Area High (VAH) and Low (VAL) enclose 70% of all traded volume.",
+    "definition_zh": "统计近期各个价格区间真正成交的筹码密集度：POC 是成交量最大、机构博弈最充分的‘磁吸中枢价’，VAH 与 VAL 则是包含 70% 成交量的核心价值区间上下沿。",
+    "analogy_en": "A heatmap of rush-hour highway traffic versus an empty backroad: price moves slowly and finds real support/resistance inside heavy-volume zones, while low-volume gaps snap back fast.",
+    "analogy_zh": "就像城市真实人流热力图：成交密集区（POC/VAH/VAL）像主干道商圈一样具有强支撑与强阻力，而无量真空区往往一碰即回。",
+    "favor_direction": "context_dependent",
+    "favor_explanation_en": "Holding above POC/VAH signals institutional acceptance of higher prices; failing inside VAH often rotates back toward POC or VAL.",
+    "favor_explanation_zh": "价格站稳 POC/VAH 上方说明机构认可高价区间；若上攻 VAH 受阻则大概率回测 POC 或 VAL 寻觅承接。"
+  },
+  "VXN_Expected_Move": {
+    "term_en": "^VXN Implied Volatility & 3x Leveraged Expected Move",
+    "term_zh": "^VXN 纳指隐含波动率与 3倍杠杆预期波幅映射",
+    "definition_en": "Measures options-market annualized expected volatility for the Nasdaq-100 (^NDX). Dividing ^VXN by √252 yields the 1-day 1σ index move, which scales by 3x for TQQQ/TQQQ.TO and blends with realized ATR-14.",
+    "definition_zh": "期权市场对纳斯达克 100 指数未来 30 天年化波动率的实时定价。将 ^VXN 除以 √252 即可换算为纳指单日 1σ 预期波动，再映射至 3倍杠杆 TQQQ/TQQQ.TO 并与 ATR-14 校准。",
+    "analogy_en": "Reading the insurance market's storm-surge forecast before setting your daily speed limit on a 3x speedboat.",
+    "analogy_zh": "就像开 3倍快艇出海前先看专业保险公司实时报价的海浪风险系数，提前设定好今日安全航速与止损边界。",
+    "favor_direction": "lower_is_calmer",
+    "favor_explanation_en": "^VXN below 22 supports smooth trend continuation; ^VXN >= 32 triggers Stand-Down caution against violent whipsaws.",
+    "favor_explanation_zh": "^VXN 低于 22 时趋势流畅；一旦飙升至 >= 32 则触发盘前警戒，严防宽幅双杀。"
   }
 }

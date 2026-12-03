@@ -6,9 +6,11 @@ Multi-language support for 'en', 'zh', and 'hybrid' modes.
 
 import logging
 import math
+import random
+import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, Any, List, Optional
-import numpy as np
-import pandas as pd
+from backend.core.resilience import BoundedTTLCache, fetch_json_resilient
 
 from backend.data_sources.data_provider import DataProviderManager
 from backend.engines.recommendation_engine import RecommendationEngine
@@ -465,48 +467,102 @@ class PortfolioEngine:
         unique_symbols = list(dict.fromkeys([s.upper() for s in symbols]))
         n_assets = len(unique_symbols)
 
-        # Attempt to download daily returns via yfinance; fallback to deterministic synthetic returns
-        df_returns = None
-        try:
-            import yfinance as yf
-            raw_data = yf.download(unique_symbols, period="3y", interval="1d", auto_adjust=True, progress=False)
-            if not raw_data.empty:
-                if isinstance(raw_data.columns, pd.MultiIndex):
-                    close_df = raw_data["Close"]
-                else:
-                    close_df = raw_data[["Close"]] if "Close" in raw_data else raw_data
-                clean_close = close_df.dropna(how="all").ffill().bfill()
-                if len(clean_close) >= 60 and all(col in clean_close.columns for col in unique_symbols):
-                    df_returns = np.log(clean_close[unique_symbols] / clean_close[unique_symbols].shift(1)).dropna()
-        except Exception as e:
-            logger.info("yfinance download skipped or failed for efficient frontier: %s", e)
+        # Pure-Python resilient Yahoo v8 3y daily closes (zero pandas / numpy / yf.download dependency)
+        def _fetch_closes(sym: str) -> Dict[str, float]:
+            url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}?range=3y&interval=1d"
+            data = fetch_json_resilient(url, host_key="yahoo_chart", timeout=4.5, retries=1)
+            if not isinstance(data, dict):
+                return {}
+            res = (data.get("chart", {}).get("result") or [None])[0]
+            if not res:
+                return {}
+            ts_list = res.get("timestamp") or []
+            closes = (res.get("indicators", {}).get("quote") or [{}])[0].get("close") or []
+            out: Dict[str, float] = {}
+            for ts, c in zip(ts_list, closes):
+                if c is not None and float(c) > 0:
+                    day_key = str(int(ts) // 86400)
+                    out[day_key] = float(c)
+            return out
 
-        # Deterministic offline fallback if yfinance unavailable
-        if df_returns is None or df_returns.empty or len(df_returns) < 60:
-            np.random.seed(42)
+        returns_by_sym: Dict[str, List[float]] = {}
+        try:
+            with ThreadPoolExecutor(max_workers=min(8, n_assets)) as pool:
+                series_maps = list(pool.map(_fetch_closes, unique_symbols))
+            if all(len(m) >= 65 for m in series_maps):
+                common_days = sorted(set.intersection(*(set(m.keys()) for m in series_maps)))
+                if len(common_days) >= 61:
+                    for sym, m in zip(unique_symbols, series_maps):
+                        returns_by_sym[sym] = [
+                            math.log(m[common_days[i]] / m[common_days[i - 1]])
+                            for i in range(1, len(common_days))
+                        ]
+        except Exception as e:
+            logger.info("Resilient Yahoo chart download skipped for efficient frontier: %s", e)
+
+        # Deterministic offline fallback if live aligned history is unavailable
+        if len(returns_by_sym) != n_assets:
+            rng = random.Random(42)
             n_days = min(756, max(120, lookback_days))
             base_vol = 0.012
-            ret_matrix = np.random.normal(0.0004, base_vol, (n_days, n_assets))
-            df_returns = pd.DataFrame(ret_matrix, columns=unique_symbols)
-            # Induce structural correlations: Tech/Growth, Equities/Gold hedge
-            if "SPY" in df_returns.columns and "QQQ" in df_returns.columns:
-                df_returns["QQQ"] = 0.75 * df_returns["SPY"] + 0.66 * df_returns["QQQ"]
-            if "SPY" in df_returns.columns and "TLT" in df_returns.columns:
-                df_returns["TLT"] = -0.30 * df_returns["SPY"] + 0.95 * df_returns["TLT"]
-            # Induce a decoupling event in recent 60 days
-            df_returns.iloc[-60:, 0] = df_returns.iloc[-60:, 0] * 1.5
+            returns_by_sym = {
+                sym: [rng.gauss(0.0004, base_vol) for _ in range(n_days)]
+                for sym in unique_symbols
+            }
+            if "SPY" in returns_by_sym and "QQQ" in returns_by_sym:
+                returns_by_sym["QQQ"] = [
+                    0.75 * s + 0.66 * q for s, q in zip(returns_by_sym["SPY"], returns_by_sym["QQQ"])
+                ]
+            if "SPY" in returns_by_sym and "TLT" in returns_by_sym:
+                returns_by_sym["TLT"] = [
+                    -0.30 * s + 0.95 * t for s, t in zip(returns_by_sym["SPY"], returns_by_sym["TLT"])
+                ]
+            first_sym = unique_symbols[0]
+            returns_by_sym[first_sym][-60:] = [v * 1.5 for v in returns_by_sym[first_sym][-60:]]
 
-        # 1. 3-Year & 60-Day Correlation Matrices
-        corr_3y = df_returns.corr().fillna(0.0)
-        corr_60d = df_returns.tail(60).corr().fillna(0.0)
+        def _mean(xs: List[float]) -> float:
+            return sum(xs) / len(xs) if xs else 0.0
+
+        def _cov_and_corr(series_dict: Dict[str, List[float]], tail_n: Optional[int] = None):
+            sliced = {s: (v[-tail_n:] if tail_n else v) for s, v in series_dict.items()}
+            means = {s: _mean(v) for s, v in sliced.items()}
+            n_obs = len(next(iter(sliced.values())))
+            denom = max(1, n_obs - 1)
+            cov_m: List[List[float]] = [[0.0] * n_assets for _ in range(n_assets)]
+            corr_d: Dict[str, Dict[str, float]] = {s: {} for s in unique_symbols}
+            stds: Dict[str, float] = {}
+            for i, s1 in enumerate(unique_symbols):
+                v1, m1 = sliced[s1], means[s1]
+                var1 = sum((x - m1) ** 2 for x in v1) / denom
+                cov_m[i][i] = var1
+                stds[s1] = math.sqrt(max(0.0, var1))
+                corr_d[s1][s1] = 1.0
+            for i in range(n_assets):
+                s1 = unique_symbols[i]
+                v1, m1 = sliced[s1], means[s1]
+                for j in range(i + 1, n_assets):
+                    s2 = unique_symbols[j]
+                    v2, m2 = sliced[s2], means[s2]
+                    c12 = sum((a - m1) * (b - m2) for a, b in zip(v1, v2)) / denom
+                    cov_m[i][j] = c12
+                    cov_m[j][i] = c12
+                    denom_std = stds[s1] * stds[s2]
+                    rho = (c12 / denom_std) if denom_std > 1e-12 else 0.0
+                    rho_r = round(max(-1.0, min(1.0, rho)), 2)
+                    corr_d[s1][s2] = rho_r
+                    corr_d[s2][s1] = rho_r
+            return cov_m, corr_d, means
+
+        cov_daily, corr_3y_dict, means_3y = _cov_and_corr(returns_by_sym)
+        _, corr_60d_dict, _ = _cov_and_corr(returns_by_sym, tail_n=60)
 
         # 2. Correlation Decoupling Monitor (|rho_60d - rho_3y| >= 0.35)
         decoupling_alerts = []
         for i in range(n_assets):
             for j in range(i + 1, n_assets):
                 s1, s2 = unique_symbols[i], unique_symbols[j]
-                r_3y = float(corr_3y.loc[s1, s2])
-                r_60d = float(corr_60d.loc[s1, s2])
+                r_3y = float(corr_3y_dict[s1][s2])
+                r_60d = float(corr_60d_dict[s1][s2])
                 diff = abs(r_60d - r_3y)
                 if diff >= 0.35:
                     decoupling_alerts.append({
@@ -518,53 +574,51 @@ class PortfolioEngine:
                         "alert_zh": f"相关性脱钩预警：{s1} 与 {s2} 近 60 日相关性 ({r_60d:.2f}) 偏离 3 年均值 ({r_3y:.2f}) 达 {diff:.2f}"
                     })
 
-        # 3. Covariance Matrix & Annualized Returns
-        annual_returns = (df_returns.mean() * 252).values
-        cov_matrix = (df_returns.cov() * 252).values
+        # 3. Annualized Returns & Covariance Matrix
+        annual_returns = [means_3y[s] * 252.0 for s in unique_symbols]
+        cov_annual = [[cov_daily[i][j] * 252.0 for j in range(n_assets)] for i in range(n_assets)]
         rf_rate = 0.035
 
-        # 4. Generate 400 Monte Carlo Portfolio Points
-        np.random.seed(101)
-        num_ports = 400
-        rand_weights = np.random.random((num_ports, n_assets))
-        rand_weights = rand_weights / np.sum(rand_weights, axis=1, keepdims=True)
-
-        # Also evaluate Equal-Weight
-        eq_weights = np.ones((1, n_assets)) / n_assets
-        all_weights = np.vstack([eq_weights, rand_weights])
-
-        port_returns = np.dot(all_weights, annual_returns) * 100.0
-        port_variances = np.einsum("ij,jk,ik->i", all_weights, cov_matrix, all_weights)
-        port_vols = np.sqrt(np.maximum(1e-6, port_variances)) * 100.0
-        sharpe_ratios = (port_returns - (rf_rate * 100.0)) / np.maximum(0.1, port_vols)
+        # 4. Generate 400 Deterministic Monte Carlo Portfolio Points + Equal-Weight
+        rng_mc = random.Random(101)
+        all_weights: List[List[float]] = [[1.0 / n_assets] * n_assets]
+        for _ in range(400):
+            raw_w = [rng_mc.random() for _ in range(n_assets)]
+            s_w = sum(raw_w) or 1.0
+            all_weights.append([w / s_w for w in raw_w])
 
         frontier_points = []
-        for idx in range(len(all_weights)):
-            w_dict = {unique_symbols[k]: round(float(all_weights[idx, k]) * 100.0, 1) for k in range(n_assets)}
+        best_sharpe_idx = 0
+        best_sharpe_val = -1e9
+        min_vol_idx = 0
+        min_vol_val = 1e9
+
+        for idx, w_vec in enumerate(all_weights):
+            p_ret = sum(w_vec[k] * annual_returns[k] for k in range(n_assets)) * 100.0
+            p_var = 0.0
+            for i in range(n_assets):
+                wi = w_vec[i]
+                row_cov = cov_annual[i]
+                for j in range(n_assets):
+                    p_var += wi * row_cov[j] * w_vec[j]
+            p_vol = math.sqrt(max(1e-6, p_var)) * 100.0
+            sr = (p_ret - (rf_rate * 100.0)) / max(0.1, p_vol)
+            if sr > best_sharpe_val:
+                best_sharpe_val = sr
+                best_sharpe_idx = idx
+            if p_vol < min_vol_val:
+                min_vol_val = p_vol
+                min_vol_idx = idx
             frontier_points.append({
-                "return_pct": round(float(port_returns[idx]), 2),
-                "volatility_pct": round(float(port_vols[idx]), 2),
-                "sharpe_ratio": round(float(sharpe_ratios[idx]), 2),
-                "weights": w_dict
+                "return_pct": round(p_ret, 2),
+                "volatility_pct": round(p_vol, 2),
+                "sharpe_ratio": round(sr, 2),
+                "weights": {unique_symbols[k]: round(w_vec[k] * 100.0, 1) for k in range(n_assets)}
             })
 
-        # Extract optimal portfolios
-        max_sharpe_idx = int(np.argmax(sharpe_ratios))
-        min_vol_idx = int(np.argmin(port_vols))
-
-        max_sharpe_port = frontier_points[max_sharpe_idx]
+        max_sharpe_port = frontier_points[best_sharpe_idx]
         min_var_port = frontier_points[min_vol_idx]
         equal_weight_port = frontier_points[0]
-
-        # Format correlation matrices to plain dictionaries
-        corr_3y_dict = {
-            s1: {s2: round(float(corr_3y.loc[s1, s2]), 2) for s2 in unique_symbols}
-            for s1 in unique_symbols
-        }
-        corr_60d_dict = {
-            s1: {s2: round(float(corr_60d.loc[s1, s2]), 2) for s2 in unique_symbols}
-            for s1 in unique_symbols
-        }
 
         return {
             "symbols": unique_symbols,

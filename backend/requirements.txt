@@ -1,5 +1,6 @@
 # ==============================================================================
 # Prism Loop Backend Dependencies (Python 3.11+)
+# Pruned redundant libraries: python-dotenv (covered natively by pydantic-settings).
 # ==============================================================================
 
 # 1. Core Web Framework, ASGI Server & Settings Validation
@@ -7,14 +8,12 @@ fastapi>=0.110.0
 uvicorn>=0.28.0
 pydantic>=2.6.0
 pydantic-settings>=2.2.0
-python-dotenv>=1.0.1
 
 # 2. Database & ORM Layer (SQLite WAL + SQLAlchemy/SQLModel)
 sqlmodel>=0.0.16
 
-# 3. Market Data Ingestion & Quantitative Analytics
+# 3. Market Data Ingestion (yfinance used only for company fundamentals/.info & earnings calendar)
 yfinance>=0.2.38
-pandas>=2.2.0
 
 # 4. Multi-Agent LLM Debate Arena (Gemini SDK)
 google-genai>=0.1.1

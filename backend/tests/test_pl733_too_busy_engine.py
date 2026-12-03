@@ -559,3 +559,55 @@ def test_canada_tqqq_to_parity_sequence_metadata_and_strategy_comparison():
 
 
 
+
+
+def test_nq_futures_after_hours_never_double_counts_regular_session_drop():
+    """
+    Regression test:
+    1) Between 16:00 and 18:00 EST, NQ=F daily previousClose reflects YESTERDAY's settle,
+       whereas today's 16:00 cash session already closed at 27,367.55 (with NQ=F at 27,377.25).
+       After-hours NQ=F at 27,386.50 must measure +0.03% vs 27,377.25 — NEVER -0.64%.
+    2) When TQQQ extended-hours is actively trading fresher than NQ=F (e.g. -0.63% drop),
+       the monitor surfaces TQQQ's real-time extended print; when NQ=F moves into Asia night
+       session past 20:00 EST, live NQ=F takes precedence over stale 19:59 TQQQ prints.
+    """
+    import datetime as dt_mod
+    from zoneinfo import ZoneInfo
+    from unittest.mock import patch
+
+    ny_tz = ZoneInfo("America/New_York")
+    t_1555 = int(dt_mod.datetime(2026, 12, 2, 15, 55, tzinfo=ny_tz).timestamp())
+    t_1600 = int(dt_mod.datetime(2026, 12, 2, 16, 0, tzinfo=ny_tz).timestamp())
+    t_1620 = int(dt_mod.datetime(2026, 12, 2, 16, 20, tzinfo=ny_tz).timestamp())
+
+    fake_nq = {
+        "meta": {"regularMarketPrice": 27386.50, "previousClose": 27563.25},
+        "timestamp": [t_1555, t_1600, t_1620],
+        "indicators": {"quote": [{"close": [27414.75, 27377.25, 27386.50]}]},
+    }
+    fake_tqqq = {
+        "meta": {"regularMarketPrice": 52.27},
+        "timestamp": [t_1555, t_1600, t_1620],
+        "indicators": {"quote": [{"close": [52.27, 52.05, 51.94]}]},
+    }
+    fake_now = dt_mod.datetime(2026, 12, 2, 16, 22, tzinfo=ny_tz)
+
+    class _FakeDT(dt_mod.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return fake_now if tz is not None else fake_now.replace(tzinfo=None)
+
+    def _mock_chart(symbol, *args, **kwargs):
+        return fake_tqqq if symbol == "TQQQ" else fake_nq
+
+    with patch.object(TooBusyEngine, "_fetch_yahoo_chart_json", side_effect=_mock_chart), \
+         patch.object(TooBusyEngine, "fetch_live_price", return_value=18.38), \
+         patch("backend.engines.too_busy_engine.datetime.datetime", _FakeDT):
+        gap = TooBusyEngine.fetch_live_futures_gap(last_ndx_close=27367.55, use_live=True, force_refresh=True)
+
+    assert gap["reference_close"] == 27377.25
+    assert gap["futures_price"] == 27386.50
+    assert gap["futures_change_pct"] == 0.03
+    assert gap["tqqq_extended_price"] == 51.94
+    assert gap["tqqq_extended_change_pct"] == -0.63
+    assert gap["implied_tqqq_gap_pct"] == -0.63

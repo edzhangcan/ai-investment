@@ -237,29 +237,53 @@ def get_portfolio_total_value(session: Session) -> float:
 @router.get("", response_model=List[WatchlistResponseSchema])
 def get_watchlist(
     bucket: Optional[str] = Query(None, description="Filter by bucket: HOLDING, WATCHLIST, or ALL"),
+    enrich: bool = Query(True, description="Set false for <5ms lightweight bucket/symbol lookup without live quote/DCF recomputation"),
     session: Session = Depends(get_session)
 ):
     """
-    Returns tracked stocks filtered by bucket, enriched with live quotes, P&L, and dynamic portfolio allocations.
-    
-    Bucket Semantics:
-    - HOLDING: Active positions with shares, blended cost basis, and falsification floor.
-    - WATCHLIST: Monitored compounders with 95% buy ceiling targets and right-side batting zone momentum.
-    - ALL: Complete aggregated view across all tracked assets.
+    Returns tracked stocks filtered by bucket.
+    - enrich=False: <5ms SQLite read for App boot / badge hydration (zero network/DCF overhead).
+    - enrich=True: Concurrently hydrates HOLDING & WATCHLIST items with live quotes, DCF, and P&L
+      (serving REGULAR rows from warm cache/fallback to eliminate N+1 network stalls).
     """
     query = select(UserWatchlistDB)
     if bucket and bucket.upper() != "ALL":
         query = query.where(UserWatchlistDB.bucket == bucket.upper())
 
     items = session.exec(query).all()
-    portfolio_total_value = get_portfolio_total_value(session)
-
     if not items:
         return []
 
+    if not enrich:
+        return [
+            WatchlistResponseSchema(
+                id=it.id,
+                symbol=it.symbol,
+                company_name=it.company_name,
+                bucket=it.bucket or "WATCHLIST",
+                target_buy_price=it.target_buy_price,
+                target_sell_price=it.target_sell_price,
+                portfolio_allocation_pct=it.portfolio_allocation_pct or 0.0,
+                buy_in_price=it.buy_in_price,
+                buy_in_date=it.buy_in_date,
+                shares_held=it.shares_held,
+                last_sell_price=it.last_sell_price,
+                last_sell_date=it.last_sell_date,
+                realized_pnl_pct=it.realized_pnl_pct,
+            )
+            for it in items
+        ]
+
+    portfolio_total_value = get_portfolio_total_value(session)
+
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(max_workers=min(16, len(items))) as executor:
-        enriched_items = list(executor.map(lambda it: enrich_item_quote(it, allow_network=True), items))
+        enriched_items = list(
+            executor.map(
+                lambda it: enrich_item_quote(it, allow_network=(it.bucket in ("HOLDING", "WATCHLIST"))),
+                items,
+            )
+        )
 
     for resp in enriched_items:
         if resp.bucket == "HOLDING":

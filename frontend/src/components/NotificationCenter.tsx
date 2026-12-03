@@ -21,7 +21,7 @@ export interface AlertNotificationItem {
   notification_channel?: string;
 }
 
-type AlertCategory = 'BUY' | 'EXIT' | 'DISCOVERY';
+type AlertCategory = 'BUY' | 'EXIT' | 'DISCOVERY' | 'PREMARKET';
 
 interface CompactAlertBadgeConfig {
   tagText: string;
@@ -56,6 +56,13 @@ const getAlertConfig = (status: string | undefined, language: string): CompactAl
         comparator: '<',
         category: 'EXIT',
       };
+    case 'PREMARKET_BRIEFING':
+      return {
+        tagText: isZh ? '盘前' : 'PRE-MKT',
+        badgeClass: 'prism-badge-warning',
+        comparator: '≥',
+        category: 'PREMARKET',
+      };
     case 'SELL_TRIGGERED':
       return {
         tagText: isZh ? '止盈' : 'PROFIT',
@@ -77,6 +84,7 @@ const getAlertConfig = (status: string | undefined, language: string): CompactAl
 
 interface NotificationCenterProps {
   onSelectTicker: (symbol: string) => void;
+  onOpenPreMarket?: () => void;
 }
 
 /**
@@ -84,7 +92,7 @@ interface NotificationCenterProps {
  * Extends vertical height up to min(72vh, 640px) with clickable ~60px 2-line ledger rows
  * and instant category filters so 9–10 notifications are scannable without scrolling.
  */
-export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onSelectTicker }) => {
+export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onSelectTicker, onOpenPreMarket }) => {
   const { t, language } = useLanguage();
   const isZh = language === 'zh';
 
@@ -112,8 +120,21 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onSelect
 
   useEffect(() => {
     loadAlerts();
-    const interval = setInterval(loadAlerts, 20000);
-    return () => clearInterval(interval);
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadAlerts();
+      }
+    }, 20000);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        loadAlerts();
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, [loadAlerts]);
 
   useEffect(() => {
@@ -203,9 +224,13 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onSelect
     }
   };
 
-  const handleDeepDive = (symbol: string) => {
+  const handleRowAction = (alert: AlertNotificationItem) => {
     setIsOpen(false);
-    onSelectTicker(symbol);
+    if (alert.status === 'PREMARKET_BRIEFING' && onOpenPreMarket) {
+      onOpenPreMarket();
+      return;
+    }
+    onSelectTicker(alert.symbol);
   };
 
   const formatTimestamp = (dateStr?: string) => {
@@ -219,7 +244,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onSelect
   };
 
   const categoryCounts = useMemo(() => {
-    const counts: Record<AlertCategory, number> = { BUY: 0, EXIT: 0, DISCOVERY: 0 };
+    const counts: Record<AlertCategory, number> = { BUY: 0, EXIT: 0, DISCOVERY: 0, PREMARKET: 0 };
     alerts.forEach((al) => {
       counts[getAlertConfig(al.status, language).category] += 1;
     });
@@ -308,6 +333,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onSelect
                   { id: 'ALL' as const, label: isZh ? `全部 (${unreadCount})` : `All (${unreadCount})` },
                   { id: 'BUY' as const, label: isZh ? `买入 (${categoryCounts.BUY})` : `Buy (${categoryCounts.BUY})` },
                   { id: 'EXIT' as const, label: isZh ? `风控 (${categoryCounts.EXIT})` : `Exit (${categoryCounts.EXIT})` },
+                  { id: 'PREMARKET' as const, label: isZh ? `盘前 (${categoryCounts.PREMARKET})` : `Pre-Market (${categoryCounts.PREMARKET})` },
                   {
                     id: 'DISCOVERY' as const,
                     label: isZh ? `发现 (${categoryCounts.DISCOVERY})` : `Value (${categoryCounts.DISCOVERY})`,
@@ -363,8 +389,8 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onSelect
                     key={alert.id}
                     role="button"
                     tabIndex={0}
-                    onClick={() => handleDeepDive(alert.symbol)}
-                    onKeyDown={(e) => e.key === 'Enter' && handleDeepDive(alert.symbol)}
+                    onClick={() => handleRowAction(alert)}
+                    onKeyDown={(e) => e.key === 'Enter' && handleRowAction(alert)}
                     className="px-3.5 py-2 hover:bg-surface-subtle transition-colors cursor-pointer group"
                     title={isZh ? `点击查看 $${alert.symbol} 深度研报` : `Click to open $${alert.symbol} Deep-Dive`}
                   >

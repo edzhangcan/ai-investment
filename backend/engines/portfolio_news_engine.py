@@ -37,7 +37,11 @@ from backend.engines.pricing_engine import PricingEngine
 from backend.services.alert_engine import PriceAlertEngine
 from backend.config import settings
 
+from backend.core.resilience import BoundedTTLCache
 logger = logging.getLogger("PortfolioNewsEngine")
+_PORTFOLIO_NEWS_CACHE: BoundedTTLCache[str, Dict[str, Any]] = BoundedTTLCache(
+    "portfolio_news_briefing", max_size=24, default_ttl=120.0
+)
 
 DEFAULT_DEMO_HOLDINGS = ["NVDA", "MSFT", "COST"]
 DEFAULT_DEMO_WATCHLIST = ["RY.TO", "SHOP.TO", "CNQ.TO"]
@@ -115,6 +119,17 @@ class PortfolioNewsEngine:
         watchlist_symbols = [it.symbol.upper() for it in working_items if it.bucket == "WATCHLIST"]
         all_tracked_symbols = holding_symbols + watchlist_symbols
 
+        # Fast-path 120s bounded briefing cache keyed by market + news cache epoch + exact position signature
+        pos_sig = ",".join(
+            f"{it.symbol.upper()}:{it.bucket}:{it.shares_held}:{it.buy_in_price}:{it.target_buy_price}"
+            for it in working_items
+        )
+        briefing_cache_key = f"{market_norm}|{is_demo_portfolio}|{NewsClient.get_cache_epoch()}|{pos_sig}"
+        if not force_refresh:
+            cached_briefing = _PORTFOLIO_NEWS_CACHE.get(briefing_cache_key)
+            if cached_briefing is not None:
+                return dict(cached_briefing)
+
         # Step 2: Pre-warm uncached quotes concurrently before building position pulse telemetry
         uncached_syms = []
         with DataProviderManager._LOCK:
@@ -147,10 +162,15 @@ class PortfolioNewsEngine:
             if market_norm == "ALL" or p["market"] == market_norm
         ]
 
-        # Step 3: Fetch Batch News & Key Investor Commentary
-        raw_news_dict = NewsClient.fetch_batch_stock_news(all_tracked_symbols, force_refresh=force_refresh)
-        macro_news_us = NewsClient.fetch_macro_news(force_refresh=force_refresh, country="US")
-        macro_news_ca = NewsClient.fetch_macro_news(force_refresh=force_refresh, country="CA")
+        # Step 3: Fetch Batch News & Macro News concurrently (3x faster cold path)
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=3) as news_pool:
+            f_batch = news_pool.submit(NewsClient.fetch_batch_stock_news, all_tracked_symbols, force_refresh)
+            f_us = news_pool.submit(NewsClient.fetch_macro_news, force_refresh, "US")
+            f_ca = news_pool.submit(NewsClient.fetch_macro_news, force_refresh, "CA")
+            raw_news_dict = f_batch.result()
+            macro_news_us = f_us.result()
+            macro_news_ca = f_ca.result()
 
         # Score and rank news items
         scored_news: List[Dict[str, Any]] = []
@@ -326,7 +346,7 @@ class PortfolioNewsEngine:
             "warning_banner": "Demo bellwether positions shown. Mark any equity as Holding or Watchlist to personalize." if is_demo_portfolio else None,
         }
 
-        return {
+        payload = {
             "portfolio_summary": summary_meta,
             "briefing": briefing,
             "news_feed": scored_news[:25],
@@ -334,6 +354,9 @@ class PortfolioNewsEngine:
             "tracked_positions": display_positions,
             "provenance": provenance,
         }
+        post_fetch_cache_key = f"{market_norm}|{is_demo_portfolio}|{NewsClient.get_cache_epoch()}|{pos_sig}"
+        _PORTFOLIO_NEWS_CACHE.set(post_fetch_cache_key, payload, ttl=120.0)
+        return dict(payload)
 
     @classmethod
     def _build_position_pulse(cls, item: UserWatchlistDB) -> Dict[str, Any]:

@@ -26,6 +26,10 @@ def _serialize_config_payload(config: Any) -> Dict[str, Any]:
         "eod_kanban_mode": getattr(config, "eod_kanban_mode", None) or "DAILY_1550",
         "eod_kanban_market": getattr(config, "eod_kanban_market", None) or "US",
         "last_eod_regime_hash": getattr(config, "last_eod_regime_hash", None),
+        "enable_premarket_alerts": bool(getattr(config, "enable_premarket_alerts", True)),
+        "premarket_mode": getattr(config, "premarket_mode", None) or "DAILY_0920",
+        "premarket_market": getattr(config, "premarket_market", None) or "US",
+        "last_premarket_dispatch_date": getattr(config, "last_premarket_dispatch_date", None),
         "updated_at": config.updated_at.isoformat() if config.updated_at else None,
     }
 
@@ -579,35 +583,175 @@ class DiscordNotifier:
         )
 
     @classmethod
+    def send_premarket_briefing_alert(
+        cls,
+        webhook_url: str,
+        market: str = "US",
+        lang: str = "en",
+        is_test: bool = False,
+        briefing_override: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """
+        Channel 4: Pre-Market Kanban 09:20 EST Briefing Alert.
+        Dispatches overnight Asia/Europe/NQ=F pulse, 0-100 Pre-Market Temperature,
+        TQQQ/TQQQ.TO & Holdings predicted intraday ranges, Stand-Down status, and today's calendar.
+        """
+        from backend.engines.pre_market_engine import PreMarketEngine
+
+        mkt_clean = (market or "US").strip().upper()
+        target_markets = ["US", "CA"] if mkt_clean == "BOTH" else (["CA"] if mkt_clean == "CA" else ["US"])
+
+        if briefing_override is not None:
+            briefings = [briefing_override]
+        else:
+            briefings = [
+                PreMarketEngine.generate_pre_market_briefing(
+                    market=m,
+                    lang=lang,
+                    use_live=not is_test,
+                )
+                for m in target_markets
+            ]
+
+        primary = briefings[0]
+        temp = primary.get("temperature", {})
+        stand_down = primary.get("stand_down", {})
+        thesis = primary.get("daily_thesis", {})
+        nq_sess = primary.get("nq_sessions", {})
+        asia_chg = nq_sess.get("asia", {}).get("change_pct", 0.0)
+        eu_chg = nq_sess.get("europe", {}).get("change_pct", 0.0)
+        us_pre_chg = nq_sess.get("us_pre", {}).get("change_pct", 0.0)
+        vp = nq_sess.get("volume_profile", {})
+
+        preview_prefix = "[TEST PREVIEW] " if is_test else ""
+        preview_prefix_zh = "[测试预览] " if is_test else ""
+
+        fields: List[Dict[str, Any]] = []
+        fields.append({
+            "name": "隔夜全球交接 & NQ=F 关键位" if lang == "zh" else "Overnight Global Handoff & NQ=F Levels",
+            "value": (
+                f"Asia: `{asia_chg:+.2f}%` · Europe: `{eu_chg:+.2f}%` · US Pre: `{us_pre_chg:+.2f}%`\n"
+                f"Sweep: `{nq_sess.get('sweep_status', 'N/A')}`\n"
+                f"POC: `{vp.get('poc')}` · VAH: `{vp.get('vah')}` · VAL: `{vp.get('val')}` · VWAP: `{vp.get('vwap_5d')}`"
+            ),
+            "inline": False,
+        })
+
+        for br in briefings:
+            ranges = br.get("asset_ranges", [])
+            if not ranges:
+                continue
+            tqqq_r = ranges[0]
+            lines = [
+                f"**`{tqqq_r['symbol']}`** `{tqqq_r['ref_price']}` ({tqqq_r['overnight_gap_pct']:+.2f}% | `{tqqq_r['gap_sigma']}σ`) → "
+                f"Range **`{tqqq_r['expected_low']} – {tqqq_r['expected_high']}`** (Stress `{tqqq_r['stress_low']}..{tqqq_r['stretch_high']}`)"
+            ]
+            for h in ranges[1:5]:
+                flag_txt = f" · ⚠️ `{h['status_flag']}`" if h.get("status_flag") != "NORMAL_RANGE" else ""
+                floor_txt = f" | Floor `{h['falsification_floor']}`" if h.get("falsification_floor") else ""
+                earn_txt = f" | Earn `{h['days_to_earnings']}d`" if h.get("days_to_earnings") is not None and h["days_to_earnings"] <= 5 else ""
+                lines.append(
+                    f"• **`{h['symbol']}`** `{h['ref_price']}` ({h['overnight_gap_pct']:+.2f}%) → "
+                    f"`{h['expected_low']}–{h['expected_high']}`{floor_txt}{earn_txt}{flag_txt}"
+                )
+            fields.append({
+                "name": f"{'盘前波幅预测' if lang == 'zh' else 'Predicted Intraday Ranges'} [{br.get('market', 'US')}]",
+                "value": "\n".join(lines),
+                "inline": False,
+            })
+
+        today_evs = [e for e in primary.get("calendar_events", []) if e.get("is_today")]
+        if today_evs:
+            ev_lines = [
+                f"• `{e['time_et']} ET` [{e['country']}/{e['impact']}] {e['title']}"
+                for e in today_evs[:4]
+            ]
+            cal_val = "\n".join(ev_lines)
+        else:
+            cal_val = "今日无高/中风险宏观数据发布" if lang == "zh" else "No High/Medium USD/CAD macro releases today"
+        fields.append({
+            "name": "今日宏观日程 (ET)" if lang == "zh" else "Today's Macro Calendar (ET)",
+            "value": cal_val,
+            "inline": False,
+        })
+
+        risks = primary.get("risks", [])
+        if risks:
+            r_lines = [
+                f"• {r.get('title_zh' if lang == 'zh' else 'title_en', '')}"
+                for r in risks[:3]
+            ]
+            fields.append({
+                "name": "核心盘前风险提醒" if lang == "zh" else "Key Pre-Market Risks",
+                "value": "\n".join(r_lines),
+                "inline": False,
+            })
+
+        score = temp.get("score", 50.0)
+        sd_level = stand_down.get("level", "NORMAL")
+        if lang == "zh":
+            title = f"{preview_prefix_zh}🌅 盘前汇总 09:20 EST · 温度 {score}/100 ({temp.get('label_zh', '')})"
+            description = (
+                f"**今日剧本**: {thesis.get('bias_zh', '')}\n"
+                f"**警戒等级**: `{sd_level}` — {stand_down.get('reasons_zh', [''])[0]}\n"
+                f"**证伪底线**: {thesis.get('invalidation_rule_zh', '')}"
+            )
+        else:
+            title = f"{preview_prefix}🌅 PRE-MARKET KANBAN 09:20 EST · Temp {score}/100 ({temp.get('label_en', '')})"
+            description = (
+                f"**Daily Bias**: {thesis.get('bias_en', '')}\n"
+                f"**Stand-Down Gate**: `{sd_level}` — {stand_down.get('reasons_en', [''])[0]}\n"
+                f"**Invalidation**: {thesis.get('invalidation_rule_en', '')}"
+            )
+
+        if sd_level == "STAND_DOWN" or temp.get("state") in ("FREEZE", "HOT"):
+            color = cls.DISCORD_COLOR_DANGER_ZONE
+        elif temp.get("state") == "WARM" and sd_level == "NORMAL":
+            color = cls.DISCORD_COLOR_BUY_ZONE
+        else:
+            color = cls.DISCORD_COLOR_EOD_KANBAN
+
+        return cls.send_discord_alert(
+            webhook_url=webhook_url,
+            title=title,
+            description=description,
+            color=color,
+            fields=fields,
+            footer_text="Prism Loop • Channel 4: Pre-Market Kanban 09:20 EST Briefing",
+        )
+
+    @classmethod
     def test_discord_connection(cls, webhook_url: str, lang: str = "en") -> Dict[str, Any]:
-        """Sends an instant test embed verifying Discord connectivity and the 3 active alert channels."""
+        """Sends an instant test embed verifying Discord connectivity and the 4 active alert channels."""
         if lang == "zh":
             title = "Discord Webhook 通道关联成功!"
             description = (
                 "您的 Discord 频道已成功关联 **Prism Loop 智能投研工作站**。\n\n"
-                "系统将为您精准推送 3 大高信噪比决策提醒：\n"
+                "系统将为您精准推送 4 大高信噪比决策提醒：\n"
                 "1. **自选股右侧买点汇总**（价格落入买入区 + 右侧趋势确认 + DCF 安全边际）\n"
                 "2. **持仓离场与止盈守护**（200D 证伪底线 / -7% 硬止损 / 止盈目标 + 盈亏明细）\n"
-                "3. **尾盘看板 15:50 EST 信号**（美股/加股目标仓位 + `^NDX` 波动与均线体检）"
+                "3. **尾盘看板 15:50 EST 信号**（美股/加股目标仓位 + `^NDX` 波动与均线体检）\n"
+                "4. **盘前汇总 09:20 EST 简报**（全球隔夜温度 + TQQQ/持仓日内预测区间 + 日历风控）"
             )
             fields = [
                 {"name": "通道状态", "value": "已激活就绪", "inline": True},
                 {"name": "通道类型", "value": "Discord Webhook", "inline": True},
-                {"name": "推送架构", "value": "3 通道高信噪比执行", "inline": True},
+                {"name": "推送架构", "value": "4 通道高信噪比执行", "inline": True},
             ]
         else:
             title = "Discord Webhook Connected Successfully!"
             description = (
                 "Your Discord channel is connected to **Prism Loop Autonomous Workstation**.\n\n"
-                "Configured for 3 high-signal action alerts:\n"
+                "Configured for 4 high-signal action alerts:\n"
                 "1. **Watchlist Right-Side Buy-In** (Buy Zone + Right-Side Trend + DCF Margin of Safety)\n"
                 "2. **Holdings Exit & Profit Guard** (200D Falsification Floor, -7% Stop-Loss & Profit Targets)\n"
-                "3. **EOD Kanban 15:50 EST Signal** (Target US/CA Allocations & `^NDX` Telemetry)"
+                "3. **EOD Kanban 15:50 EST Signal** (Target US/CA Allocations & `^NDX` Telemetry)\n"
+                "4. **Pre-Market Kanban 09:20 EST** (Global Temp, TQQQ & Holdings Ranges & Calendar Risks)"
             )
             fields = [
                 {"name": "Status", "value": "Active & Ready", "inline": True},
                 {"name": "Channel Type", "value": "Discord Webhook", "inline": True},
-                {"name": "Alert Suite", "value": "3 Action Channels", "inline": True},
+                {"name": "Alert Suite", "value": "4 Action Channels", "inline": True},
             ]
 
         return cls.send_discord_alert(
