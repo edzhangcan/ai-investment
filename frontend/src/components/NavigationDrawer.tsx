@@ -13,7 +13,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { PrismLoopLogo } from './PrismLoopLogo';
 import { fetchPushAlertConfig, fetchValuationAlertSettings } from '../api/client';
 
-export type NavigationTab = 'macro' | 'news' | 'picks' | 'stock' | 'toobusy' | 'watchlist' | 'sizing';
+export type NavigationTab = 'macro' | 'news' | 'picks' | 'stock' | 'premarket' | 'toobusy' | 'watchlist' | 'sizing';
 
 interface NavigationDrawerProps {
   isOpen: boolean;

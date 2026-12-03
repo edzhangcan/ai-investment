@@ -98,6 +98,10 @@ class PushAlertConfigDB(SQLModel, table=True):
     eod_kanban_mode: str = Field(default="DAILY_1550")      # "DAILY_1550" | "CHANGE_ONLY"
     eod_kanban_market: str = Field(default="US")            # "US" | "CA" | "BOTH"
     last_eod_regime_hash: Optional[str] = Field(default=None)
+    enable_premarket_alerts: bool = Field(default=True)
+    premarket_mode: str = Field(default="DAILY_0920")       # "DAILY_0920" | "HIGH_RISK_ONLY"
+    premarket_market: str = Field(default="US")             # "US" | "CA" | "BOTH"
+    last_premarket_dispatch_date: Optional[str] = Field(default=None)
     updated_at: datetime = Field(default_factory=get_utc_now)
 
 class RecommendationSnapshotDB(SQLModel, table=True):

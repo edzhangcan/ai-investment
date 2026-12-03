@@ -24,7 +24,8 @@ import {
   Compass,
   Menu,
   Newspaper,
-  Clock
+  Clock,
+  Sunrise
 } from 'lucide-react';
 import { MacroDashboard } from './components/MacroDashboard';
 import { BilingualHoverCard } from './components/BilingualHoverCard';
@@ -62,9 +63,10 @@ const NewsPortfolioAnalysis = lazy(() => import('./components/NewsPortfolioAnaly
 const RecommendedStocksGrid = lazy(() => import('./components/RecommendedStocksGrid').then(m => ({ default: m.RecommendedStocksGrid })));
 const PricingChart = lazy(() => import('./components/PricingChart').then(m => ({ default: m.PricingChart })));
 const DebateArena = lazy(() => import('./components/DebateArena').then(m => ({ default: m.DebateArena })));
+const PreMarketView = lazy(() => import('./components/PreMarketView').then(m => ({ default: m.PreMarketView })));
 const TooBusyView = lazy(() => import('./components/TooBusyView').then(m => ({ default: m.TooBusyView })));
 
-export type ResearchTab = 'macro' | 'news' | 'picks' | 'stock' | 'toobusy';
+export type ResearchTab = 'macro' | 'news' | 'picks' | 'stock' | 'premarket' | 'toobusy';
 export type WorkspaceTab = ResearchTab | 'watchlist' | 'sizing';
 
 export const App: React.FC = () => {
@@ -79,6 +81,7 @@ export const App: React.FC = () => {
         tab === 'picks' ||
         tab === 'stock' ||
         tab === 'macro' ||
+        tab === 'premarket' ||
         tab === 'toobusy' ||
         tab === 'watchlist' ||
         tab === 'sizing'
@@ -131,7 +134,7 @@ export const App: React.FC = () => {
 
   const fetchWatchlistSymbols = async () => {
     try {
-      const items = await fetchWatchlistApi('ALL');
+      const items = await fetchWatchlistApi('ALL', false);
       const symSet = new Set<string>();
       const map: Record<string, StockTrackingItem> = {};
       items.forEach((it: StockTrackingItem) => {
@@ -286,7 +289,7 @@ export const App: React.FC = () => {
   return (
     <div className="min-h-screen bg-canvas text-content-primary font-sans p-4 md:p-8 selection:bg-brand selection:text-white transition-colors duration-150">
       {/* Startup Loading Overlay */}
-      <StartupLoadingOverlay isLoading={loadingDashboard} />
+      <StartupLoadingOverlay isLoading={loadingDashboard && activeTab === 'macro'} />
 
       <div className="max-w-6xl mx-auto relative z-10">
         
@@ -345,7 +348,7 @@ export const App: React.FC = () => {
 
             {/* Right Controls: Notification Centre, Language & Theme Switchers */}
             <div className="flex items-center gap-2 shrink-0">
-              <NotificationCenter onSelectTicker={handleSelectRecommendedStock} />
+              <NotificationCenter onSelectTicker={handleSelectRecommendedStock} onOpenPreMarket={() => setActiveTab('premarket')} />
               <LanguageSelector />
               <ThemeToggle />
             </div>
@@ -354,7 +357,7 @@ export const App: React.FC = () => {
           {/* Editorial Navigation Bar (2px Ink Baseline + Single Vermilion Active Underline) */}
           <nav
             aria-label="Primary Workstation Sections"
-            className="flex items-center gap-4 md:gap-5 overflow-x-auto border-b-2 border-border-ink pt-1"
+            className="flex items-center gap-3 md:gap-4 overflow-x-auto border-b-2 border-border-ink pt-1"
           >
             <button
               onClick={() => setActiveTab('macro')}
@@ -426,6 +429,19 @@ export const App: React.FC = () => {
               <LineChart className="w-3.5 h-3.5 opacity-80" />
               <span>{t.tabStock}</span>
               <span className="text-xs font-mono text-brand">${ticker}</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('premarket')}
+              aria-current={activeTab === 'premarket' ? 'page' : undefined}
+              className={`py-2.5 text-xs md:text-sm whitespace-nowrap transition-colors cursor-pointer border-b-2 -mb-[2px] flex items-center gap-1.5 ${
+                activeTab === 'premarket'
+                  ? 'border-brand text-content-primary font-medium'
+                  : 'border-transparent text-content-muted hover:text-content-primary'
+              }`}
+            >
+              <Sunrise className="w-3.5 h-3.5 opacity-80" />
+              <span>{t.tabPreMarket}</span>
             </button>
 
             <button
@@ -902,7 +918,19 @@ export const App: React.FC = () => {
           </Suspense>
         )}
         
-        {/* TAB 5: EOD KANBAN — STANDALONE 10-MINUTE EOD SYSTEMATIC INDEX TOOL */}
+        {/* PRE-MARKET KANBAN (09:20 EST BRIEFING) */}
+        {activeTab === 'premarket' && (
+          <Suspense fallback={<div className="prism-card p-8 text-center text-sm text-content-muted">Loading Pre-Market Kanban...</div>}>
+            <PreMarketView
+              onSelectTicker={handleSelectRecommendedStock}
+              onOpenWatchlist={() => setActiveTab('watchlist')}
+              onOpenEodKanban={() => setActiveTab('toobusy')}
+              onOpenDiscord={() => setIsDiscordModalOpen(true)}
+            />
+          </Suspense>
+        )}
+
+        {/* TAB 6: EOD KANBAN — STANDALONE 10-MINUTE EOD SYSTEMATIC INDEX TOOL */}
         {activeTab === 'toobusy' && (
           <Suspense fallback={<div className="prism-card p-8 text-center text-sm text-content-muted">Loading EOD Kanban 10-Min Engine...</div>}>
             <TooBusyView />

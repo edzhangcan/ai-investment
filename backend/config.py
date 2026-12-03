@@ -1,13 +1,9 @@
 """
 Configuration & Settings Management
-Loads environment variables and sets default platform configurations.
+Loads environment variables natively via pydantic-settings (zero python-dotenv dependency).
 """
 
-import os
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from dotenv import load_dotenv
-
-load_dotenv()
 
 
 class Settings(BaseSettings):
@@ -19,14 +15,14 @@ class Settings(BaseSettings):
     )
 
     APP_NAME: str = "AI-Assisted Investment & Multi-Agent Debate Platform"
-    ENV: str = os.getenv("ENV", "development")
-    DEBUG: bool = os.getenv("DEBUG", "True").lower() == "true"
-    SQL_ECHO: bool = os.getenv("SQL_ECHO", "False").lower() == "true"
+    ENV: str = "development"
+    DEBUG: bool = True
+    SQL_ECHO: bool = False
 
     # API Keys & Third-Party Services
-    GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
-    OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
-    FRED_API_KEY: str = os.getenv("FRED_API_KEY", "")
+    GEMINI_API_KEY: str = ""
+    OPENAI_API_KEY: str = ""
+    FRED_API_KEY: str = ""
 
     # Defaults & Cache Settings
     DEFAULT_CACHE_TTL_SECONDS: int = 300  # 5 minutes

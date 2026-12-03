@@ -63,6 +63,9 @@ class PushAlertConfigRequest(BaseModel):
     enable_eod_kanban_alerts: Optional[bool] = None
     eod_kanban_mode: Optional[str] = None
     eod_kanban_market: Optional[str] = None
+    enable_premarket_alerts: Optional[bool] = None
+    premarket_mode: Optional[str] = None
+    premarket_market: Optional[str] = None
 
 
 class PushAlertTestRequest(BaseModel):
@@ -119,6 +122,14 @@ def save_push_alert_config(req: PushAlertConfigRequest, session: Session = Depen
     if req.eod_kanban_market is not None:
         mkt = req.eod_kanban_market.strip().upper()
         config.eod_kanban_market = mkt if mkt in ("US", "CA", "BOTH") else "US"
+    if req.enable_premarket_alerts is not None:
+        config.enable_premarket_alerts = req.enable_premarket_alerts
+    if req.premarket_mode is not None:
+        pm_mode = req.premarket_mode.strip().upper()
+        config.premarket_mode = pm_mode if pm_mode in ("DAILY_0920", "HIGH_RISK_ONLY") else "DAILY_0920"
+    if req.premarket_market is not None:
+        pm_mkt = req.premarket_market.strip().upper()
+        config.premarket_market = pm_mkt if pm_mkt in ("US", "CA", "BOTH") else "US"
 
     config.updated_at = get_utc_now()
 
@@ -185,9 +196,21 @@ def test_eod_kanban_alert(req: PushAlertTestRequest):
     return {"status": "ok", "success": True, "message": "EOD Kanban 15:50 EST preview sent to Discord!", "details": res}
 
 
+@router.post("/test/premarket")
+def test_premarket_briefing_alert(req: PushAlertTestRequest):
+    """Channel 4 Test: Pre-Market Kanban 09:20 EST Briefing Preview Embed."""
+    url = validate_webhook_url(req.discord_webhook_url)
+
+    res = PushNotifier.send_premarket_briefing_alert(url, market=req.market, lang=req.lang, is_test=True)
+    if not res.get("success"):
+        raise HTTPException(status_code=400, detail=res.get("error", "Pre-Market Kanban dispatch failed"))
+
+    return {"status": "ok", "success": True, "message": "Pre-Market Kanban 09:20 EST preview sent to Discord!", "details": res}
+
+
 @router.post("/dispatch")
 def dispatch_push_alert(req: PushAlertDispatchRequest, session: Session = Depends(get_session)):
-    """Dispatches a 3-channel Discord action alert (bundled_buy, sell_danger, eod_kanban)."""
+    """Dispatches a 4-channel Discord action alert (bundled_buy, sell_danger, eod_kanban, premarket_briefing)."""
     url = req.discord_webhook_url.strip() if req.discord_webhook_url else None
     config = session.exec(select(PushAlertConfigDB)).first()
     if not url and config and config.discord_webhook_url:
@@ -206,6 +229,9 @@ def dispatch_push_alert(req: PushAlertDispatchRequest, session: Session = Depend
     elif alert_type == "eod_kanban":
         mkt = req.market or (config.eod_kanban_market if config else "US")
         res = PushNotifier.send_eod_kanban_alert(url, market=mkt, lang=req.lang, is_test=req.is_test)
+    elif alert_type in ("premarket_briefing", "premarket_kanban"):
+        mkt = req.market or (config.premarket_market if config else "US")
+        res = PushNotifier.send_premarket_briefing_alert(url, market=mkt, lang=req.lang, is_test=req.is_test)
     else:
         raise HTTPException(status_code=400, detail=f"Unsupported alert type: {req.alert_type}")
 

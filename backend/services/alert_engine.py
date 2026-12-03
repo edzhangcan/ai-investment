@@ -542,49 +542,151 @@ class PriceAlertEngine:
         self,
         session: Session,
         now_override: Optional[datetime] = None,
+        use_live: bool = True,
     ) -> Dict[str, Any]:
         """
-        Evaluates timezone-accurate EOD Kanban scheduled trigger:
-        - US market weekdays (Mon–Fri) between 15:50 and 15:59 America/New_York (EST/EDT).
-        - Respects `enable_eod_kanban_alerts` and `eod_kanban_mode` ("DAILY_1550" vs "CHANGE_ONLY").
-        - Retires legacy morning Macro Digest and midday Gold Nuggets newsletters.
+        Evaluates timezone-accurate scheduled triggers (America/New_York):
+        1. Pre-Market Kanban (Channel 4): Non-holiday Mon–Fri between 09:20 and 09:29 ET.
+           Logs a deduplicated PREMARKET_BRIEFING row to In-App Notification Center AND dispatches Discord if enabled.
+        2. EOD Kanban (Channel 3): Non-holiday Mon–Fri between 15:50 and 15:59 ET.
         """
         from backend.models.db_models import PushAlertConfigDB
         from backend.engines.push_notifier import PushNotifier
         from backend.engines.too_busy_engine import TooBusyEngine
+        from backend.engines.pre_market_engine import PreMarketEngine, is_us_market_holiday
 
         config = session.exec(select(PushAlertConfigDB)).first()
-        if not config or not config.is_discord_enabled or not config.discord_webhook_url:
-            return {"status": "skipped", "reason": "Discord webhook not configured or disabled", "dispatched": []}
-
-        if not getattr(config, "enable_eod_kanban_alerts", True):
-            return {"status": "skipped", "reason": "EOD Kanban Discord channel disabled", "dispatched": []}
-
         ref_dt = now_override or get_utc_now()
         if ref_dt.tzinfo is None:
             ref_dt = ref_dt.replace(tzinfo=timezone.utc)
         now_et = ref_dt.astimezone(ZoneInfo("America/New_York"))
         today_et = now_et.strftime("%Y-%m-%d")
 
-        is_weekday = now_et.weekday() < 5
+        is_trading_day = now_et.weekday() < 5 and not is_us_market_holiday(now_et.date())
+        in_premarket_window = (now_et.hour == 9 and 20 <= now_et.minute <= 29)
         in_eod_window = (now_et.hour == 15 and 50 <= now_et.minute <= 59)
 
         dispatched: List[str] = []
-        if not (is_weekday and in_eod_window):
-            return {
-                "status": "ok",
-                "dispatched": dispatched,
-                "date": today_et,
-                "et_time": now_et.strftime("%H:%M"),
-            }
+        result_meta: Dict[str, Any] = {
+            "status": "ok",
+            "dispatched": dispatched,
+            "date": today_et,
+            "et_time": now_et.strftime("%H:%M"),
+        }
+
+        if not is_trading_day:
+            return result_meta
+
+        # ------------------------------------------------------------------
+        # 1. Channel 4: Pre-Market Kanban 09:20–09:29 ET
+        # ------------------------------------------------------------------
+        if in_premarket_window:
+            pm_enabled = bool(getattr(config, "enable_premarket_alerts", True)) if config else True
+            already_pm_mem = self._last_scheduled_dispatch.get("premarket_kanban") == today_et
+            already_pm_db = bool(config and getattr(config, "last_premarket_dispatch_date", None) == today_et)
+            today_start_utc = now_et.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+            existing_pm_log = session.exec(
+                select(PriceAlertLogDB)
+                .where(PriceAlertLogDB.status == "PREMARKET_BRIEFING")
+                .where(PriceAlertLogDB.triggered_at >= today_start_utc)
+            ).first()
+
+            if not (already_pm_mem or already_pm_db):
+                pm_mkt_pref = (getattr(config, "premarket_market", None) or "US").upper() if config else "US"
+                base_pm_mkt = "CA" if pm_mkt_pref == "CA" else "US"
+                pm_mode = (getattr(config, "premarket_mode", None) or "DAILY_0920").upper() if config else "DAILY_0920"
+
+                briefing = PreMarketEngine.generate_pre_market_briefing(
+                    market=base_pm_mkt,
+                    lang="en",
+                    use_live=use_live,
+                    session=session,
+                    now_override=now_et,
+                )
+                temp = briefing.get("temperature", {})
+                sd = briefing.get("stand_down", {})
+                ranges = briefing.get("asset_ranges", [])
+                tqqq_r = ranges[0] if ranges else {}
+                holdings_flagged = any(
+                    r.get("status_flag") in ("FLOOR_THREAT", "EARNINGS_HOT_ZONE", "GAP_DOWN_SHOCK", "CHASE_TRAP")
+                    for r in ranges[1:]
+                )
+                is_high_risk = (
+                    float(temp.get("score", 50.0)) <= 24.9
+                    or float(temp.get("score", 50.0)) >= 80.0
+                    or sd.get("level") != "NORMAL"
+                    or holdings_flagged
+                )
+
+                discord_sent = False
+                can_discord = bool(
+                    config and config.is_discord_enabled and config.discord_webhook_url and pm_enabled
+                )
+                if pm_mode == "HIGH_RISK_ONLY" and not is_high_risk:
+                    result_meta["premarket_status"] = "skipped_calm_high_risk_only"
+                elif can_discord:
+                    res = PushNotifier.send_premarket_briefing_alert(
+                        config.discord_webhook_url,
+                        market=pm_mkt_pref,
+                        lang="en",
+                        is_test=False,
+                        briefing_override=briefing if pm_mkt_pref != "BOTH" else None,
+                    )
+                    discord_sent = bool(res.get("success"))
+                    if discord_sent:
+                        dispatched.append("premarket_kanban")
+
+                # Log once per trading day to In-App Notification Center (respecting HIGH_RISK_ONLY if selected)
+                should_log_in_app = (pm_mode != "HIGH_RISK_ONLY" or is_high_risk)
+                if should_log_in_app and not existing_pm_log:
+                    tqqq_sym = tqqq_r.get("symbol", "TQQQ")
+                    tqqq_px = float(tqqq_r.get("ref_price") or 0.0)
+                    tqqq_lo = float(tqqq_r.get("expected_low") or 0.0)
+                    tqqq_hi = float(tqqq_r.get("expected_high") or 0.0)
+                    msg = (
+                        f"Temp {temp.get('score')}/100 ({temp.get('state')}) · {sd.get('level')} · "
+                        f"{tqqq_sym} Range {tqqq_lo}–{tqqq_hi} · {briefing.get('daily_thesis', {}).get('bias_en', '')}"
+                    )
+                    session.add(
+                        PriceAlertLogDB(
+                            symbol=tqqq_sym,
+                            company_name="Pre-Market Kanban (09:20 EST)",
+                            current_price=tqqq_px,
+                            target_buy_price=tqqq_lo,
+                            notification_channel="DISCORD" if discord_sent else "IN_APP",
+                            status="PREMARKET_BRIEFING",
+                            message=msg,
+                            triggered_at=ref_dt.astimezone(timezone.utc),
+                        )
+                    )
+                    if not discord_sent:
+                        dispatched.append("premarket_in_app")
+
+                self._last_scheduled_dispatch["premarket_kanban"] = today_et
+                if config:
+                    config.last_premarket_dispatch_date = today_et
+                    config.updated_at = get_utc_now()
+                    session.add(config)
+                session.commit()
+
+        # ------------------------------------------------------------------
+        # 2. Channel 3: EOD Kanban 15:50–15:59 ET
+        # ------------------------------------------------------------------
+        if not config or not config.is_discord_enabled or not config.discord_webhook_url:
+            if not in_premarket_window and not dispatched:
+                return {"status": "skipped", "reason": "Discord webhook not configured or disabled", "dispatched": dispatched}
+            return result_meta
+
+        if not getattr(config, "enable_eod_kanban_alerts", True):
+            if not in_premarket_window and not dispatched:
+                return {"status": "skipped", "reason": "EOD Kanban Discord channel disabled", "dispatched": dispatched}
+            return result_meta
+
+        if not in_eod_window:
+            return result_meta
 
         if self._last_scheduled_dispatch.get("eod_kanban") == today_et:
-            return {
-                "status": "ok",
-                "dispatched": dispatched,
-                "date": today_et,
-                "et_time": now_et.strftime("%H:%M"),
-            }
+            return result_meta
 
         mkt_pref = (getattr(config, "eod_kanban_market", None) or "US").upper()
         base_mkt = "CA" if mkt_pref == "CA" else "US"
@@ -592,7 +694,7 @@ class PriceAlertEngine:
             strategy_mode="TOO_BUSY_LONG_ONLY",
             market=base_mkt,
             lang="en",
-            use_live=True,
+            use_live=use_live,
         )
         regime_hash = f"{regime.get('regime_code')}:{regime.get('target_long_pct')}:{regime.get('target_short_pct')}"
         mode = (getattr(config, "eod_kanban_mode", None) or "DAILY_1550").upper()
@@ -620,13 +722,8 @@ class PriceAlertEngine:
             session.commit()
             dispatched.append("eod_kanban")
 
-        return {
-            "status": "ok",
-            "dispatched": dispatched,
-            "date": today_et,
-            "et_time": now_et.strftime("%H:%M"),
-            "regime_hash": regime_hash,
-        }
+        result_meta["regime_hash"] = regime_hash
+        return result_meta
 
     async def evaluate_scheduled_and_conditional_alerts(self, session: Session) -> Dict[str, Any]:
         """Runs both conditional watchlist evaluations and scheduled trigger evaluations."""

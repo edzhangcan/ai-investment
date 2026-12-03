@@ -63,6 +63,10 @@ def ensure_schema_migrations() -> None:
         ("push_alert_configs", "eod_kanban_mode", "TEXT DEFAULT 'DAILY_1550'"),
         ("push_alert_configs", "eod_kanban_market", "TEXT DEFAULT 'US'"),
         ("push_alert_configs", "last_eod_regime_hash", "TEXT"),
+        ("push_alert_configs", "enable_premarket_alerts", "INTEGER DEFAULT 1"),
+        ("push_alert_configs", "premarket_mode", "TEXT DEFAULT 'DAILY_0920'"),
+        ("push_alert_configs", "premarket_market", "TEXT DEFAULT 'US'"),
+        ("push_alert_configs", "last_premarket_dispatch_date", "TEXT"),
     ]
     with engine.begin() as conn:
         for table_name, col_name, col_type in migrations:

@@ -9,6 +9,7 @@ import {
   TrendingUp,
   ShieldAlert,
   Clock,
+  Sunrise,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import {
@@ -18,6 +19,7 @@ import {
   testBundledBuyAlert,
   testSellDangerAlert,
   testEodKanbanAlert,
+  testPreMarketAlert,
 } from '../api/client';
 
 interface DiscordAlertSettingsModalProps {
@@ -41,6 +43,9 @@ export const DiscordAlertSettingsModal: React.FC<DiscordAlertSettingsModalProps>
   const [enableEodKanbanAlerts, setEnableEodKanbanAlerts] = useState(true);
   const [eodKanbanMode, setEodKanbanMode] = useState<'DAILY_1550' | 'CHANGE_ONLY'>('DAILY_1550');
   const [eodKanbanMarket, setEodKanbanMarket] = useState<'US' | 'CA' | 'BOTH'>('US');
+  const [enablePreMarketAlerts, setEnablePreMarketAlerts] = useState(true);
+  const [preMarketMode, setPreMarketMode] = useState<'DAILY_0920' | 'HIGH_RISK_ONLY'>('DAILY_0920');
+  const [preMarketMarket, setPreMarketMarket] = useState<'US' | 'CA' | 'BOTH'>('US');
 
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -75,6 +80,13 @@ export const DiscordAlertSettingsModal: React.FC<DiscordAlertSettingsModalProps>
           ? data.eod_kanban_market
           : 'US'
       );
+      setEnablePreMarketAlerts(data.enable_premarket_alerts !== false);
+      setPreMarketMode(data.premarket_mode === 'HIGH_RISK_ONLY' ? 'HIGH_RISK_ONLY' : 'DAILY_0920');
+      setPreMarketMarket(
+        data.premarket_market === 'CA' || data.premarket_market === 'BOTH'
+          ? data.premarket_market
+          : 'US'
+      );
     } catch (e) {
       console.warn('Failed to load Discord push alert config:', e);
     } finally {
@@ -94,6 +106,9 @@ export const DiscordAlertSettingsModal: React.FC<DiscordAlertSettingsModalProps>
         enable_eod_kanban_alerts: enableEodKanbanAlerts,
         eod_kanban_mode: eodKanbanMode,
         eod_kanban_market: eodKanbanMarket,
+        enable_premarket_alerts: enablePreMarketAlerts,
+        premarket_mode: preMarketMode,
+        premarket_market: preMarketMarket,
       });
       setToastMessage({ type: 'success', text: t.discordSavedSuccess });
       if (onConfigSaved) onConfigSaved();
@@ -106,7 +121,7 @@ export const DiscordAlertSettingsModal: React.FC<DiscordAlertSettingsModalProps>
     }
   };
 
-  const handleRunTest = async (testType: 'conn' | 'buy' | 'sell' | 'eod') => {
+  const handleRunTest = async (testType: 'conn' | 'buy' | 'sell' | 'eod' | 'premarket') => {
     if (!webhookUrl.trim()) {
       setToastMessage({ type: 'error', text: t.discordEnterUrlFirst });
       return;
@@ -124,8 +139,10 @@ export const DiscordAlertSettingsModal: React.FC<DiscordAlertSettingsModalProps>
         res = await testBundledBuyAlert(webhookUrl, activeLang);
       } else if (testType === 'sell') {
         res = await testSellDangerAlert(webhookUrl, activeLang);
-      } else {
+      } else if (testType === 'eod') {
         res = await testEodKanbanAlert(webhookUrl, eodKanbanMarket, activeLang);
+      } else {
+        res = await testPreMarketAlert(webhookUrl, preMarketMarket, activeLang);
       }
 
       const isSuccess = Boolean(res && (res.status === 'ok' || res.success === true || res.details?.success));
@@ -137,7 +154,9 @@ export const DiscordAlertSettingsModal: React.FC<DiscordAlertSettingsModalProps>
             ? t.discordBuySuccess
             : testType === 'sell'
             ? t.discordSellSuccess
-            : t.discordEodSuccess;
+            : testType === 'eod'
+            ? t.discordEodSuccess
+            : t.discordPreMarketSuccess;
         setToastMessage({ type: 'success', text: msg });
       } else {
         setToastMessage({
@@ -268,7 +287,7 @@ export const DiscordAlertSettingsModal: React.FC<DiscordAlertSettingsModalProps>
               </div>
             </div>
 
-            {/* 3 High-Signal Action Channels */}
+            {/* 4 High-Signal Action Channels */}
             <div className="space-y-3">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <span className="text-xs font-semibold text-content-primary uppercase tracking-wider flex items-center gap-1.5">
@@ -443,6 +462,102 @@ export const DiscordAlertSettingsModal: React.FC<DiscordAlertSettingsModalProps>
                           onClick={() => setEodKanbanMarket(mkt)}
                           className={`py-1 px-2 rounded-[4px] font-medium cursor-pointer transition-colors ${
                             eodKanbanMarket === mkt
+                              ? 'bg-brand text-white'
+                              : 'text-content-secondary hover:text-content-primary'
+                          }`}
+                        >
+                          {mkt === 'US' ? 'US' : mkt === 'CA' ? 'CA' : 'US+CA'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Channel 4: Pre-Market Kanban 09:20 EST Briefing */}
+              <div className="prism-card p-4 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <Sunrise className="w-4 h-4 text-brand shrink-0" />
+                      <span className="text-xs font-semibold text-content-primary">{t.discordTestPreMarketBtn}</span>
+                      <span className={enablePreMarketAlerts ? 'prism-badge-positive' : 'prism-badge-neutral'}>
+                        {enablePreMarketAlerts ? '09:20 ET' : (isZh ? '暂停' : 'Muted')}
+                      </span>
+                    </div>
+                    <p className="text-xs text-content-secondary font-editorial">
+                      {isZh
+                        ? '非节假日交易日美东 09:20–09:29 推送全球隔夜温度、TQQQ 与持仓预测区间、财报及宏观风险日历，并同步写入站内消息中心。'
+                        : 'Non-holiday Mon–Fri 09:20–09:29 ET dispatch with global temperature, TQQQ & Holdings ranges, calendar risks, and In-App ledger sync.'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setEnablePreMarketAlerts((p) => !p)}
+                      className={`px-2.5 py-1.5 rounded-[4px] text-xs font-semibold border cursor-pointer transition-colors ${
+                        enablePreMarketAlerts
+                          ? 'bg-positive-bg border-positive-border text-positive-text'
+                          : 'bg-surface-subtle border-border-subtle text-content-muted'
+                      }`}
+                    >
+                      {enablePreMarketAlerts ? 'ON' : 'OFF'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRunTest('premarket')}
+                      disabled={Boolean(activeTest) || !isConfigured}
+                      className="px-3 py-1.5 bg-surface hover:bg-surface-subtle border border-border-subtle hover:border-brand text-brand rounded-[4px] text-xs font-semibold transition-colors flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                    >
+                      {activeTest === 'premarket' ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                      <span>{isZh ? '测试预览' : 'Preview'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-border-subtle text-xs">
+                  <div>
+                    <span className="text-xs text-content-muted font-medium block mb-1.5">
+                      {isZh ? '推送策略 (Mode)' : 'Dispatch Mode'}
+                    </span>
+                    <div className="grid grid-cols-2 gap-1 bg-surface-subtle p-1 rounded-[4px] border border-border-subtle">
+                      <button
+                        type="button"
+                        onClick={() => setPreMarketMode('DAILY_0920')}
+                        className={`py-1 px-2 rounded-[4px] font-medium cursor-pointer transition-colors ${
+                          preMarketMode === 'DAILY_0920'
+                            ? 'bg-brand text-white'
+                            : 'text-content-secondary hover:text-content-primary'
+                        }`}
+                      >
+                        {isZh ? '每日 09:20 简报' : 'Daily 09:20 ET'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPreMarketMode('HIGH_RISK_ONLY')}
+                        className={`py-1 px-2 rounded-[4px] font-medium cursor-pointer transition-colors ${
+                          preMarketMode === 'HIGH_RISK_ONLY'
+                            ? 'bg-brand text-white'
+                            : 'text-content-secondary hover:text-content-primary'
+                        }`}
+                      >
+                        {isZh ? '仅高风险警戒时' : 'High-Risk Only'}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <span className="text-xs text-content-muted font-medium block mb-1.5">
+                      {isZh ? '涵盖市场 (Markets)' : 'Target Market'}
+                    </span>
+                    <div className="grid grid-cols-3 gap-1 bg-surface-subtle p-1 rounded-[4px] border border-border-subtle font-mono">
+                      {(['US', 'CA', 'BOTH'] as const).map((mkt) => (
+                        <button
+                          key={mkt}
+                          type="button"
+                          onClick={() => setPreMarketMarket(mkt)}
+                          className={`py-1 px-2 rounded-[4px] font-medium cursor-pointer transition-colors ${
+                            preMarketMarket === mkt
                               ? 'bg-brand text-white'
                               : 'text-content-secondary hover:text-content-primary'
                           }`}

@@ -30,6 +30,7 @@ import {
   TooBusyDailyAdviceResponse,
   TooBusyBacktestResponse,
   TooBusyStrategyMode,
+  PreMarketBriefingResponse,
 } from '../types';
 
 export const getApiBaseUrl = () => {
@@ -162,11 +163,17 @@ export async function calculateKellySizeApi(
 
 export async function fetchWatchlistApi(
   bucket?: StockBucket | 'ALL',
+  enrichOrSignal?: boolean | AbortSignal,
   signal?: AbortSignal
 ): Promise<StockTrackingItem[]> {
-  const query = bucket && bucket !== 'ALL' ? `?bucket=${bucket}` : '';
-  const url = `${getApiBaseUrl()}/api/watchlist${query}`;
-  return requestJson<StockTrackingItem[]>(url, { signal }, 'Watchlist API failed');
+  const enrich = typeof enrichOrSignal === 'boolean' ? enrichOrSignal : true;
+  const effectiveSignal = typeof enrichOrSignal === 'boolean' ? signal : enrichOrSignal;
+  const params = new URLSearchParams();
+  if (bucket && bucket !== 'ALL') params.set('bucket', bucket);
+  if (!enrich) params.set('enrich', 'false');
+  const qs = params.toString();
+  const url = `${getApiBaseUrl()}/api/watchlist${qs ? `?${qs}` : ''}`;
+  return requestJson<StockTrackingItem[]>(url, { signal: effectiveSignal }, 'Watchlist API failed');
 }
 
 export async function fetchStockBucketStatusApi(
@@ -243,6 +250,9 @@ export interface SavePushAlertConfigPayload {
   enable_eod_kanban_alerts?: boolean;
   eod_kanban_mode?: string;
   eod_kanban_market?: string;
+  enable_premarket_alerts?: boolean;
+  premarket_mode?: string;
+  premarket_market?: string;
 }
 
 export async function savePushAlertConfig(
@@ -475,4 +485,28 @@ export async function fetchTooBusyBacktestApi(
 ): Promise<TooBusyBacktestResponse> {
   const url = `${getApiBaseUrl()}/api/too-busy/backtest?horizon=${horizon}&strategy_mode=${strategyMode}&hysteresis_pct=${hysteresisPct}&lang=${lang}&force_refresh=${forceRefresh}`;
   return requestJson<TooBusyBacktestResponse>(url, { signal, cache: 'no-store' }, 'Fetch Too Busy backtest failed');
+}
+
+export async function testPreMarketAlert(
+  discordWebhookUrl: string,
+  market: string = 'US',
+  lang: string = 'en',
+  signal?: AbortSignal
+): Promise<DiscordAlertDispatchResponse> {
+  const url = `${getApiBaseUrl()}/api/push-alerts/test/premarket`;
+  return requestJson<DiscordAlertDispatchResponse>(
+    url,
+    jsonPostInit({ discord_webhook_url: discordWebhookUrl, market, lang }, signal),
+    'Pre-Market Kanban preview dispatch failed'
+  );
+}
+
+export async function fetchPreMarketBriefing(
+  market: 'US' | 'CA' = 'US',
+  lang: string = 'en',
+  forceRefresh: boolean = false,
+  signal?: AbortSignal
+): Promise<PreMarketBriefingResponse> {
+  const url = `${getApiBaseUrl()}/api/pre-market/briefing?market=${market}&lang=${lang}&use_live=true&force_refresh=${forceRefresh}`;
+  return requestJson<PreMarketBriefingResponse>(url, { signal, cache: 'no-store' }, 'Fetch Pre-Market Kanban briefing failed');
 }

@@ -29,11 +29,12 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.gzip import GZipMiddleware
 from sqlmodel import Session, select, func
 from backend.config import settings
 from backend.database import init_db, engine
 from backend.models.db_models import RecommendationSnapshotDB
-from backend.routers import macro, stock, debate, watchlist, alerts, portfolio, backtest, push_alerts, valuation_settings, news_portfolio, too_busy
+from backend.routers import macro, stock, debate, watchlist, alerts, portfolio, backtest, push_alerts, valuation_settings, news_portfolio, too_busy, pre_market
 
 # Configure logging format for production and development debugging
 logging.basicConfig(
@@ -126,6 +127,9 @@ app = FastAPI(
     lifespan=lifespan
 )
 
+# Enable GZip compression (~85-90% wire reduction on JSON payloads >= 1 KB)
+app.add_middleware(GZipMiddleware, minimum_size=1000)
+
 # Enable CORS middleware to allow cross-origin requests from web frontend
 app.add_middleware(
     CORSMiddleware,
@@ -147,6 +151,7 @@ app.include_router(push_alerts.router)
 app.include_router(valuation_settings.router)
 app.include_router(news_portfolio.router)
 app.include_router(too_busy.router)
+app.include_router(pre_market.router)
 
 @app.get("/api/health")
 def health_check():
@@ -156,6 +161,17 @@ def health_check():
         "service": settings.APP_NAME,
         "version": "1.0.0",
         "env": settings.ENV
+    }
+
+
+@app.get("/api/health/diagnostics")
+def health_diagnostics():
+    """Live Resilience Telemetry: Bounded Cache hit-rates, LRU bounds, and Circuit-Breaker states."""
+    from backend.core.resilience import get_system_diagnostics
+    return {
+        "status": "ok",
+        "service": settings.APP_NAME,
+        "diagnostics": get_system_diagnostics(),
     }
 
 if __name__ == "__main__":

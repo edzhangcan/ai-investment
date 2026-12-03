@@ -18,9 +18,11 @@ from typing import Dict, Any, List, Optional
 
 logger = logging.getLogger("NewsClient")
 
-# In-memory TTL Cache Store (15-minute TTL) guarded by RLock
+# In-memory TTL Cache Store (15-minute TTL, bounded max 256 keys) guarded by RLock
 _NEWS_LOCK = threading.RLock()
 _NEWS_CACHE: Dict[str, Dict[str, Any]] = {}
+_NEWS_CACHE_EPOCH: int = 0
+_NEWS_CACHE_MAX_SIZE: int = 256
 CACHE_TTL_SECONDS = 900  # 15 minutes
 
 # News Recency & Retention Guardrails
@@ -695,12 +697,22 @@ class NewsClient:
         return None
 
     @staticmethod
-    def _set_cache(key: str, data: List[Dict[str, Any]]):
+    def get_cache_epoch() -> int:
         with _NEWS_LOCK:
+            return _NEWS_CACHE_EPOCH
+
+    @staticmethod
+    def _set_cache(key: str, data: List[Dict[str, Any]]):
+        global _NEWS_CACHE_EPOCH
+        with _NEWS_LOCK:
+            if key not in _NEWS_CACHE and len(_NEWS_CACHE) >= _NEWS_CACHE_MAX_SIZE:
+                oldest_key = min(_NEWS_CACHE.items(), key=lambda kv: kv[1].get("timestamp", 0.0))[0]
+                _NEWS_CACHE.pop(oldest_key, None)
             _NEWS_CACHE[key] = {
                 "timestamp": time.time(),
                 "data": data
             }
+            _NEWS_CACHE_EPOCH += 1
 
     @classmethod
     def classify_credibility_tier(cls, source_name: str) -> str:

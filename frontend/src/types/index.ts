@@ -871,6 +871,10 @@ export interface PushAlertConfigResponse {
   eod_kanban_mode?: 'DAILY_1550' | 'CHANGE_ONLY' | string;
   eod_kanban_market?: 'US' | 'CA' | 'BOTH' | string;
   last_eod_regime_hash?: string | null;
+  enable_premarket_alerts?: boolean;
+  premarket_mode?: 'DAILY_0920' | 'HIGH_RISK_ONLY' | string;
+  premarket_market?: 'US' | 'CA' | 'BOTH' | string;
+  last_premarket_dispatch_date?: string | null;
   status?: string;
 }
 
@@ -1224,6 +1228,16 @@ export interface TooBusyRegimeResponse {
     implied_ndx_open: number;
     implied_tqqq_gap_pct: number;
     implied_sqqq_gap_pct: number;
+    tqqq_regular_close?: number | null;
+    tqqq_extended_price?: number | null;
+    tqqq_extended_change_pct?: number | null;
+    vix_live?: number | null;
+    vxn_live?: number | null;
+    posture_code?: string;
+    posture_badge_en?: string;
+    posture_badge_zh?: string;
+    rail_status_en?: string;
+    rail_status_zh?: string;
     squeeze_warning_active: boolean;
     warning_en: string;
     warning_zh: string;
@@ -1348,6 +1362,16 @@ export interface TooBusyDailyAdviceResponse {
     implied_ndx_open: number;
     implied_tqqq_gap_pct: number;
     implied_sqqq_gap_pct: number;
+    tqqq_regular_close?: number | null;
+    tqqq_extended_price?: number | null;
+    tqqq_extended_change_pct?: number | null;
+    vix_live?: number | null;
+    vxn_live?: number | null;
+    posture_code?: string;
+    posture_badge_en?: string;
+    posture_badge_zh?: string;
+    rail_status_en?: string;
+    rail_status_zh?: string;
     squeeze_warning_active: boolean;
     warning_en: string;
     warning_zh: string;
@@ -1402,4 +1426,206 @@ export interface TooBusyBacktestResponse {
   }>;
   audit_disclosure_en: string;
   audit_disclosure_zh: string;
+}
+
+
+export interface GlobalMarketQuote {
+  symbol: string;
+  name_en: string;
+  name_zh: string;
+  category: string;
+  weight: number;
+  price: number;
+  prev_close: number;
+  change_pct: number;
+  change_pts: number;
+  is_live: boolean;
+}
+
+export interface PreMarketTemperatureFactor {
+  key: string;
+  weight_pct: number;
+  score: number;
+  label_en: string;
+  label_zh: string;
+  summary_en: string;
+  summary_zh: string;
+}
+
+export interface PreMarketTemperature {
+  score: number;
+  state: 'FREEZE' | 'COOL' | 'NEUTRAL' | 'WARM' | 'HOT' | string;
+  label_en: string;
+  label_zh: string;
+  factors: PreMarketTemperatureFactor[];
+}
+
+export interface PreMarketStandDown {
+  level: 'NORMAL' | 'ELEVATED_CAUTION' | 'STAND_DOWN' | string;
+  is_opex: boolean;
+  is_triple_witching: boolean;
+  reasons_en: string[];
+  reasons_zh: string[];
+}
+
+export interface PreMarketThesis {
+  bias_en: string;
+  bias_zh: string;
+  overnight_narrative_en: string;
+  overnight_narrative_zh: string;
+  confirming_levels_en: string;
+  confirming_levels_zh: string;
+  invalidation_rule_en: string;
+  invalidation_rule_zh: string;
+  clearing_range_note_en: string;
+  clearing_range_note_zh: string;
+}
+
+export interface PreMarketAssetRange {
+  symbol: string;
+  company_name: string;
+  is_leveraged_index: boolean;
+  currency: string;
+  prior_close: number;
+  after_hours_price: number | null;
+  after_hours_change_pct: number;
+  pre_market_price: number | null;
+  pre_market_change_pct: number;
+  ref_price: number;
+  overnight_gap_pct: number;
+  gap_sigma: number;
+  em_1sigma_pct: number;
+  stress_low: number;
+  expected_low: number;
+  expected_high: number;
+  stretch_high: number;
+  atr_14: number;
+  rvol_20_pct: number;
+  prior_day_high: number | null;
+  prior_day_low: number | null;
+  pre_market_high: number | null;
+  pre_market_low: number | null;
+  vah: number | null;
+  poc: number | null;
+  val: number | null;
+  vwap_5d: number | null;
+  sma_50: number | null;
+  sma_200: number | null;
+  buy_in_price: number | null;
+  shares_held: number | null;
+  unrealized_pnl_pct: number | null;
+  falsification_floor: number | null;
+  target_sell_price: number | null;
+  next_earnings_date: string | null;
+  days_to_earnings: number | null;
+  status_flag:
+    | 'FLOOR_THREAT'
+    | 'EARNINGS_HOT_ZONE'
+    | 'CHASE_TRAP'
+    | 'GAP_DOWN_SHOCK'
+    | 'PROFIT_TARGET_TEST'
+    | 'NORMAL_RANGE'
+    | string;
+  status_label_en: string;
+  status_label_zh: string;
+  is_live: boolean;
+}
+
+export interface SessionSliceBox {
+  high: number | null;
+  low: number | null;
+  open: number | null;
+  close: number | null;
+  change_pct: number;
+  bar_count: number;
+}
+
+export interface SessionSliceSummary {
+  asia: SessionSliceBox;
+  europe: SessionSliceBox;
+  us_pre: SessionSliceBox;
+  sweep_status: string;
+  sweep_label_en: string;
+  sweep_label_zh: string;
+  volume_profile: {
+    vah: number | null;
+    poc: number | null;
+    val: number | null;
+    vwap_5d: number | null;
+  };
+  overnight_high: number | null;
+  overnight_low: number | null;
+  prior_cash_close: number | null;
+}
+
+export interface PreMarketCalendarEvent {
+  title: string;
+  country: string;
+  impact: string;
+  date_et: string;
+  time_et: string;
+  forecast: string;
+  previous: string;
+  is_today: boolean;
+  is_high_risk_event: boolean;
+}
+
+export interface PreMarketBriefingResponse {
+  market: 'US' | 'CA' | string;
+  lang: string;
+  primary_etf: string;
+  data_source: string;
+  calendar_source: string;
+  failed_symbols: string[];
+  generated_at_et: string;
+  session_clock: {
+    phase: string;
+    current_time_et: string;
+    date_et: string;
+    is_holiday: boolean;
+    label_en: string;
+    label_zh: string;
+  };
+  temperature: PreMarketTemperature;
+  stand_down: PreMarketStandDown;
+  daily_thesis: PreMarketThesis;
+  risks: Array<{
+    severity: string;
+    symbol: string;
+    title_en: string;
+    title_zh: string;
+    detail_en: string;
+    detail_zh: string;
+  }>;
+  opportunities: Array<{
+    symbol: string;
+    title_en: string;
+    title_zh: string;
+    detail_en: string;
+    detail_zh: string;
+  }>;
+  asset_ranges: PreMarketAssetRange[];
+  holdings_count: number;
+  global_markets: {
+    asia: GlobalMarketQuote[];
+    europe: GlobalMarketQuote[];
+    cross_assets: GlobalMarketQuote[];
+  };
+  nq_sessions: SessionSliceSummary;
+  calendar_events: PreMarketCalendarEvent[];
+  overnight_news: Array<{
+    title: string;
+    source: string;
+    url: string;
+    published_at: string;
+    symbol: string;
+    sentiment: string;
+  }>;
+  eod_regime_hint: {
+    regime_code?: string;
+    regime_label_en?: string;
+    regime_label_zh?: string;
+    target_long_pct?: number;
+    target_cash_pct?: number;
+  } | null;
 }
