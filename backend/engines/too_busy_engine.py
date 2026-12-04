@@ -35,10 +35,10 @@ logger = logging.getLogger(__name__)
 _ENGINE_LOCK = threading.Lock()
 _NDX_LIVE_CACHE: Dict[str, Any] = {"timestamp": 0.0, "bars": [], "is_live_source": False}
 _NDX_OFFLINE_CACHE: List[Tuple[str, float]] = []
-from backend.core.resilience import BoundedTTLCache, fetch_json_resilient
+from backend.core.resilience import BoundedTTLCache, create_ttl_cache, fetch_json_resilient
 
-_ETF_PRICE_CACHE: BoundedTTLCache[str, float] = BoundedTTLCache("toobusy_etf_prices", max_size=64, default_ttl=30.0)
-_FUTURES_GAP_CACHE: BoundedTTLCache[str, Dict[str, Any]] = BoundedTTLCache("toobusy_futures_gap", max_size=16, default_ttl=30.0)
+_ETF_PRICE_CACHE: BoundedTTLCache[str, float] = create_ttl_cache("toobusy_etf_prices", max_size=64, default_ttl=30.0)
+_FUTURES_GAP_CACHE: BoundedTTLCache[str, Dict[str, Any]] = create_ttl_cache("toobusy_futures_gap", max_size=16, default_ttl=30.0)
 _MARKET_NEWS_CACHE: Dict[str, Any] = {"timestamp": 0.0, "items": []}
 
 _LIVE_PRICE_TTL_SECONDS = 30.0

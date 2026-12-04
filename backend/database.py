@@ -1,45 +1,91 @@
 """
 ==============================================================================
-SQLite & SQLModel Database Layer (Write-Ahead Logging / Connection Pool)
+Dual-Dialect SQLModel Database Layer (SQLite WAL + PostgreSQL Pooling — PL-745.3)
 ==============================================================================
-Developer Guide for Beginners:
-------------------------------------------------------------------------------
-1. SQLModel:
-   - SQLModel combines SQLAlchemy (Python's leading ORM) and Pydantic (data validation).
-   - Python classes defined in `db_models.py` map directly to database tables.
-
-2. SQLite & WAL Mode (Write-Ahead Logging):
-   - By default, SQLite locks the entire database during writes.
-   - Enabling PRAGMA `journal_mode=WAL` allows concurrent readers and writers to operate
-     simultaneously without blocking HTTP API requests.
-   - PRAGMA `busy_timeout=60000` instructs SQLite to wait up to 60 seconds for lock release
-     before throwing a "Database Locked" exception.
+Supports:
+  1. Local SQLite WAL mode (`journal_mode=WAL`, `busy_timeout=60000`, `synchronous=NORMAL`)
+     via `check_same_thread=False` (registered strictly on SQLite engines).
+  2. Cloud PostgreSQL (`DATABASE_URL=postgresql+psycopg://...`) with QueuePool
+     (`pool_pre_ping=True`, `pool_size`, `max_overflow`, `pool_recycle`).
+  3. Dialect-agnostic idempotent schema migrations via `sqlalchemy.inspect`.
 ==============================================================================
 """
 
+from __future__ import annotations
+
 import os
+from typing import Any, Dict, Optional
 from sqlmodel import SQLModel, create_engine, Session
-from sqlalchemy import event, text
+from sqlalchemy import event, inspect, text
 from backend.config import settings
+from backend.core.resilience import register_diagnostics_provider
 
 # Step 1: Define SQLite File Path and Database URL
 DB_FILE = os.getenv("DB_FILE") or os.path.join(os.path.dirname(__file__), "investment_platform.db")
 DATABASE_URL = os.getenv("DATABASE_URL") or f"sqlite:///{DB_FILE}"
 
-# Step 2: Create SQLModel Engine Instance
-# check_same_thread=False allows FastAPI multi-threaded requests to use the same engine instance.
-engine = create_engine(
-    DATABASE_URL,
-    echo=settings.SQL_ECHO,
-    connect_args={"check_same_thread": False, "timeout": 30}
-)
 
-def ensure_schema_migrations() -> None:
+def _set_sqlite_pragma(dbapi_connection: Any, connection_record: Any) -> None:
+    """Enforce WAL mode, 60s busy timeout, and NORMAL synchronous mode on SQLite connections."""
+    cursor = dbapi_connection.cursor()
+    cursor.execute("PRAGMA journal_mode=WAL")
+    cursor.execute("PRAGMA busy_timeout=60000")
+    cursor.execute("PRAGMA synchronous=NORMAL")
+    cursor.close()
+
+
+def build_db_engine(database_url: str, sql_echo: bool = False):
     """
-    Idempotent SQLite schema migration runner.
-    Uses PRAGMA table_info to inspect existing columns and safely appends
-    new columns via ALTER TABLE without destroying data or throwing errors.
+    Create a SQLModel/SQLAlchemy engine tailored to either SQLite or PostgreSQL.
+    Never attaches SQLite-only connect_args or PRAGMA listeners to non-SQLite URLs.
     """
+    url_lower = (database_url or "").strip().lower()
+    if url_lower.startswith("sqlite"):
+        eng = create_engine(
+            database_url,
+            echo=sql_echo,
+            connect_args={"check_same_thread": False, "timeout": 30},
+        )
+        event.listen(eng, "connect", _set_sqlite_pragma)
+        return eng
+
+    return create_engine(
+        database_url,
+        echo=sql_echo,
+        pool_pre_ping=True,
+        pool_size=settings.DB_POOL_SIZE,
+        max_overflow=settings.DB_MAX_OVERFLOW,
+        pool_recycle=settings.DB_POOL_RECYCLE_SEC,
+    )
+
+
+def _normalize_column_ddl(table_name: str, col_name: str, col_type: str, dialect_name: str) -> str:
+    """Translate SQLite-oriented column DDL snippets into dialect-safe DDL."""
+    if dialect_name != "postgresql":
+        return col_type
+    upper = col_type.strip().upper()
+    if upper == "REAL":
+        return "DOUBLE PRECISION"
+    if upper == "TIMESTAMP":
+        return "TIMESTAMP WITH TIME ZONE"
+    if upper.startswith("INTEGER DEFAULT 1") and (col_name.startswith("enable_") or table_name == "push_alert_configs"):
+        return "BOOLEAN DEFAULT TRUE"
+    if upper.startswith("INTEGER DEFAULT 0") and (col_name.startswith("enable_") or table_name == "push_alert_configs"):
+        return "BOOLEAN DEFAULT FALSE"
+    return col_type
+
+
+engine = build_db_engine(DATABASE_URL, sql_echo=settings.SQL_ECHO)
+
+
+def ensure_schema_migrations(target_engine: Optional[Any] = None) -> None:
+    """
+    Dialect-agnostic idempotent schema migration runner.
+    Uses `sqlalchemy.inspect` to inspect existing columns and safely appends
+    missing columns via ALTER TABLE without destroying data.
+    """
+    eng = target_engine or engine
+    dialect_name = eng.dialect.name
     migrations = [
         ("user_watchlists", "target_sell_price", "REAL"),
         ("user_watchlists", "bucket", "TEXT DEFAULT 'WATCHLIST'"),
@@ -68,47 +114,49 @@ def ensure_schema_migrations() -> None:
         ("push_alert_configs", "premarket_market", "TEXT DEFAULT 'US'"),
         ("push_alert_configs", "last_premarket_dispatch_date", "TEXT"),
     ]
-    with engine.begin() as conn:
+    with eng.begin() as conn:
+        inspector = inspect(conn)
+        table_cols_cache: Dict[str, set[str]] = {}
         for table_name, col_name, col_type in migrations:
             try:
-                res = conn.execute(text(f"PRAGMA table_info({table_name})")).fetchall()
-                existing_cols = {row[1] for row in res}
+                if table_name not in table_cols_cache:
+                    if not inspector.has_table(table_name):
+                        table_cols_cache[table_name] = set()
+                    else:
+                        table_cols_cache[table_name] = {c["name"] for c in inspector.get_columns(table_name)}
+                existing_cols = table_cols_cache[table_name]
                 if existing_cols and col_name not in existing_cols:
-                    conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_type}"))
+                    ddl_type = _normalize_column_ddl(table_name, col_name, col_type, dialect_name)
+                    conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {ddl_type}"))
+                    existing_cols.add(col_name)
             except Exception:
                 pass
         try:
-            # Backfill any null or empty bucket to WATCHLIST for existing data
             conn.execute(text("UPDATE user_watchlists SET bucket = 'WATCHLIST' WHERE bucket IS NULL OR bucket = ''"))
         except Exception:
             pass
 
+
 def init_db():
-    """
-    Creates database schema and tables if they do not exist.
-    Registers all models imported from `backend.models.db_models`.
-    """
+    """Creates database schema and tables if they do not exist, then runs idempotent migrations."""
     from backend.models import db_models  # Import registers SQLModel metadata
     SQLModel.metadata.create_all(engine)
-    ensure_schema_migrations()
+    ensure_schema_migrations(engine)
+
 
 def get_session():
-    """
-    FastAPI Dependency Generator:
-    Yields a database session context for FastAPI route endpoints,
-    ensuring connections are cleanly returned to the pool after each request.
-    """
+    """FastAPI dependency yielding a SQLModel Session."""
     with Session(engine) as session:
         yield session
 
-@event.listens_for(engine, "connect")
-def set_sqlite_pragma(dbapi_connection, connection_record):
-    """
-    SQLite Connection Pragmas Listener:
-    Enforces WAL mode, 60s busy timeout, and NORMAL synchronous mode on every new connection.
-    """
-    cursor = dbapi_connection.cursor()
-    cursor.execute("PRAGMA journal_mode=WAL")
-    cursor.execute("PRAGMA busy_timeout=60000")
-    cursor.execute("PRAGMA synchronous=NORMAL")
-    cursor.close()
+
+def get_db_diagnostics() -> Dict[str, Any]:
+    """Return sanitized database dialect & pool telemetry (never exposes credentials/URLs)."""
+    return {
+        "dialect": engine.dialect.name,
+        "pool_class": engine.pool.__class__.__name__,
+        "pool_pre_ping": bool(getattr(engine.pool, "_pre_ping", False)),
+    }
+
+
+register_diagnostics_provider("database", get_db_diagnostics)

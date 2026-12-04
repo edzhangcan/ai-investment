@@ -36,15 +36,22 @@ BROWSER_USER_AGENT = (
 )
 
 _REGISTRY_LOCK = threading.RLock()
-_CACHE_REGISTRY: Dict[str, "BoundedTTLCache[Any, Any]"] = {}
+_CACHE_REGISTRY: Dict[str, Any] = {}
 _BREAKER_REGISTRY: Dict[str, "CircuitBreaker"] = {}
+_DIAGNOSTICS_PROVIDERS: Dict[str, Callable[[], Dict[str, Any]]] = {}
 _START_TIME = time.time()
 
 
 class BoundedTTLCache(Generic[K, V]):
     """Thread-safe bounded LRU + TTL cache with single-flight coalescing."""
 
-    def __init__(self, name: str, max_size: int = 256, default_ttl: float = 180.0):
+    def __init__(
+        self,
+        name: str,
+        max_size: int = 256,
+        default_ttl: float = 180.0,
+        register: bool = True,
+    ):
         self.name = name
         self.max_size = max(1, int(max_size))
         self.default_ttl = max(1.0, float(default_ttl))
@@ -55,8 +62,9 @@ class BoundedTTLCache(Generic[K, V]):
         self.misses = 0
         self.evictions = 0
         self.coalesced = 0
-        with _REGISTRY_LOCK:
-            _CACHE_REGISTRY[name] = self
+        if register:
+            with _REGISTRY_LOCK:
+                _CACHE_REGISTRY[name] = self
 
     def get(self, key: K, ttl_override: Optional[float] = None) -> Optional[V]:
         now = time.monotonic()
@@ -287,13 +295,70 @@ def fetch_json_resilient(
     return _do_fetch()
 
 
+def register_diagnostics_provider(name: str, provider: Callable[[], Dict[str, Any]]) -> None:
+    """Register an auxiliary subsystem diagnostics callback (e.g. prewarmer, database)."""
+    with _REGISTRY_LOCK:
+        _DIAGNOSTICS_PROVIDERS[name] = provider
+
+
+def create_ttl_cache(
+    name: str,
+    max_size: int = 256,
+    default_ttl: float = 180.0,
+    backend: Optional[str] = None,
+    redis_client: Optional[Any] = None,
+) -> Any:
+    """
+    Factory returning either BoundedTTLCache (default `memory`) or RedisTTLCache (`redis`).
+    Zero redis imports or network calls occur when CACHE_BACKEND=memory.
+    """
+    selected = (backend or "").strip().lower()
+    if not selected:
+        try:
+            from backend.config import settings
+            selected = (settings.CACHE_BACKEND or "memory").strip().lower()
+        except Exception:
+            selected = "memory"
+
+    if selected == "redis":
+        from backend.core.redis_cache import RedisTTLCache
+        try:
+            from backend.config import settings
+            redis_url = settings.REDIS_URL
+            key_prefix = settings.REDIS_KEY_PREFIX
+        except Exception:
+            redis_url = "redis://localhost:6379/0"
+            key_prefix = "prismloop:"
+        cache = RedisTTLCache(
+            name=name,
+            max_size=max_size,
+            default_ttl=default_ttl,
+            redis_client=redis_client,
+            redis_url=redis_url,
+            key_prefix=key_prefix,
+        )
+        with _REGISTRY_LOCK:
+            _CACHE_REGISTRY[name] = cache
+        return cache
+
+    return BoundedTTLCache(name=name, max_size=max_size, default_ttl=default_ttl)
+
+
 def get_system_diagnostics() -> Dict[str, Any]:
-    """Returns live cache hit-rates, bounds, and circuit-breaker health."""
+    """Returns live cache hit-rates, bounds, circuit-breaker health, and subsystem telemetry."""
     with _REGISTRY_LOCK:
         caches = [c.stats() for c in _CACHE_REGISTRY.values()]
         breakers = [b.stats() for b in _BREAKER_REGISTRY.values()]
-    return {
+        extra = {}
+        for k, fn in _DIAGNOSTICS_PROVIDERS.items():
+            try:
+                extra[k] = fn()
+            except Exception as exc:
+                extra[k] = {"error": str(exc)}
+    res: Dict[str, Any] = {
         "uptime_seconds": round(time.time() - _START_TIME, 1),
         "caches": caches,
         "circuit_breakers": breakers,
     }
+    res.update(extra)
+    return res

@@ -10,11 +10,13 @@ Developer Guide for Beginners:
 
 2. Lifespan Events (`lifespan` context manager):
    - Handles startup and shutdown logic automatically.
-   - `init_db()` creates SQLite database tables if they do not exist.
-   - `asyncio.create_task(run_universe_refresh_daemon())` launches a background worker task that refreshes stock universe recommendations every 2 hours without blocking HTTP requests.
+   - `init_db()` creates database tables if they do not exist.
+   - Launches background tasks (stock universe refresh, alert scheduler, and
+     market-hours pre-warmer) and cancels them gracefully on shutdown.
 
 3. CORS Middleware:
-   - Allows cross-origin requests from the React/Vite frontend (running on port 3000) to communicate with this FastAPI backend (running on port 8000).
+   - Allows cross-origin requests from the React/Vite frontend (running on port 3000)
+     to communicate with this FastAPI backend (running on port 8000).
 ==============================================================================
 """
 
@@ -22,7 +24,7 @@ import os
 import sys
 import logging
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 # Step 1: Ensure project root is in Python module search path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -34,13 +36,17 @@ from sqlmodel import Session, select, func
 from backend.config import settings
 from backend.database import init_db, engine
 from backend.models.db_models import RecommendationSnapshotDB
-from backend.routers import macro, stock, debate, watchlist, alerts, portfolio, backtest, push_alerts, valuation_settings, news_portfolio, too_busy, pre_market
+from backend.routers import (
+    macro, stock, debate, watchlist, alerts, portfolio, backtest,
+    push_alerts, valuation_settings, news_portfolio, too_busy, pre_market, events,
+)
 
 # Configure logging format for production and development debugging
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
 )
+
 
 def _run_universe_refresh_sync():
     """Worker function executed inside a thread pool to avoid blocking asyncio event loop."""
@@ -54,6 +60,7 @@ def _run_universe_refresh_sync():
     except Exception as e:
         logging.error(f"Error in stock universe refresh daemon thread: {e}")
 
+
 async def run_universe_refresh_daemon():
     """
     Background Async Worker Daemon:
@@ -62,8 +69,7 @@ async def run_universe_refresh_daemon():
     Non-blocking: offloads heavy synchronous calculation to asyncio.to_thread.
     """
     await asyncio.sleep(10)  # Allow uvicorn to bind port and serve initial client requests
-    
-    # Check if database already has valid snapshots on startup
+
     has_snapshots = False
     try:
         with Session(engine) as session:
@@ -83,11 +89,12 @@ async def run_universe_refresh_daemon():
         logging.info("Starting scheduled 2-Hour Stock Universe Refresh in worker thread...")
         await asyncio.to_thread(_run_universe_refresh_sync)
 
+
 async def run_alerts_scheduler_daemon():
     """
     Background Async Alert Scheduler Daemon:
     Runs every 120 seconds (2 minutes) to evaluate:
-    1. Timezone-aware EOD Kanban 15:50–15:59 ET closing-bell triggers (Mon–Fri).
+    1. Timezone-aware Pre-Market (09:20–09:29 ET) & EOD Kanban (15:50–15:59 ET) triggers (Mon–Fri).
     2. Conditional Watchlist & Holdings price triggers with 12-hour anti-spam cooldown protection.
     """
     await asyncio.sleep(45)  # Allow uvicorn, frontend bootstrap, and client connections to fully settle
@@ -101,22 +108,34 @@ async def run_alerts_scheduler_daemon():
             logging.error(f"Error in scheduled alerts daemon: {e}")
         await asyncio.sleep(120)
 
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """
     FastAPI Lifespan Manager:
     Executes database schema creation and starts background tasks on startup,
-    and handles graceful cleanup on shutdown.
+    and cancels background tasks cleanly on shutdown.
     """
-    # 1. Initialize SQLite database tables via SQLModel ORM
     init_db()
-    logging.info("SQLite database tables initialized successfully.")
-    
-    # 2. Launch non-blocking background daemon tasks in production (skip during pytest)
+    logging.info("Database tables initialized successfully.")
+
+    tasks: list[asyncio.Task] = []
     if "pytest" not in sys.modules and os.getenv("TESTING") != "true":
-        asyncio.create_task(run_universe_refresh_daemon())
-        asyncio.create_task(run_alerts_scheduler_daemon())
-    yield
+        tasks.append(asyncio.create_task(run_universe_refresh_daemon()))
+        tasks.append(asyncio.create_task(run_alerts_scheduler_daemon()))
+        if settings.ENABLE_MARKET_PREWARMER:
+            from backend.services.market_prewarmer import market_prewarmer
+            tasks.append(asyncio.create_task(market_prewarmer.run_forever()))
+
+    try:
+        yield
+    finally:
+        for t in tasks:
+            t.cancel()
+        for t in tasks:
+            with suppress(asyncio.CancelledError):
+                await t
+
 
 # Create FastAPI application instance
 app = FastAPI(
@@ -152,6 +171,8 @@ app.include_router(valuation_settings.router)
 app.include_router(news_portfolio.router)
 app.include_router(too_busy.router)
 app.include_router(pre_market.router)
+app.include_router(events.router)
+
 
 @app.get("/api/health")
 def health_check():
@@ -166,7 +187,7 @@ def health_check():
 
 @app.get("/api/health/diagnostics")
 def health_diagnostics():
-    """Live Resilience Telemetry: Bounded Cache hit-rates, LRU bounds, and Circuit-Breaker states."""
+    """Live Resilience Telemetry: Bounded Cache hit-rates, Circuit-Breakers, Pre-Warmer & DB Pool."""
     from backend.core.resilience import get_system_diagnostics
     return {
         "status": "ok",
@@ -174,7 +195,7 @@ def health_diagnostics():
         "diagnostics": get_system_diagnostics(),
     }
 
+
 if __name__ == "__main__":
     import uvicorn
-    # Start Uvicorn ASGI Web Server locally on port 8000
     uvicorn.run("backend.main:app", host="0.0.0.0", port=8000, reload=True)
