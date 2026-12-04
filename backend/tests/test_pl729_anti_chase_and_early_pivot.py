@@ -6,7 +6,7 @@ Grounded in the empirical CELH and FOUR 12-day historical post-mortem.
 """
 
 import pytest
-import pandas as pd
+from backend.tests.test_helpers import generate_business_dates, series_from_columns
 from typing import Dict, Any
 
 from backend.services.alert_engine import PriceAlertEngine
@@ -34,18 +34,15 @@ def test_early_right_side_pivot_below_200d_sma():
         36.99, 37.72, 38.12, 39.25, 40.03
     ]
 
-    dates = pd.date_range(end="2026-10-30", periods=len(prices), freq="B").strftime("%Y-%m-%d").tolist()
+    dates = generate_business_dates("2026-10-30", len(prices))
     vols = [2_500_000] * len(prices)
     # Volume accumulation on the turn
     vols[-4:] = [3_000_000, 3_500_000, 4_000_000, 4_500_000]
 
-    df = pd.DataFrame({
-        "date": dates,
-        "close": prices,
-        "high": [p * 1.015 for p in prices],
-        "low": [p * 0.985 for p in prices],
-        "volume": vols
-    })
+    df = series_from_columns(
+        prices, vols, dates=dates,
+        highs=[p * 1.015 for p in prices], lows=[p * 0.985 for p in prices],
+    )
 
     trend_eval = PriceAlertEngine.compute_trend_temperature(df, current_price=40.03)
 

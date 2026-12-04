@@ -1237,19 +1237,28 @@ class PriceAlertEngine:
                 _compute_transition=_compute_transition,
             )
 
-        import pandas as pd
-        if isinstance(df_ohlcv, pd.DataFrame):
+        if hasattr(df_ohlcv, "columns") and hasattr(df_ohlcv, "empty"):
             if df_ohlcv.empty:
                 return cls._empty_trend_temperature()
-            close_col = "Close" if "Close" in df_ohlcv.columns else ("close" if "close" in df_ohlcv.columns else df_ohlcv.columns[0])
-            close_series = df_ohlcv[close_col].dropna().astype(float)
-            closes_list = close_series.tolist()
-            vol_col = "Volume" if "Volume" in df_ohlcv.columns else ("volume" if "volume" in df_ohlcv.columns else None)
-            vols_list = df_ohlcv[vol_col].dropna().astype(float).tolist() if vol_col else [1000000.0] * len(closes_list)
-            high_col = "High" if "High" in df_ohlcv.columns else ("high" if "high" in df_ohlcv.columns else None)
-            low_col = "Low" if "Low" in df_ohlcv.columns else ("low" if "low" in df_ohlcv.columns else None)
-            highs_list = df_ohlcv[high_col].dropna().astype(float).tolist() if (high_col and low_col) else None
-            lows_list = df_ohlcv[low_col].dropna().astype(float).tolist() if (high_col and low_col) else None
+            cols = list(df_ohlcv.columns)
+            close_col = "Close" if "Close" in cols else ("close" if "close" in cols else cols[0])
+
+            def _extract_col(col_name: Optional[str]) -> List[float]:
+                if not col_name:
+                    return []
+                series = df_ohlcv[col_name]
+                if hasattr(series, "dropna"):
+                    series = series.dropna()
+                raw_vals = series.tolist() if hasattr(series, "tolist") else list(series)
+                return [float(v) for v in raw_vals if v is not None]
+
+            closes_list = _extract_col(close_col)
+            vol_col = "Volume" if "Volume" in cols else ("volume" if "volume" in cols else None)
+            vols_list = _extract_col(vol_col) if vol_col else [1000000.0] * len(closes_list)
+            high_col = "High" if "High" in cols else ("high" if "high" in cols else None)
+            low_col = "Low" if "Low" in cols else ("low" if "low" in cols else None)
+            highs_list = _extract_col(high_col) if (high_col and low_col) else None
+            lows_list = _extract_col(low_col) if (high_col and low_col) else None
             return cls._compute_trend_temperature_from_series(
                 closes_list,
                 vols_list,

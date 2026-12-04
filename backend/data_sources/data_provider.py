@@ -29,10 +29,12 @@ Developer Guide for Beginners:
 import logging
 import os
 import asyncio
+import urllib.parse
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, Optional, List
-import yfinance as yf
+from backend.core.resilience import fetch_json_resilient
 from backend.data_sources.company_profiles import COMPANY_PROFILES_REGISTRY
+from backend.data_sources.yahoo_direct import fetch_yahoo_quote_summary
 
 logger = logging.getLogger("DataProviderManager")
 
@@ -1205,16 +1207,12 @@ class DataProviderManager:
         driver_ret_5d_pct = 0.0
 
         def _fetch_fast_5d_ret(ticker_sym: str) -> Optional[float]:
-            import urllib.request
-            import urllib.parse
-            import json
             try:
                 encoded = urllib.parse.quote(ticker_sym)
                 url = f"https://query1.finance.yahoo.com/v8/finance/chart/{encoded}?interval=1d&range=1mo"
-                req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-                with urllib.request.urlopen(req, timeout=3) as resp:
-                    c_data = json.loads(resp.read().decode())
-                    res = c_data.get("chart", {}).get("result", [{}])[0]
+                c_data = fetch_json_resilient(url, host_key="yahoo_chart", timeout=3.0, retries=0)
+                if isinstance(c_data, dict):
+                    res = (c_data.get("chart", {}).get("result") or [{}])[0]
                     closes = res.get("indicators", {}).get("quote", [{}])[0].get("close", [])
                     valid_c = [float(c) for c in closes if c is not None and float(c) > 0]
                     if len(valid_c) >= 6:
@@ -1225,13 +1223,10 @@ class DataProviderManager:
 
         # Fetch ^VIX
         try:
-            import urllib.request
-            import json
             v_url = "https://query1.finance.yahoo.com/v8/finance/chart/%5EVIX?interval=1d&range=1mo"
-            v_req = urllib.request.Request(v_url, headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(v_req, timeout=3) as v_resp:
-                v_data = json.loads(v_resp.read().decode())
-                v_res = v_data.get("chart", {}).get("result", [{}])[0]
+            v_data = fetch_json_resilient(v_url, host_key="yahoo_chart", timeout=3.0, retries=0)
+            if isinstance(v_data, dict):
+                v_res = (v_data.get("chart", {}).get("result") or [{}])[0]
                 v_closes = v_res.get("indicators", {}).get("quote", [{}])[0].get("close", [])
                 valid_vc = [float(c) for c in v_closes if c is not None and float(c) > 0]
                 if valid_vc:
@@ -1291,20 +1286,12 @@ class DataProviderManager:
 
         # Step 0b: If query contains spaces or common company suffixes, resolve to primary equity ticker
         if " " in symbol or any(w in normalized_symbol for w in ["COMPANY", "CORP", "INC", "LTD", "COCA"]):
-            try:
-                import urllib.parse
-                import urllib.request
-                import json
-                s_url = f"https://query2.finance.yahoo.com/v1/finance/search?q={urllib.parse.quote(symbol)}&quotesCount=1&newsCount=0"
-                s_req = urllib.request.Request(s_url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"})
-                with urllib.request.urlopen(s_req, timeout=3) as s_resp:
-                    s_data = json.loads(s_resp.read().decode())
-                    if s_data.get("quotes") and len(s_data["quotes"]) > 0:
-                        resolved_cand = s_data["quotes"][0].get("symbol")
-                        if resolved_cand:
-                            normalized_symbol = resolved_cand.upper().strip()
-            except Exception as e:
-                logger.debug(f"Search ticker resolution skipped for '{symbol}': {e}")
+            s_url = f"https://query2.finance.yahoo.com/v1/finance/search?q={urllib.parse.quote(symbol)}&quotesCount=1&newsCount=0"
+            s_data = fetch_json_resilient(s_url, host_key="yahoo_search", timeout=3.0, retries=0)
+            if isinstance(s_data, dict) and s_data.get("quotes"):
+                resolved_cand = s_data["quotes"][0].get("symbol")
+                if resolved_cand:
+                    normalized_symbol = resolved_cand.upper().strip()
 
         # 0. Check real-time short-lived memory cache (TTL <= 3 minutes)
         current_time = time.time()
@@ -1326,10 +1313,7 @@ class DataProviderManager:
 
         logger.info(f"Fetching live market data for '{normalized_symbol}' via exchange candidates {candidates}")
 
-        # 2. High-Precision Real-Time Price Ingestion via Direct Exchange Feed + yfinance
-        import urllib.request
-        import json
-
+        # 2. High-Precision Real-Time Price Ingestion via Direct Yahoo v8 Chart + v10 quoteSummary
         for cand in candidates:
             try:
                 price = None
@@ -1342,16 +1326,17 @@ class DataProviderManager:
                 avg_volume_val = None
                 hist_series = None
 
-                # Step 2a: Ultra-Fast Direct Exchange Feed (Never rate-limited, sub-50ms)
+                # Step 2a: Ultra-Fast Direct Exchange Feed (sub-50ms, circuit-breaker guarded)
                 try:
-                    chart_url = f"https://query1.finance.yahoo.com/v8/finance/chart/{cand}?interval=1d&range=2y"
-                    chart_req = urllib.request.Request(
+                    chart_url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(cand)}?interval=1d&range=2y"
+                    c_data = fetch_json_resilient(
                         chart_url,
-                        headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+                        host_key="yahoo_chart",
+                        timeout=4.0,
+                        retries=1,
+                        force_refresh=force_refresh,
                     )
-                    with urllib.request.urlopen(chart_req, timeout=4) as resp:
-                        c_data = json.loads(resp.read().decode())
-                        if "chart" in c_data and "result" in c_data["chart"] and c_data["chart"]["result"]:
+                    if isinstance(c_data, dict) and "chart" in c_data and "result" in c_data["chart"] and c_data["chart"]["result"]:
                             c_res = c_data["chart"]["result"][0]
                             c_meta = c_res.get("meta", {})
                             c_quotes = c_res.get("indicators", {}).get("quote", [{}])[0]
@@ -1404,20 +1389,7 @@ class DataProviderManager:
                 except Exception as ce:
                     logger.debug(f"Direct chart feed lookup failed for {cand}: {ce}")
 
-                # Step 2b: Fallback to fast_info if direct chart didn't return price
-                ticker = None
-                info = {}
-                if not price or price <= 0:
-                    try:
-                        ticker = yf.Ticker(cand)
-                        fast_info = ticker.fast_info
-                        price = fast_info.get("lastPrice")
-                        prev_close = fast_info.get("previousClose")
-                        fifty_sma = fast_info.get("fiftyDayAverage")
-                        two_hundred_sma = fast_info.get("twoHundredDayAverage")
-                        currency = fast_info.get("currency")
-                    except Exception as fe:
-                        logger.debug(f"fast_info lookup failed for candidate {cand}: {fe}")
+                info: Dict[str, Any] = {}
 
                 # If real-time live price successfully retrieved:
                 if price is not None and float(price) > 0:
@@ -1447,7 +1419,7 @@ class DataProviderManager:
                     sector_val = None
                     industry_val = None
 
-                    # PL-731.3.1: Reuse 24-hour cached ticker.info metadata when available to avoid slow crumb scrapes every 3m
+                    # PL-731.3.1 / PL-743.2: Reuse 24-hour cached direct Yahoo v10 quoteSummary metadata (zero yfinance)
                     cached_fund = None
                     if not force_refresh:
                         with cls._LOCK:
@@ -1460,28 +1432,16 @@ class DataProviderManager:
                         shares_outstanding = cached_fund.get("shares_outstanding")
                         market_cap = cached_fund.get("market_cap")
                     else:
-                        if ticker is None:
-                            try:
-                                ticker = yf.Ticker(cand)
-                            except Exception:
-                                ticker = None
-
-                        if ticker is not None:
-                            try:
-                                fi = getattr(ticker, "fast_info", None)
-                                if fi:
-                                    shares_outstanding = fi.get("shares")
-                                    market_cap = fi.get("marketCap")
-                            except Exception:
-                                pass
-                            try:
-                                info = ticker.info or {}
-                            except Exception:
-                                info = {}
-                        else:
-                            info = {}
+                        info = fetch_yahoo_quote_summary(cand, force_refresh=force_refresh)
+                        shares_outstanding = info.get("sharesOutstanding") or info.get("impliedSharesOutstanding")
+                        market_cap = info.get("marketCap")
 
                         with cls._LOCK:
+                            if len(cls._FUNDAMENTALS_CACHE) >= 512:
+                                oldest_k = min(cls._FUNDAMENTALS_TIMESTAMPS, key=cls._FUNDAMENTALS_TIMESTAMPS.get, default=None)
+                                if oldest_k is not None:
+                                    cls._FUNDAMENTALS_CACHE.pop(oldest_k, None)
+                                    cls._FUNDAMENTALS_TIMESTAMPS.pop(oldest_k, None)
                             cls._FUNDAMENTALS_CACHE[normalized_symbol] = {
                                 "info": info,
                                 "shares_outstanding": shares_outstanding,

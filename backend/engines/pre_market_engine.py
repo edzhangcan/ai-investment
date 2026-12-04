@@ -613,15 +613,8 @@ class PreMarketEngine:
 
         def _load() -> Optional[str]:
             try:
-                import yfinance as yf
-                cal = yf.Ticker(sym).calendar
-                if isinstance(cal, dict):
-                    ed = cal.get("Earnings Date")
-                    if isinstance(ed, list) and ed:
-                        first = ed[0]
-                        return first.strftime("%Y-%m-%d") if hasattr(first, "strftime") else str(first)[:10]
-                    if ed is not None:
-                        return ed.strftime("%Y-%m-%d") if hasattr(ed, "strftime") else str(ed)[:10]
+                from backend.data_sources.yahoo_direct import fetch_yahoo_next_earnings_date
+                return fetch_yahoo_next_earnings_date(sym)
             except Exception as exc:
                 logger.debug("Earnings calendar unavailable for %s: %s", sym, exc)
             return None

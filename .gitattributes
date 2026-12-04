@@ -1,0 +1,2 @@
+# Preserve LF byte-offsets for indexed JSONL datasets
+*.jsonl -text

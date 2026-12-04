@@ -4,7 +4,7 @@ Selective Balanced Buy Zone Corridor, Right-Side Momentum Guards, and Dual-Gated
 """
 
 import pytest
-import pandas as pd
+from backend.tests.test_helpers import generate_business_dates
 from typing import Dict, Any
 
 from backend.data_sources.data_provider import DataProviderManager
@@ -27,11 +27,10 @@ def test_falling_stock_never_marked_right_side():
     prices = [95.0 + (i * 0.4) for i in range(55)] # Rising to ~117
     # Last 5 days drop sharply
     prices[-5:] = [114.0, 111.0, 108.0, 106.0, 104.0]
-    dates = pd.date_range(end="2026-11-04", periods=len(prices), freq="B").strftime("%Y-%m-%d").tolist()
+    dates = generate_business_dates("2026-11-04", len(prices))
     hist_series = [{"date": d, "close": p, "Price": p, "volume": 10_000_000} for d, p in zip(dates, prices)]
 
-    df = pd.DataFrame(hist_series)
-    trend_eval = PriceAlertEngine.compute_trend_temperature(df, current_price=104.0)
+    trend_eval = PriceAlertEngine.compute_trend_temperature(hist_series, current_price=104.0)
 
     assert trend_eval["is_recently_falling"] is True
     assert trend_eval["ret_5d_pct"] < -0.8
@@ -46,11 +45,10 @@ def test_positive_momentum_stock_confirmed_right_side():
     is properly recognized as WARM / RIGHT_SIDE.
     """
     prices = [100.0 + (i * 0.3) for i in range(60)] # Steady climb from 100 to 118
-    dates = pd.date_range(end="2026-11-04", periods=len(prices), freq="B").strftime("%Y-%m-%d").tolist()
+    dates = generate_business_dates("2026-11-04", len(prices))
     hist_series = [{"date": d, "close": p, "Price": p, "volume": 10_000_000} for d, p in zip(dates, prices)]
 
-    df = pd.DataFrame(hist_series)
-    trend_eval = PriceAlertEngine.compute_trend_temperature(df, current_price=118.0)
+    trend_eval = PriceAlertEngine.compute_trend_temperature(hist_series, current_price=118.0)
 
     assert trend_eval["is_recently_falling"] is False
     assert trend_eval["ret_5d_pct"] > 0.0
@@ -102,7 +100,7 @@ def test_falling_undervalued_stock_triggers_left_side_watch():
     # 5-day drop of -4.5%
     prices = [55.0 - (i * 0.1) for i in range(50)]
     prices[-5:] = [52.0, 50.5, 49.0, 48.0, 47.0] # Dropped from 52 to 47 (-9.6%)
-    dates = pd.date_range(end="2026-11-04", periods=len(prices), freq="B").strftime("%Y-%m-%d").tolist()
+    dates = generate_business_dates("2026-11-04", len(prices))
     hist_series = [{"date": d, "close": p, "Price": p, "volume": 5_000_000} for d, p in zip(dates, prices)]
 
     falling_value_stock = {
