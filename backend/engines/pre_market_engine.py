@@ -27,7 +27,7 @@ from typing import Dict, Any, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
-from backend.core.resilience import BoundedTTLCache, fetch_json_resilient
+from backend.core.resilience import BoundedTTLCache, create_ttl_cache, fetch_json_resilient
 
 _PM_LOCK = threading.RLock()
 _MARKET_CACHE_TTL_SECONDS = 180.0     # 3-minute live market TTL
@@ -41,7 +41,7 @@ _CALENDAR_CACHE: Dict[str, Any] = {"timestamp": 0.0, "events": [], "status": "UN
 _EARNINGS_CACHE: BoundedTTLCache[str, Optional[str]] = BoundedTTLCache(
     "premarket_earnings", max_size=128, default_ttl=_EARNINGS_CACHE_TTL_SECONDS
 )
-_BRIEFING_CACHE: BoundedTTLCache[str, Dict[str, Any]] = BoundedTTLCache(
+_BRIEFING_CACHE: BoundedTTLCache[str, Dict[str, Any]] = create_ttl_cache(
     "premarket_briefing", max_size=16, default_ttl=90.0
 )
 _BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
@@ -613,15 +613,8 @@ class PreMarketEngine:
 
         def _load() -> Optional[str]:
             try:
-                import yfinance as yf
-                cal = yf.Ticker(sym).calendar
-                if isinstance(cal, dict):
-                    ed = cal.get("Earnings Date")
-                    if isinstance(ed, list) and ed:
-                        first = ed[0]
-                        return first.strftime("%Y-%m-%d") if hasattr(first, "strftime") else str(first)[:10]
-                    if ed is not None:
-                        return ed.strftime("%Y-%m-%d") if hasattr(ed, "strftime") else str(ed)[:10]
+                from backend.data_sources.yahoo_direct import fetch_yahoo_next_earnings_date
+                return fetch_yahoo_next_earnings_date(sym)
             except Exception as exc:
                 logger.debug("Earnings calendar unavailable for %s: %s", sym, exc)
             return None

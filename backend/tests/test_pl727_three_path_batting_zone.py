@@ -5,7 +5,7 @@ Bottom Reversals, 5-Day State Transitions & Staged Pilot Tranche Sizing.
 """
 
 import pytest
-import pandas as pd
+from backend.tests.test_helpers import generate_business_dates, series_from_columns
 from typing import Dict, Any
 
 from backend.data_sources.data_provider import DataProviderManager
@@ -27,16 +27,13 @@ def test_path_a_trend_continuation_warm_and_hot():
     is_right_side is True, and right_side_path == 'TREND_CONTINUATION'.
     """
     prices = [100.0 + (i * 0.4) for i in range(60)] # Steady climb from 100 to 123.6
-    dates = pd.date_range(end="2026-11-10", periods=len(prices), freq="B").strftime("%Y-%m-%d").tolist()
+    dates = generate_business_dates("2026-11-10", len(prices))
     vols = [10_000_000] * len(prices)
 
-    df = pd.DataFrame({
-        "date": dates,
-        "close": prices,
-        "high": [p * 1.01 for p in prices],
-        "low": [p * 0.99 for p in prices],
-        "volume": vols
-    })
+    df = series_from_columns(
+        prices, vols, dates=dates,
+        highs=[p * 1.01 for p in prices], lows=[p * 0.99 for p in prices],
+    )
 
     trend_eval = PriceAlertEngine.compute_trend_temperature(df, current_price=123.6)
 
@@ -77,7 +74,7 @@ def test_path_b_support_bounce_solves_pullback_catch22_in_buy_zone():
     prices.append(139.7)
     prices.append(140.8)
 
-    dates = pd.date_range(end="2026-11-10", periods=len(prices), freq="B").strftime("%Y-%m-%d").tolist()
+    dates = generate_business_dates("2026-11-10", len(prices))
     vols = [10_000_000] * len(prices)
     # Institutional accumulation volume on the 3-day bounce
     vols[-3:] = [25_000_000, 28_000_000, 30_000_000]
@@ -85,13 +82,10 @@ def test_path_b_support_bounce_solves_pullback_catch22_in_buy_zone():
     for k in range(4, 11):
         vols[-k] = 6_000_000
 
-    df = pd.DataFrame({
-        "date": dates,
-        "close": prices,
-        "high": [p * 1.01 for p in prices],
-        "low": [p * 0.99 for p in prices],
-        "volume": vols
-    })
+    df = series_from_columns(
+        prices, vols, dates=dates,
+        highs=[p * 1.01 for p in prices], lows=[p * 0.99 for p in prices],
+    )
 
     trend_eval = PriceAlertEngine.compute_trend_temperature(df, current_price=140.8)
 
@@ -164,20 +158,17 @@ def test_path_c_bottom_reversal_pocket_pivot_below_50d_sma():
     # 5 days bottom reversal rally: 48.8, 49.6, 50.4, 51.2, 52.0
     prices += [48.8, 49.6, 50.4, 51.2, 52.0]
 
-    dates = pd.date_range(end="2026-11-10", periods=len(prices), freq="B").strftime("%Y-%m-%d").tolist()
+    dates = generate_business_dates("2026-11-10", len(prices))
     vols = [10_000_000] * len(prices)
     # Heavy accumulation volume on the bottom reversal
     vols[-5:] = [18_000_000, 20_000_000, 22_000_000, 25_000_000, 30_000_000]
     for k in range(6, 16):
         vols[-k] = 4_000_000
 
-    df = pd.DataFrame({
-        "date": dates,
-        "close": prices,
-        "high": [p * 1.01 for p in prices],
-        "low": [p * 0.99 for p in prices],
-        "volume": vols
-    })
+    df = series_from_columns(
+        prices, vols, dates=dates,
+        highs=[p * 1.01 for p in prices], lows=[p * 0.99 for p in prices],
+    )
 
     trend_eval = PriceAlertEngine.compute_trend_temperature(df, current_price=52.0)
 
@@ -236,15 +227,12 @@ def test_falling_knife_and_unconfirmed_bounce_still_blocked():
     # Case A: Pullback still falling (no turn confirmation)
     prices_falling = [100.0 + (i * 0.3) for i in range(180)] # up to 154
     prices_falling += [154.0 - (i * 1.5) for i in range(1, 15)] # down to 133
-    dates = pd.date_range(end="2026-11-10", periods=len(prices_falling), freq="B").strftime("%Y-%m-%d").tolist()
+    dates = generate_business_dates("2026-11-10", len(prices_falling))
 
-    df_falling = pd.DataFrame({
-        "date": dates,
-        "close": prices_falling,
-        "high": [p * 1.01 for p in prices_falling],
-        "low": [p * 0.99 for p in prices_falling],
-        "volume": [10_000_000] * len(prices_falling)
-    })
+    df_falling = series_from_columns(
+        prices_falling, [10_000_000] * len(prices_falling), dates=dates,
+        highs=[p * 1.01 for p in prices_falling], lows=[p * 0.99 for p in prices_falling],
+    )
     eval_falling = PriceAlertEngine.compute_trend_temperature(df_falling, current_price=prices_falling[-1])
     assert eval_falling["is_right_side"] is False
     assert eval_falling["hitting_zone"] == "LEFT_SIDE"
@@ -259,13 +247,11 @@ def test_falling_knife_and_unconfirmed_bounce_still_blocked():
     # Heavy distribution volume
     vols_dist[-5:-2] = [28_000_000, 30_000_000, 25_000_000]
 
-    df_dist = pd.DataFrame({
-        "date": pd.date_range(end="2026-11-10", periods=len(prices_dist), freq="B").strftime("%Y-%m-%d").tolist(),
-        "close": prices_dist,
-        "high": [p * 1.01 for p in prices_dist],
-        "low": [p * 0.99 for p in prices_dist],
-        "volume": vols_dist
-    })
+    df_dist = series_from_columns(
+        prices_dist, vols_dist,
+        dates=generate_business_dates("2026-11-10", len(prices_dist)),
+        highs=[p * 1.01 for p in prices_dist], lows=[p * 0.99 for p in prices_dist],
+    )
     eval_dist = PriceAlertEngine.compute_trend_temperature(df_dist, current_price=143.0)
     assert eval_dist["is_right_side"] is False
     assert eval_dist["hitting_zone"] == "LEFT_SIDE"
@@ -293,19 +279,16 @@ def test_5d_marginal_state_transition_detection():
     prices.append(139.7)
     prices.append(140.8)
 
-    dates = pd.date_range(end="2026-11-10", periods=len(prices), freq="B").strftime("%Y-%m-%d").tolist()
+    dates = generate_business_dates("2026-11-10", len(prices))
     vols = [10_000_000] * len(prices)
     vols[-3:] = [25_000_000, 28_000_000, 30_000_000]
     for k in range(4, 11):
         vols[-k] = 6_000_000
 
-    df = pd.DataFrame({
-        "date": dates,
-        "close": prices,
-        "high": [p * 1.01 for p in prices],
-        "low": [p * 0.99 for p in prices],
-        "volume": vols
-    })
+    df = series_from_columns(
+        prices, vols, dates=dates,
+        highs=[p * 1.01 for p in prices], lows=[p * 0.99 for p in prices],
+    )
 
     trend_eval = PriceAlertEngine.compute_trend_temperature(df, current_price=140.8)
 

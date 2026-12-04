@@ -10,7 +10,7 @@ Verification & Regression Suite for PL-731:
 import inspect
 import time
 from pathlib import Path
-import pandas as pd
+from backend.tests.test_helpers import MiniDataFrame
 
 from backend.config import settings
 from backend.models.db_models import UserWatchlistDB
@@ -54,7 +54,13 @@ def test_active_holding_days_computed_correctly_without_timezone_error():
 def test_compute_trend_temperature_list_vs_dataframe_parity_and_speed():
     """List fast-path must match DataFrame output identically and execute in < 10ms."""
     hist_list = _build_synthetic_ohlcv(250)
-    df = pd.DataFrame(hist_list)
+    df = MiniDataFrame({
+        "date": [r["date"] for r in hist_list],
+        "close": [r["close"] for r in hist_list],
+        "high": [r["high"] for r in hist_list],
+        "low": [r["low"] for r in hist_list],
+        "volume": [r["volume"] for r in hist_list],
+    })
     curr_p = hist_list[-1]["close"]
 
     res_df = PriceAlertEngine.compute_trend_temperature(df, current_price=curr_p)

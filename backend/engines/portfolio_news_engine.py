@@ -37,9 +37,9 @@ from backend.engines.pricing_engine import PricingEngine
 from backend.services.alert_engine import PriceAlertEngine
 from backend.config import settings
 
-from backend.core.resilience import BoundedTTLCache
+from backend.core.resilience import BoundedTTLCache, create_ttl_cache
 logger = logging.getLogger("PortfolioNewsEngine")
-_PORTFOLIO_NEWS_CACHE: BoundedTTLCache[str, Dict[str, Any]] = BoundedTTLCache(
+_PORTFOLIO_NEWS_CACHE: BoundedTTLCache[str, Dict[str, Any]] = create_ttl_cache(
     "portfolio_news_briefing", max_size=24, default_ttl=120.0
 )
 

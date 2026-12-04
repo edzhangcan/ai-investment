@@ -13,12 +13,33 @@ export default defineConfig({
     chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {
-        manualChunks: {
-          'vendor-react': ['react', 'react-dom'],
-          'vendor-icons': ['lucide-react'],
-          'vendor-charts': ['recharts']
+        manualChunks(id) {
+          if (id.includes('node_modules')) {
+            if (
+              id.includes('/react/') ||
+              id.includes('\\react\\') ||
+              id.includes('/react-dom/') ||
+              id.includes('\\react-dom\\') ||
+              id.includes('/scheduler/') ||
+              id.includes('\\scheduler\\')
+            ) {
+              return 'vendor-react';
+            }
+            if (id.includes('lucide-react')) {
+              return 'vendor-icons';
+            }
+            if (
+              id.includes('recharts') ||
+              id.includes('d3-') ||
+              id.includes('victory-vendor') ||
+              id.includes('internmap') ||
+              id.includes('delaunator') ||
+              id.includes('robust-predicates')
+            ) {
+              return 'vendor-charts';
+            }
+          }
         }
-
       }
     }
   }

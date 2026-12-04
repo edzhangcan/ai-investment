@@ -1,0 +1,5 @@
+# Optional Cloud Scale-Out Dependencies (PL-745.2 / PL-745.3)
+# Local single-node execution only requires backend/requirements.txt.
+-r requirements.txt
+redis>=5.0.0
+psycopg[binary]>=3.1.0

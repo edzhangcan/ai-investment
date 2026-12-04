@@ -5,7 +5,7 @@ Constitutional Pre-Trade Vetoes & Adaptive Falsification Rules.
 """
 
 import pytest
-import pandas as pd
+from backend.tests.test_helpers import generate_business_dates, series_from_columns
 from typing import Dict, Any
 
 from backend.data_sources.data_provider import DataProviderManager
@@ -33,7 +33,7 @@ def test_wilder_rsi14_sma20_atr14_and_vol_ratio_computation():
     # Higher volume on the drop
     vols += [12_000_000] * 5 + [25_000_000] * 5
 
-    dates = pd.date_range(end="2026-11-06", periods=len(prices), freq="B").strftime("%Y-%m-%d").tolist()
+    dates = generate_business_dates("2026-11-06", len(prices))
     hist_series = [
         {"date": d, "close": p, "volume": v, "high": p + 1.5, "low": p - 1.5}
         for d, p, v in zip(dates, prices, vols)
@@ -175,7 +175,7 @@ def test_freeze_and_flat_stocks_never_marked_in_buy_zone():
     # 50 days of falling prices below 200D SMA (~130), with a tiny 1-day bounce from 100 to 101 (+1.0%)
     prices = [140.0 - (i * 0.8) for i in range(50)] # Dropped from 140 to 100.8
     prices[-1] = 101.8 # 1-day small bounce
-    dates = pd.date_range(end="2026-11-06", periods=len(prices), freq="B").strftime("%Y-%m-%d").tolist()
+    dates = generate_business_dates("2026-11-06", len(prices))
     hist_series = [{"date": d, "close": p, "volume": 5_000_000} for d, p in zip(dates, prices)]
 
     rebound_falling_stock = {
@@ -217,7 +217,7 @@ def test_high_volume_distribution_and_3d_post_shock_stabilization_veto():
     prices = [100.0] * 20
     prices[-5:] = [99.0, 98.0, 97.0, 96.5, 96.0] # 5-day drop -4.0%
     vols = [1_000_000] * 15 + [2_000_000] * 5 # vol_ratio = 2.0 / 1.25 = 1.6x
-    df_dist = pd.DataFrame({"close": prices, "volume": vols})
+    df_dist = series_from_columns(prices, vols)
     trend_dist = PriceAlertEngine.compute_trend_temperature(df_dist, current_price=96.0)
 
     assert trend_dist["is_high_volume_distribution"] is True
@@ -227,7 +227,7 @@ def test_high_volume_distribution_and_3d_post_shock_stabilization_veto():
     # Case B: 3-Day Post-Shock Stabilization Rule
     # Day -2 had a -5.0% single-day crash (105 to 99.75), followed by a tiny dead-cat bounce to 100.5
     shock_prices = [105.0] * 18 + [99.75, 100.5]
-    df_shock = pd.DataFrame({"close": shock_prices, "volume": [1_000_000] * len(shock_prices)})
+    df_shock = series_from_columns(shock_prices, [1_000_000] * len(shock_prices))
     trend_shock = PriceAlertEngine.compute_trend_temperature(df_shock, current_price=100.5)
 
     assert trend_shock["has_recent_3d_shock"] is True

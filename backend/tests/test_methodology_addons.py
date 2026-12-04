@@ -346,19 +346,19 @@ def test_discipline_engine_wires_into_agent_arena():
 
 def test_alert_engine_trend_temperature():
     """Verify compute_trend_temperature produces valid regimes."""
-    import pandas as pd
     from backend.services.alert_engine import AlertEngine
+    from backend.tests.test_helpers import series_from_columns
 
     # Upward momentum series (HOT or WARM)
     hot_prices = [100.0 + i * 2.0 for i in range(210)]
-    df_hot = pd.DataFrame({"Close": hot_prices, "Volume": [1500000] * len(hot_prices)})
+    df_hot = series_from_columns(hot_prices, [1500000] * len(hot_prices))
     res_hot = AlertEngine.compute_trend_temperature(df_hot)
     assert res_hot["state"] in ["HOT", "WARM"]
     assert res_hot["z_trend"] > 0
 
     # Downward plunging series (FREEZE)
     freeze_prices = [100.0 * (0.985 ** i) for i in range(210)]
-    df_freeze = pd.DataFrame({"Close": freeze_prices, "Volume": [1000000] * len(freeze_prices)})
+    df_freeze = series_from_columns(freeze_prices, [1000000] * len(freeze_prices))
     res_freeze = AlertEngine.compute_trend_temperature(df_freeze)
     assert res_freeze["state"] == "FREEZE"
     assert res_freeze["z_trend"] < 0
