@@ -603,6 +603,14 @@ class PriceAlertEngine:
                     session=session,
                     now_override=now_et,
                 )
+                try:
+                    from backend.services.pre_market_scorecard import capture_premarket_snapshots
+                    cap_res = capture_premarket_snapshots(
+                        session, briefing, capture_source="SCHEDULED_0920", now_et=now_et
+                    )
+                    result_meta["premarket_snapshot"] = cap_res
+                except Exception as snap_exc:
+                    logger.warning(f"Pre-market snapshot capture failed: {snap_exc}")
                 temp = briefing.get("temperature", {})
                 sd = briefing.get("stand_down", {})
                 ranges = briefing.get("asset_ranges", [])
@@ -670,16 +678,33 @@ class PriceAlertEngine:
                 session.commit()
 
         # ------------------------------------------------------------------
+        # 1b. Post-Close Auto-Scoring (16:05 ET / 13:05 ET Early Close)
+        # Runs independently of Discord webhook configuration.
+        # ------------------------------------------------------------------
+        settle_hhmm = 1305 if TooBusyEngine._is_us_early_close_day(now_et) else 1605
+        in_settle_window = (now_et.hour * 100 + now_et.minute) >= settle_hhmm
+        if in_settle_window and self._last_scheduled_dispatch.get("premarket_scorecard") != today_et:
+            try:
+                from backend.services.pre_market_scorecard import score_pending_snapshots
+                score_res = score_pending_snapshots(session, use_live=use_live, now_et=now_et)
+                self._last_scheduled_dispatch["premarket_scorecard"] = today_et
+                result_meta["premarket_scorecard"] = score_res
+                if score_res.get("scored", 0) > 0:
+                    dispatched.append("premarket_scorecard")
+            except Exception as score_exc:
+                logger.warning(f"Pre-market scorecard auto-scoring failed: {score_exc}")
+
+        # ------------------------------------------------------------------
         # 2. Channel 3: EOD Kanban 15:50–15:59 ET
         # ------------------------------------------------------------------
         if not config or not config.is_discord_enabled or not config.discord_webhook_url:
             if not in_premarket_window and not dispatched:
-                return {"status": "skipped", "reason": "Discord webhook not configured or disabled", "dispatched": dispatched}
+                return {**result_meta, "status": "skipped", "reason": "Discord webhook not configured or disabled", "dispatched": dispatched}
             return result_meta
 
         if not getattr(config, "enable_eod_kanban_alerts", True):
             if not in_premarket_window and not dispatched:
-                return {"status": "skipped", "reason": "EOD Kanban Discord channel disabled", "dispatched": dispatched}
+                return {**result_meta, "status": "skipped", "reason": "EOD Kanban Discord channel disabled", "dispatched": dispatched}
             return result_meta
 
         if not in_eod_window:

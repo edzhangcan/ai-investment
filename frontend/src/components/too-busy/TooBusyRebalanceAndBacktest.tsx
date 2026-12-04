@@ -11,7 +11,7 @@ import {
   CartesianGrid,
 } from 'recharts';
 import { BilingualHoverCard } from '../BilingualHoverCard';
-import { TooBusyBacktestResponse, TooBusyRebalanceResponse, TooBusyStrategyMode } from '../../types';
+import { TooBusyBacktestResponse, TooBusyRebalanceResponse, TooBusyStrategyMode, TooBusyVolThrottleMode } from '../../types';
 
 export interface RebalanceTicketCardProps {
   vehicles: { long_etf: string; short_etf: string; cash_etf: string };
@@ -38,6 +38,8 @@ export interface RebalanceTicketCardProps {
 export interface BacktestAuditorCardProps {
   strategyMode: TooBusyStrategyMode;
   onSelectMode?: (mode: TooBusyStrategyMode) => void;
+  volThrottleMode?: TooBusyVolThrottleMode;
+  onChangeVolThrottleMode?: (mode: TooBusyVolThrottleMode) => void;
   horizon: '16Y_POST_2010' | '40Y_FULL_1986' | '5Y_RECENT';
   onChangeHorizon: (h: '16Y_POST_2010' | '40Y_FULL_1986' | '5Y_RECENT') => void;
   backtestData: TooBusyBacktestResponse | null;
@@ -267,6 +269,7 @@ export const TooBusyRebalanceTicketCard: React.FC<RebalanceTicketCardProps> = ({
 export const TooBusyBacktestAuditorCard: React.FC<BacktestAuditorCardProps> = ({
   strategyMode,
   onSelectMode,
+  onChangeVolThrottleMode,
   horizon,
   onChangeHorizon,
   backtestData,
@@ -417,6 +420,52 @@ export const TooBusyBacktestAuditorCard: React.FC<BacktestAuditorCardProps> = ({
                     </td>
                     <td className="py-2 px-3 font-mono">0</td>
                   </tr>
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {backtestData.vol_throttle_comparison && backtestData.vol_throttle_comparison.length > 0 && (
+            <div className="overflow-x-auto rounded-[4px] border border-border-subtle">
+              <div className="px-3 py-2 bg-surface-subtle border-b border-border-subtle flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-content-primary font-editorial">
+                  {isZh ? '高波动率动态限仓回测对比 (^VXN ≥ 28 或 ^VIX ≥ 25 — 点击切换)' : 'Volatility-Regime Throttle Trade-Off (^VXN ≥ 28 or ^VIX ≥ 25 — Click Row to Switch)'}
+                </span>
+                <span className="text-xs font-mono text-content-muted">
+                  {modeLabel}
+                </span>
+              </div>
+              <table className="min-w-full text-xs text-left">
+                <thead className="bg-surface-subtle/60 text-content-secondary border-b border-border-subtle font-medium">
+                  <tr>
+                    <th className="py-2 px-3">{isZh ? '波动率限仓档位' : 'Throttle Tier'}</th>
+                    <th className="py-2 px-3 font-mono">{isZh ? '真实净年化 CAGR' : 'Net CAGR'}</th>
+                    <th className="py-2 px-3 font-mono">{isZh ? '最大回撤' : 'Max DD'}</th>
+                    <th className="py-2 px-3 font-mono">{isZh ? '卡玛比率' : 'Calmar'}</th>
+                    <th className="py-2 px-3 font-mono">{isZh ? '触发限仓天数占比' : '% Days Throttled'}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border-subtle bg-surface font-mono tabular-nums">
+                  {backtestData.vol_throttle_comparison.map((row) => (
+                    <tr
+                      key={row.vol_throttle_mode}
+                      onClick={() => onChangeVolThrottleMode && onChangeVolThrottleMode(row.vol_throttle_mode)}
+                      className={`transition-colors ${onChangeVolThrottleMode ? 'cursor-pointer' : ''} ${
+                        row.is_selected ? 'bg-brand-bg/50 font-semibold' : 'hover:bg-surface-subtle'
+                      }`}
+                    >
+                      <td className="py-2 px-3 font-sans text-content-primary flex items-center gap-2 whitespace-nowrap">
+                        <span>{isZh ? row.label_zh : row.label_en}</span>
+                        {row.is_selected && (
+                          <span className="prism-badge-brand text-xs">{isZh ? '当前激活' : 'Active'}</span>
+                        )}
+                      </td>
+                      <td className="py-2 px-3 text-positive-text">+{row.realistic_net_cagr_pct}%</td>
+                      <td className="py-2 px-3 text-negative">-{row.max_drawdown_pct}%</td>
+                      <td className="py-2 px-3 text-content-primary">{row.calmar_ratio}</td>
+                      <td className="py-2 px-3 text-content-secondary">{row.days_throttled_pct}%</td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>

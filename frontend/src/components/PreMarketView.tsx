@@ -7,6 +7,7 @@ import { PreMarketTemperatureHero } from './pre-market/PreMarketTemperatureHero'
 import { PreMarketRangeTable } from './pre-market/PreMarketRangeTable';
 import { PreMarketGlobalPulse } from './pre-market/PreMarketGlobalPulse';
 import { PreMarketCatalystsAndThesis } from './pre-market/PreMarketCatalystsAndThesis';
+import { PreMarketScorecardPanel } from './pre-market/PreMarketScorecardPanel';
 
 interface PreMarketViewProps {
   onSelectTicker: (symbol: string) => void;
@@ -252,6 +253,14 @@ export const PreMarketView: React.FC<PreMarketViewProps> = ({
         opportunities={data.opportunities}
         overnightNews={data.overnight_news}
         isZh={isZh}
+      />
+
+      {/* Section 5: Pre-Market Forecast Accuracy Scorecard Ledger */}
+      <PreMarketScorecardPanel
+        market={market}
+        onSelectTicker={onSelectTicker}
+        isZh={isZh}
+        briefingGeneratedAt={data.generated_at_et}
       />
     </div>
   );

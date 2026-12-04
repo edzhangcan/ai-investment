@@ -32,6 +32,7 @@ import {
   TooBusyRebalanceResponse,
   TooBusyBacktestResponse,
   TooBusyStrategyMode,
+  TooBusyVolThrottleMode,
   TooBusyRebalancePayload,
 } from '../types';
 
@@ -41,6 +42,7 @@ const AUTO_POLL_MS = 60_000;
 export const getStoredTooBusyState = (): TooBusyRebalancePayload => {
   const defaults: TooBusyRebalancePayload = {
     strategy_mode: 'TOO_BUSY_LONG_ONLY',
+    vol_throttle_mode: 'OFF',
     market: 'US',
     account_type: 'ROTH_IRA',
     has_usd_subaccount: true,
@@ -72,6 +74,7 @@ export const TooBusyView: React.FC = () => {
   const initialStored = getStoredTooBusyState();
 
   const [strategyMode, setStrategyMode] = useState<TooBusyStrategyMode>(initialStored.strategy_mode);
+  const [volThrottleMode, setVolThrottleMode] = useState<TooBusyVolThrottleMode>(initialStored.vol_throttle_mode || 'OFF');
   const [market, setMarket] = useState<'US' | 'CA'>(initialStored.market);
   const [horizon, setHorizon] = useState<'16Y_POST_2010' | '40Y_FULL_1986' | '5Y_RECENT'>('16Y_POST_2010');
   const [plainTalkOn, setPlainTalkOn] = useState<boolean>(true);
@@ -99,6 +102,7 @@ export const TooBusyView: React.FC = () => {
   const buildPayload = useCallback(
     (forceRefresh = false): TooBusyRebalancePayload => ({
       strategy_mode: strategyMode,
+      vol_throttle_mode: volThrottleMode,
       market,
       account_type: accountType,
       has_usd_subaccount: hasUsdSubaccount,
@@ -112,7 +116,7 @@ export const TooBusyView: React.FC = () => {
       use_live: true,
       force_refresh: forceRefresh,
     }),
-    [strategyMode, market, accountType, hasUsdSubaccount, cashBalance, longShares, shortShares, cashEtfShares, hysteresisPct, openedIntradayToday, language]
+    [strategyMode, volThrottleMode, market, accountType, hasUsdSubaccount, cashBalance, longShares, shortShares, cashEtfShares, hysteresisPct, openedIntradayToday, language]
   );
 
   useEffect(() => {
@@ -138,7 +142,7 @@ export const TooBusyView: React.FC = () => {
 
       try {
         // 1. Fetch /regime first and update top strategy + S1-S7 cards immediately
-        const reg = await fetchTooBusyRegimeApi(strategyMode, market, language, forceRefresh);
+        const reg = await fetchTooBusyRegimeApi(strategyMode, market, language, forceRefresh, undefined, volThrottleMode);
         if (reqId !== requestSeqRef.current) return;
         setRegimeData(reg);
         setSimulatedSubId(null);
@@ -147,7 +151,7 @@ export const TooBusyView: React.FC = () => {
         const payload = buildPayload(false);
 
         const [btRes, tktRes] = await Promise.allSettled([
-          fetchTooBusyBacktestApi(horizon, strategyMode, payload.hysteresis_pct, language, false),
+          fetchTooBusyBacktestApi(horizon, strategyMode, payload.hysteresis_pct, language, false, undefined, volThrottleMode),
           calculateTooBusyTicketApi(payload),
         ]);
         if (reqId !== requestSeqRef.current) return;
@@ -164,13 +168,13 @@ export const TooBusyView: React.FC = () => {
         }
       }
     },
-    [strategyMode, market, horizon, language, buildPayload]
+    [strategyMode, volThrottleMode, market, horizon, language, buildPayload]
   );
 
   // Switch strategyMode / market / horizon / language using warm cache for instant (<50ms) UI response
   useEffect(() => {
     loadAll(false);
-  }, [strategyMode, market, horizon, language]);
+  }, [strategyMode, volThrottleMode, market, horizon, language]);
 
   const handleSimulateSubStrategy = async (subId: string, simLongPct: number, simShortPct: number) => {
     setSelectedSubId(subId);
@@ -318,6 +322,32 @@ export const TooBusyView: React.FC = () => {
                   </button>
                 ))}
               </div>
+
+              <div className="flex items-center gap-1.5 bg-surface-subtle p-1 rounded-[4px] border border-border-subtle text-xs font-mono">
+                <BilingualHoverCard termKey="Vol_Regime_Throttle">
+                  <span className="px-1.5 text-content-muted font-sans cursor-help">
+                    {isZh ? '高波限仓:' : 'Vol Throttle:'}
+                  </span>
+                </BilingualHoverCard>
+                {([
+                  { id: 'OFF' as const, label: 'OFF' },
+                  { id: 'CAP_60' as const, label: '≤60%' },
+                  { id: 'CAP_50' as const, label: '≤50%' },
+                ]).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setVolThrottleMode(opt.id)}
+                    className={`px-2.5 py-1 rounded-[4px] font-medium cursor-pointer transition-colors ${
+                      volThrottleMode === opt.id
+                        ? 'bg-brand text-white'
+                        : 'text-content-secondary hover:text-content-primary'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -335,6 +365,18 @@ export const TooBusyView: React.FC = () => {
             <p className="text-xs md:text-sm text-content-secondary leading-relaxed">
               {isZh ? data_freshness?.signal_basis_zh : data_freshness?.signal_basis_en}
             </p>
+            {regimeData.vol_throttle?.is_triggered && (
+              <div className="w-full px-3.5 py-2.5 rounded-[4px] border border-brand-border bg-brand-bg/40 text-xs flex flex-wrap items-center gap-2 text-content-primary">
+                <span className="prism-badge-brand font-mono">
+                  {isZh ? '高波限仓已触发' : 'VOL THROTTLE ACTIVE'}
+                </span>
+                <span className="font-mono font-semibold text-brand-text">
+                  ^VXN {regimeData.vol_throttle.vxn_level?.toFixed(1) ?? '—'} · ^VIX {regimeData.vol_throttle.vix_level?.toFixed(1) ?? '—'} ·{' '}
+                  {regimeData.vol_throttle.pre_throttle_long_pct}% → {regimeData.vol_throttle.post_throttle_long_pct}%
+                </span>
+                <span>{isZh ? regimeData.vol_throttle.note_zh : regimeData.vol_throttle.note_en}</span>
+              </div>
+            )}
             {regimeData.after_hours_futures &&
               (regimeData.execution_clock?.window_state === 'MARKET_CLOSED' ||
                 Math.abs(regimeData.after_hours_futures.futures_change_pct) >= 0.25) && (() => {
@@ -879,6 +921,8 @@ export const TooBusyView: React.FC = () => {
       <TooBusyBacktestAuditorCard
         strategyMode={strategyMode}
         onSelectMode={setStrategyMode}
+        volThrottleMode={volThrottleMode}
+        onChangeVolThrottleMode={setVolThrottleMode}
         horizon={horizon}
         onChangeHorizon={setHorizon}
         backtestData={backtestData}

@@ -768,5 +768,27 @@
     "favor_direction": "lower_is_calmer",
     "favor_explanation_en": "^VXN below 22 supports smooth trend continuation; ^VXN >= 32 triggers Stand-Down caution against violent whipsaws.",
     "favor_explanation_zh": "^VXN 低于 22 时趋势流畅；一旦飙升至 >= 32 则触发盘前警戒，严防宽幅双杀。"
+  },
+  "Vol_Regime_Throttle": {
+    "term_en": "Opt-In Volatility-Regime Sizing Throttle (^VXN / ^VIX)",
+    "term_zh": "高波动率动态限仓阀 (^VXN / ^VIX)",
+    "definition_en": "Optional macro volatility seatbelt for 3x leveraged tracks. When Nasdaq-100 implied volatility (^VXN >= 28) or S&P 500 (^VIX >= 25) enters stress territory, caps maximum 3x ETF weight at <= 60% (Balanced Growth) or <= 50% (Max Crash Shield) while routing excess capital into T-Bills without choking 50% S4 capitulation rebounds.",
+    "definition_zh": "专为 3倍杠杆赛道设计的可选安全带。当 ^VXN >= 28 或 ^VIX >= 25 进入高波警戒区时，主动将满仓权重封顶在 60%（兼顾复利）或 50%（极致抗回撤），余下资金泊入国债护盾，同时完整保留 S4 极值抄底反抽机会。",
+    "analogy_en": "An adaptive highway speed limiter: full 100 mph in clear weather (OFF by default), automatically dialing down to 50–60 mph when fog and sleet hit (^VXN >= 28).",
+    "analogy_zh": "就像自适应巡航限速：晴天高速畅行（默认关闭 100% 跑满），一旦大雾暴雨来袭（^VXN >= 28）自动将极速限在 50%–60% 防止打滑翻车。",
+    "favor_direction": "risk_adjusted",
+    "favor_explanation_en": "40-year backtests show Cap <= 60% maximizes 2010–2026 Calmar ratio while Cap <= 50% cuts 40-year peak drawdown by -9.2% without sacrificing S4 bounce edge.",
+    "favor_explanation_zh": "40年回测显示：<=60% 在 2010–2026 提升年化与卡玛比，<=50% 则可将 40年历史最大回撤骤降 9.2 个百分点且不误伤极值反抽。"
+  },
+  "Range_Hit_Rate_1Sigma": {
+    "term_en": "1-Sigma Expected Range Hit Rate (Model Calibration)",
+    "term_zh": "1σ 预期波幅收盘命中率 (模型校准检验)",
+    "definition_en": "Measures how frequently the actual regular session closing price finishes inside the 09:20 ET predicted [expected_low, expected_high] 1-sigma envelope. Under a well-calibrated normal volatility model, empirical close hit rate should cluster around ~68.3% (60%–78% band).",
+    "definition_zh": "检验 09:20 ET 盘前发布的 [expected_low, expected_high] 1σ 预期区间究竟准不准。若模型校准精准，实盘 16:00 收盘价落入该 1σ 区间的长期占比应稳定在 ~68.3%（健康区间 60%–78%）。",
+    "analogy_en": "Grading the weather forecast every evening at 4 PM against the actual thermometer reading recorded in the city.",
+    "analogy_zh": "就像每天傍晚 4 点拿出温度计核对早上 9 点发布的天气预报：只有经过长期事后打分，才知道预测区间有没有偏差。",
+    "favor_direction": "calibrated_band",
+    "favor_explanation_en": "Hit rates between 60% and 78% confirm realistic volatility sizing; below 60% signals underestimation of tail shocks, while above 78% signals overly wide caution bands.",
+    "favor_explanation_zh": "命中率落在 60%–78% 代表区间校准精准；低于 60% 提示尾盘振幅超预期（区间偏窄），高于 78% 则提示预估偏保守。"
   }
 }

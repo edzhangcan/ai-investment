@@ -19,6 +19,7 @@ import datetime
 import threading
 import urllib.request
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from typing import Dict, Any, List, Optional, Tuple
 
@@ -39,6 +40,7 @@ from backend.core.resilience import BoundedTTLCache, create_ttl_cache, fetch_jso
 
 _ETF_PRICE_CACHE: BoundedTTLCache[str, float] = create_ttl_cache("toobusy_etf_prices", max_size=64, default_ttl=30.0)
 _FUTURES_GAP_CACHE: BoundedTTLCache[str, Dict[str, Any]] = create_ttl_cache("toobusy_futures_gap", max_size=16, default_ttl=30.0)
+_VOL_HISTORY_CACHE: BoundedTTLCache[str, Dict[str, float]] = create_ttl_cache("toobusy_vol_history", max_size=4, default_ttl=3600.0)
 _MARKET_NEWS_CACHE: Dict[str, Any] = {"timestamp": 0.0, "items": []}
 
 _LIVE_PRICE_TTL_SECONDS = 30.0
@@ -59,9 +61,14 @@ class TooBusyEngine:
     """Standalone 10-Minute End-of-Day (15:50 EST) Systematic Index Engine for Busy & Small-Account (<$10K) Traders."""
 
     STRATEGY_MODES = ("TOO_BUSY_LONG_ONLY", "CORE_1X", "TOO_BUSY_DUAL")
+    VOL_THROTTLE_MODES = ("OFF", "CAP_60", "CAP_50")
+    VOL_THROTTLE_VXN_THRESHOLD = 28.0
+    VOL_THROTTLE_VIX_THRESHOLD = 25.0
 
     DEFAULT_ETF_PRICES: Dict[str, float] = {
         "^NDX": 20850.0,
+        "^VIX": 18.0,
+        "^VXN": 21.5,
         "TQQQ": 78.50,
         "SQQQ": 28.40,
         "QQQ": 505.00,
@@ -118,6 +125,44 @@ class TooBusyEngine:
     def _normalize_mode(cls, strategy_mode: Optional[str]) -> str:
         mode = (strategy_mode or "TOO_BUSY_LONG_ONLY").upper().strip()
         return mode if mode in cls.STRATEGY_MODES else "TOO_BUSY_LONG_ONLY"
+
+    @classmethod
+    def _normalize_vol_throttle_mode(cls, mode: Optional[str]) -> str:
+        norm = (mode or "OFF").upper().strip()
+        return norm if norm in cls.VOL_THROTTLE_MODES else "OFF"
+
+    @classmethod
+    def get_vol_daily_map(
+        cls,
+        symbol: str,
+        use_live: bool = True,
+        force_refresh: bool = False,
+    ) -> Dict[str, float]:
+        """Loads full daily closing volatility series (^VXN / ^VIX) via period1/period2 (never range=max)."""
+        if not use_live:
+            return {}
+        sym = symbol.upper().strip()
+
+        def _load() -> Optional[Dict[str, float]]:
+            chart = cls._fetch_yahoo_chart_json(
+                sym,
+                f"period1=631152000&period2={int(time.time()) + 86400}&interval=1d",
+                timeout=6.0,
+                force_refresh=force_refresh,
+            )
+            if not chart:
+                return None
+            ts_list = chart.get("timestamp", [])
+            closes = chart.get("indicators", {}).get("quote", [{}])[0].get("close", [])
+            vol_map: Dict[str, float] = {}
+            for t, c in zip(ts_list, closes):
+                if c is not None and float(c) > 0:
+                    d_str = datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%d")
+                    vol_map[d_str] = round(float(c), 2)
+            return vol_map or None
+
+        loaded = _VOL_HISTORY_CACHE.get_or_load(sym, _load, ttl=3600.0, force_refresh=force_refresh)
+        return dict(loaded) if loaded else {}
 
     @staticmethod
     def _is_us_early_close_day(dt: datetime.datetime) -> bool:
@@ -459,7 +504,7 @@ class TooBusyEngine:
         }
 
     @staticmethod
-    def _score_sub_strategies(features: Dict[str, Any], mode: str) -> Dict[str, Any]:
+    def _score_sub_strategies(features: Dict[str, Any], mode: str, vol_throttle_mode: str = "OFF") -> Dict[str, Any]:
         """
         Single source of truth for S1-S7 sub-strategy scoring and 10%-step weight quantization.
         Shared identically between live 15:50 EST evaluation and historical backtesting.
@@ -577,6 +622,24 @@ class TooBusyEngine:
         target_short_pct = 0.0 if target_long_pct > 0.0 else round(target_short_pct / 10.0) * 10.0
         target_cash_pct = max(0.0, round(100.0 - target_long_pct - target_short_pct, 1))
 
+        # Opt-in ^VXN / ^VIX Volatility-Regime Sizing Throttle (strictly OFF by default; leveraged tracks only)
+        vol_mode = TooBusyEngine._normalize_vol_throttle_mode(vol_throttle_mode)
+        vxn_raw = features.get("vxn_level")
+        vix_raw = features.get("vix_level")
+        vxn_level = round(float(vxn_raw), 2) if vxn_raw is not None else None
+        vix_level = round(float(vix_raw), 2) if vix_raw is not None else None
+        cap_pct: Optional[float] = 60.0 if vol_mode == "CAP_60" else (50.0 if vol_mode == "CAP_50" else None)
+        pre_throttle_long_pct = float(target_long_pct)
+        vol_throttle_triggered = False
+        vol_regime_high = bool(
+            (vxn_level is not None and vxn_level >= TooBusyEngine.VOL_THROTTLE_VXN_THRESHOLD)
+            or (vix_level is not None and vix_level >= TooBusyEngine.VOL_THROTTLE_VIX_THRESHOLD)
+        )
+        if cap_pct is not None and mode != "CORE_1X" and vol_regime_high and target_long_pct > cap_pct:
+            target_long_pct = cap_pct
+            target_cash_pct = max(0.0, round(100.0 - target_long_pct - target_short_pct, 1))
+            vol_throttle_triggered = True
+
         return {
             "s1_state": s1_state, "s1_weight": s1_weight,
             "s2_state": s2_state, "s2_weight": s2_weight,
@@ -589,6 +652,12 @@ class TooBusyEngine:
             "target_long_pct": target_long_pct,
             "target_short_pct": target_short_pct,
             "target_cash_pct": target_cash_pct,
+            "vol_throttle_mode": vol_mode,
+            "vol_throttle_vxn_level": vxn_level,
+            "vol_throttle_vix_level": vix_level,
+            "vol_throttle_cap_pct": cap_pct,
+            "vol_throttle_triggered": vol_throttle_triggered,
+            "pre_throttle_long_pct": pre_throttle_long_pct,
         }
 
     @staticmethod
@@ -624,12 +693,64 @@ class TooBusyEngine:
         strategy_mode: str = "TOO_BUSY_LONG_ONLY",
         market: str = "US",
         lang: str = "en",
+        vol_throttle_mode: str = "OFF",
     ) -> Dict[str, Any]:
         """Evaluates S1-S7 rules on a precomputed ^NDX feature vector and returns allocation weights + telemetry cards."""
         mode = cls._normalize_mode(strategy_mode)
+        vol_mode = cls._normalize_vol_throttle_mode(vol_throttle_mode)
         vehicles = cls.get_vehicle_map(mode, market)
-        scores = cls._score_sub_strategies(features, mode)
+        scores = cls._score_sub_strategies(features, mode, vol_throttle_mode=vol_mode)
         regime_code, label_en, label_zh = cls._classify_market_regime(features, scores)
+
+        vxn_lvl = scores["vol_throttle_vxn_level"]
+        vix_lvl = scores["vol_throttle_vix_level"]
+        cap_pct = scores["vol_throttle_cap_pct"]
+        is_trig = bool(scores["vol_throttle_triggered"])
+        pre_l = scores["pre_throttle_long_pct"]
+        post_l = scores["target_long_pct"]
+        trigger_parts = []
+        if vxn_lvl is not None and vxn_lvl >= cls.VOL_THROTTLE_VXN_THRESHOLD:
+            trigger_parts.append(f"^VXN {vxn_lvl:.1f} >= {cls.VOL_THROTTLE_VXN_THRESHOLD:.0f}")
+        if vix_lvl is not None and vix_lvl >= cls.VOL_THROTTLE_VIX_THRESHOLD:
+            trigger_parts.append(f"^VIX {vix_lvl:.1f} >= {cls.VOL_THROTTLE_VIX_THRESHOLD:.0f}")
+        sensor_txt = " & ".join(trigger_parts) if trigger_parts else "Volatility Regime"
+        if vol_mode == "OFF":
+            note_en = "Volatility-Regime Throttle is OFF (standard S1–S7 rules active)."
+            note_zh = "高波动态限仓已关闭 (当前按标准 S1–S7 规则执行)。"
+        elif is_trig and cap_pct is not None:
+            note_en = (
+                f"Volatility Throttle active ({sensor_txt}): capped {vehicles['long_etf']} weight from "
+                f"{int(pre_l)}% to {int(post_l)}% (+{int(scores['target_cash_pct'])}% {vehicles['cash_etf']} buffer)."
+            )
+            note_zh = (
+                f"高波动态限仓触发 ({sensor_txt})：{vehicles['long_etf']} 目标权重由 "
+                f"{int(pre_l)}% 上限约束至 {int(post_l)}%（余下 {int(scores['target_cash_pct'])}% 泊入 {vehicles['cash_etf']} 安全垫）。"
+            )
+        elif mode == "CORE_1X":
+            note_en = f"Volatility Throttle ({vol_mode}) does not cap unleveraged 1x Core mode."
+            note_zh = f"高波动态限仓 ({vol_mode}) 仅作用于 3倍杠杆赛道，1倍无杠杆对照基准不触发限仓。"
+        else:
+            note_en = (
+                f"Volatility Throttle ({vol_mode}) on standby: caps {vehicles['long_etf']} <= {int(cap_pct or 60)}% "
+                f"if ^VXN >= {cls.VOL_THROTTLE_VXN_THRESHOLD:.0f} or ^VIX >= {cls.VOL_THROTTLE_VIX_THRESHOLD:.0f}."
+            )
+            note_zh = (
+                f"高波动态限仓 ({vol_mode}) 待命：当 ^VXN >= {cls.VOL_THROTTLE_VXN_THRESHOLD:.0f} 或 ^VIX >= "
+                f"{cls.VOL_THROTTLE_VIX_THRESHOLD:.0f} 时，将 {vehicles['long_etf']} 仓位上限锁定为 {int(cap_pct or 60)}%。"
+            )
+        vol_throttle_info = {
+            "mode": vol_mode,
+            "vxn_level": vxn_lvl,
+            "vix_level": vix_lvl,
+            "vxn_threshold": cls.VOL_THROTTLE_VXN_THRESHOLD,
+            "vix_threshold": cls.VOL_THROTTLE_VIX_THRESHOLD,
+            "cap_pct": cap_pct,
+            "is_triggered": is_trig,
+            "pre_throttle_long_pct": pre_l,
+            "post_throttle_long_pct": post_l,
+            "note_en": note_en,
+            "note_zh": note_zh,
+        }
 
         return {
             "strategy_mode": mode,
@@ -642,6 +763,7 @@ class TooBusyEngine:
             "target_short_pct": scores["target_short_pct"],
             "target_cash_pct": scores["target_cash_pct"],
             "would_allocate_short_pct": scores["would_allocate_short_pct"],
+            "vol_throttle": vol_throttle_info,
             "vehicles": vehicles,
             "features": features,
             "sub_strategies": build_sub_strategy_cards(features, scores, vehicles, mode),
@@ -1029,6 +1151,7 @@ class TooBusyEngine:
         lang: str = "en",
         use_live: bool = True,
         force_refresh: bool = False,
+        vol_throttle_mode: str = "OFF",
     ) -> Dict[str, Any]:
         """Evaluates today's live market state, ETF quotes, freshness provenance, and beginner guide."""
         bars = cls.get_ndx_daily_bars(use_live=use_live, force_refresh=force_refresh)
@@ -1040,7 +1163,18 @@ class TooBusyEngine:
 
         closes, latest_bar_date = cls._merge_today_intraday_bar(bars, live_ndx, ny_now, is_live_source)
         features = cls.compute_index_features(closes, live_price=live_ndx)
-        res = cls.evaluate_from_features(features, strategy_mode=strategy_mode, market=market, lang=lang)
+        if use_live:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                fut_vxn = pool.submit(cls.fetch_live_price, "^VXN", True, force_refresh)
+                fut_vix = pool.submit(cls.fetch_live_price, "^VIX", True, force_refresh)
+                features["vxn_level"] = fut_vxn.result()
+                features["vix_level"] = fut_vix.result()
+        else:
+            features["vxn_level"] = cls.fetch_live_price("^VXN", use_live=False)
+            features["vix_level"] = cls.fetch_live_price("^VIX", use_live=False)
+        res = cls.evaluate_from_features(
+            features, strategy_mode=strategy_mode, market=market, lang=lang, vol_throttle_mode=vol_throttle_mode
+        )
 
         v = res["vehicles"]
         res["live_etf_prices"] = {
@@ -1093,7 +1227,7 @@ class TooBusyEngine:
         )
         res["equivalent_etf_matrix"] = cls.get_equivalent_etf_matrix()
         res["cross_border_duet"] = cls.compute_cross_border_duet(
-            usd_equity=4000.0, cad_equity=4000.0, regime=res, lang=lang, use_live=use_live, force_refresh=False
+            usd_equity=4000.0, cad_equity=4000.0, regime=res, lang=lang, use_live=use_live, force_refresh=False, vol_throttle_mode=vol_throttle_mode
         )
         return res
 
@@ -1106,6 +1240,7 @@ class TooBusyEngine:
         lang: str = "en",
         use_live: bool = True,
         force_refresh: bool = False,
+        vol_throttle_mode: str = "OFF",
     ) -> Dict[str, Any]:
         """
         Cross-Border Two-Account Barbell Calculator:
@@ -1127,8 +1262,8 @@ class TooBusyEngine:
             closes, _ = cls._merge_today_intraday_bar(bars, live_ndx, ny_now, is_live_src)
             features = cls.compute_index_features(closes, live_price=live_ndx)
 
-        us_dual = cls.evaluate_from_features(features, strategy_mode="TOO_BUSY_DUAL", market="US", lang=lang)
-        ca_long = cls.evaluate_from_features(features, strategy_mode="TOO_BUSY_LONG_ONLY", market="CA", lang=lang)
+        us_dual = cls.evaluate_from_features(features, strategy_mode="TOO_BUSY_DUAL", market="US", lang=lang, vol_throttle_mode=vol_throttle_mode)
+        ca_long = cls.evaluate_from_features(features, strategy_mode="TOO_BUSY_LONG_ONLY", market="CA", lang=lang, vol_throttle_mode=vol_throttle_mode)
 
         us_l, us_s, us_c = float(us_dual["target_long_pct"]), float(us_dual["target_short_pct"]), float(us_dual["target_cash_pct"])
         ca_l, ca_c = float(ca_long["target_long_pct"]), float(ca_long["target_cash_pct"])
@@ -1253,10 +1388,11 @@ class TooBusyEngine:
         lang: str = "en",
         use_live: bool = False,
         force_refresh: bool = False,
+        vol_throttle_mode: str = "OFF",
     ) -> Dict[str, Any]:
         """Calculates exact whole-share <$10K EOD orders with 10% hysteresis and SELL-before-BUY sequencing."""
         regime = cls.evaluate_live_regime(
-            strategy_mode=strategy_mode, market=market, lang=lang, use_live=use_live, force_refresh=force_refresh
+            strategy_mode=strategy_mode, market=market, lang=lang, use_live=use_live, force_refresh=force_refresh, vol_throttle_mode=vol_throttle_mode
         )
         v = regime["vehicles"]
         long_sym, short_sym, cash_sym = v["long_etf"], v["short_etf"], v["cash_etf"]
@@ -1363,6 +1499,7 @@ class TooBusyEngine:
                 "target_cash_etf_shares": target_cash_shares,
             },
             "order_steps": ordered_steps,
+            "vol_throttle": regime.get("vol_throttle"),
             "friction_warnings": friction_warnings,
             "action_summary_en": (
                 f"Execute {len(ordered_steps)} EOD order(s) at 15:50 EST to align {long_sym} to {target_long_pct:.0f}% and {cash_sym} to {target_cash_pct:.0f}%."
@@ -1395,6 +1532,7 @@ class TooBusyEngine:
         use_live: bool = True,
         force_refresh: bool = False,
         now_est: Optional[datetime.datetime] = None,
+        vol_throttle_mode: str = "OFF",
     ) -> Dict[str, Any]:
         """Generates the App-Launch Daily Advice Banner banner payload with live clock & beginner verdict."""
         ticket = cls.compute_rebalance_ticket(
@@ -1412,6 +1550,7 @@ class TooBusyEngine:
             lang=lang,
             use_live=use_live,
             force_refresh=force_refresh,
+            vol_throttle_mode=vol_throttle_mode,
         )
         regime = ticket.pop("_regime")
         clock = cls.get_execution_clock_status(now_est=now_est)
@@ -1476,6 +1615,7 @@ class TooBusyEngine:
             "execution_clock": clock,
             "total_equity": ticket["total_equity"],
             "pdt_status": ticket["pdt_status"],
+            "vol_throttle": regime.get("vol_throttle"),
             "data_freshness": regime.get("data_freshness"),
             "beginner_decision_guide": regime.get("beginner_decision_guide"),
         }
@@ -1492,18 +1632,23 @@ class TooBusyEngine:
         hyst: float,
         initial_capital: float,
         include_curve: bool = False,
+        vol_throttle_mode: str = "OFF",
     ) -> Dict[str, Any]:
         """Simulates one strategy mode over precomputed daily ^NDX feature snapshots."""
+        vol_mode = cls._normalize_vol_throttle_mode(vol_throttle_mode)
         lev = 1.0 if mode == "CORE_1X" else 3.0
         eq_real = eq_naive = eq_qqq = eq_tqqq_bh = float(initial_capital)
         peak_real = peak_qqq = peak_tqqq = float(initial_capital)
         max_dd_real = max_dd_qqq = max_dd_tqqq = 0.0
         prev_w_l = prev_w_s = 0.0
         trades = 0
+        throttled_days = 0
         yearly_stats: Dict[int, Dict[str, float]] = {}
 
         for yr, r_ndx, rf_ann, rf_daily, day_features in day_records:
-            scores = cls._score_sub_strategies(day_features, mode)
+            scores = cls._score_sub_strategies(day_features, mode, vol_throttle_mode=vol_mode)
+            if scores.get("vol_throttle_triggered"):
+                throttled_days += 1
             w_l = scores["target_long_pct"] / 100.0
             w_s = scores["target_short_pct"] / 100.0
 
@@ -1576,6 +1721,7 @@ class TooBusyEngine:
             "sharpe_ratio": sharpe_raw,
             "deflated_sharpe_ratio": round(max(0.1, sharpe_raw - 0.32), 2),
             "trades_per_year": round(trades / yrs, 1),
+            "days_throttled_pct": round((throttled_days / max(1, len(day_records))) * 100.0, 2),
         }
         if include_curve:
             out["equity_curve"] = [
@@ -1603,6 +1749,7 @@ class TooBusyEngine:
         lang: str = "en",
         use_live: bool = True,
         force_refresh: bool = False,
+        vol_throttle_mode: str = "OFF",
     ) -> Dict[str, Any]:
         """
         Runs a realistic multi-decade leveraged ETF backtest on ^NDX using the exact same _score_sub_strategies
@@ -1621,13 +1768,24 @@ class TooBusyEngine:
         n = len(closes)
 
         mode = cls._normalize_mode(strategy_mode)
+        vol_mode = cls._normalize_vol_throttle_mode(vol_throttle_mode)
         hyst = max(0.0, float(hysteresis_pct)) / 100.0
 
-        # Precompute exact Wilder RSI, 10D EMA, and 10D RVol series in O(N) for shared 3-mode comparison
+        # Precompute exact Wilder RSI, 10D EMA, and 10D/20D RVol series in O(N) for shared 3-mode comparison
         rsi5_series = cls._compute_wilder_rsi_series(closes, 5)
         rsi10_series = cls._compute_wilder_rsi_series(closes, 10)
         ema10_series = cls._compute_ema_series(closes, 10)
         rvol10_series = cls._compute_rvol_series(closes, 10)
+        rvol20_series = cls._compute_rvol_series(closes, 20)
+
+        if use_live:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                fut_vxn = pool.submit(cls.get_vol_daily_map, "^VXN", True, force_refresh)
+                fut_vix = pool.submit(cls.get_vol_daily_map, "^VIX", True, force_refresh)
+                vxn_map = fut_vxn.result()
+                vix_map = fut_vix.result()
+        else:
+            vxn_map, vix_map = {}, {}
 
         day_records: List[Tuple[int, float, float, float, Dict[str, Any]]] = []
         for i in range(251, n):
@@ -1649,6 +1807,14 @@ class TooBusyEngine:
 
             roc_5 = ((c / closes[idx - 5]) - 1.0) * 100.0
             roc_5_prev = ((closes[idx - 5] / closes[idx - 10]) - 1.0) * 100.0
+            d_prev = dates[idx]
+            vix_v = vix_map.get(d_prev)
+            vxn_v = vxn_map.get(d_prev)
+            if vxn_v is None:
+                vxn_v = (vix_v * 1.18) if vix_v is not None else rvol20_series[idx]
+            if vix_v is None:
+                vix_v = rvol20_series[idx] / 1.18
+
             day_features = {
                 "current_close": c,
                 "ema_10": ema10_series[idx],
@@ -1666,6 +1832,8 @@ class TooBusyEngine:
                 "rsi_5": rsi5_series[idx],
                 "rsi_10": rsi10_series[idx],
                 "rvol_10_pct": rvol10_series[idx],
+                "vxn_level": round(vxn_v, 2),
+                "vix_level": round(vix_v, 2),
             }
             day_records.append((yr, r_ndx, rf_ann, rf_daily, day_features))
 
@@ -1678,7 +1846,7 @@ class TooBusyEngine:
         strategy_comparison: List[Dict[str, Any]] = []
         for m_code, lbl_en, lbl_zh, scope_en, scope_zh in track_meta:
             sim = cls._simulate_backtest_series(
-                day_records, m_code, hyst, initial_capital, include_curve=(m_code == mode)
+                day_records, m_code, hyst, initial_capital, include_curve=(m_code == mode), vol_throttle_mode=vol_mode
             )
             mode_results[m_code] = sim
             strategy_comparison.append({
@@ -1695,6 +1863,31 @@ class TooBusyEngine:
                 "is_selected": (m_code == mode),
             })
 
+        vol_meta = (
+            ("OFF", "No Vol Throttle (Baseline)", "关闭波动率限仓 (基准)"),
+            ("CAP_60", "Cap <= 60% (VXN >= 28 | VIX >= 25)", "高波限仓 <= 60% (VXN>=28 或 VIX>=25)"),
+            ("CAP_50", "Cap <= 50% (VXN >= 28 | VIX >= 25)", "高波限仓 <= 50% (VXN>=28 或 VIX>=25)"),
+        )
+        vol_throttle_comparison: List[Dict[str, Any]] = []
+        for vm_code, vm_en, vm_zh in vol_meta:
+            v_sim = (
+                mode_results[mode]
+                if vm_code == vol_mode
+                else cls._simulate_backtest_series(
+                    day_records, mode, hyst, initial_capital, include_curve=False, vol_throttle_mode=vm_code
+                )
+            )
+            vol_throttle_comparison.append({
+                "vol_throttle_mode": vm_code,
+                "label_en": vm_en,
+                "label_zh": vm_zh,
+                "realistic_net_cagr_pct": v_sim["realistic_net_cagr_pct"],
+                "max_drawdown_pct": v_sim["max_drawdown_pct"],
+                "calmar_ratio": v_sim["calmar_ratio"],
+                "days_throttled_pct": v_sim["days_throttled_pct"],
+                "is_selected": (vm_code == vol_mode),
+            })
+
         primary = mode_results[mode]
         yearly_stats = primary["yearly_stats"]
         drag_diff = primary["annual_financing_drag_pct"]
@@ -1702,6 +1895,8 @@ class TooBusyEngine:
         return {
             "horizon": h_code,
             "strategy_mode": mode,
+            "vol_throttle_mode": vol_mode,
+            "days_throttled_pct": primary["days_throttled_pct"],
             "start_year": str(start_year),
             "end_year": str(max(yearly_stats) if yearly_stats else 2026),
             "years_tested": round(primary["yrs"], 1),
@@ -1722,6 +1917,7 @@ class TooBusyEngine:
             "deflated_sharpe_ratio": primary["deflated_sharpe_ratio"],
             "trades_per_year": primary["trades_per_year"],
             "strategy_comparison": strategy_comparison,
+            "vol_throttle_comparison": vol_throttle_comparison,
             "equity_curve": primary["equity_curve"],
             "audit_disclosure_en": (
                 f"Leveraged Strategy Backtest Audit: Simulates the exact S1–S7 rule sequence above after deducting "

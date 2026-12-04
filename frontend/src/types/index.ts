@@ -917,6 +917,32 @@ export interface PriceAlertHistoryItem {
 
 // PL-733 & PL-734: Standalone "Too Busy" 10-Min EOD Systematic Tool & Beginner Decision Clarity Types
 export type TooBusyStrategyMode = 'TOO_BUSY_LONG_ONLY' | 'CORE_1X' | 'TOO_BUSY_DUAL';
+export type TooBusyVolThrottleMode = 'OFF' | 'CAP_60' | 'CAP_50';
+
+export interface TooBusyVolThrottleInfo {
+  mode: TooBusyVolThrottleMode;
+  vxn_level?: number | null;
+  vix_level?: number | null;
+  vxn_threshold: number;
+  vix_threshold: number;
+  cap_pct?: number | null;
+  is_triggered: boolean;
+  pre_throttle_long_pct: number;
+  post_throttle_long_pct: number;
+  note_en: string;
+  note_zh: string;
+}
+
+export interface TooBusyVolThrottleComparisonRow {
+  vol_throttle_mode: TooBusyVolThrottleMode;
+  label_en: string;
+  label_zh: string;
+  realistic_net_cagr_pct: number;
+  max_drawdown_pct: number;
+  calmar_ratio: number;
+  days_throttled_pct: number;
+  is_selected: boolean;
+}
 
 export interface TooBusyExecutionClock {
   window_state: 'PRE_WINDOW' | 'ACTION_WINDOW_OPEN' | 'MARKET_CLOSED' | string;
@@ -1181,6 +1207,7 @@ export interface TooBusyRegimeResponse {
   target_short_pct: number;
   target_cash_pct: number;
   would_allocate_short_pct?: number;
+  vol_throttle?: TooBusyVolThrottleInfo;
   vehicles: {
     long_etf: string;
     short_etf: string;
@@ -1207,6 +1234,8 @@ export interface TooBusyRegimeResponse {
     rsi_5: number;
     rsi_10: number;
     rvol_10_pct?: number;
+    vxn_level?: number | null;
+    vix_level?: number | null;
     is_above_250d: boolean;
     is_above_50d: boolean;
     is_above_20d: boolean;
@@ -1261,6 +1290,7 @@ export interface TooBusyOrderStep {
 
 export interface TooBusyRebalancePayload {
   strategy_mode: TooBusyStrategyMode;
+  vol_throttle_mode?: TooBusyVolThrottleMode;
   market: 'US' | 'CA';
   account_type: 'ROTH_IRA' | 'TFSA' | 'RRSP' | 'TAXABLE';
   has_usd_subaccount: boolean;
@@ -1286,6 +1316,7 @@ export interface TooBusyRebalanceResponse {
   hysteresis_pct: number;
   rebalance_required: boolean;
   pdt_status: string;
+  vol_throttle?: TooBusyVolThrottleInfo;
   current_allocation: {
     long_etf: string;
     long_shares: number;
@@ -1323,6 +1354,7 @@ export interface TooBusyDailyAdviceResponse {
   as_of_date: string;
   strategy_mode: TooBusyStrategyMode;
   market: string;
+  vol_throttle?: TooBusyVolThrottleInfo;
   action_signal:
     | 'STRONG_BUY_RISK_ON'
     | 'ACCUMULATE_DIP_OR_PIVOT'
@@ -1382,6 +1414,8 @@ export interface TooBusyDailyAdviceResponse {
 export interface TooBusyBacktestResponse {
   horizon: string;
   strategy_mode: TooBusyStrategyMode;
+  vol_throttle_mode?: TooBusyVolThrottleMode;
+  days_throttled_pct?: number;
   start_year: string;
   end_year: string;
   years_tested: number;
@@ -1414,6 +1448,7 @@ export interface TooBusyBacktestResponse {
     trades_per_year: number;
     is_selected: boolean;
   }>;
+  vol_throttle_comparison?: TooBusyVolThrottleComparisonRow[];
   equity_curve: Array<{
     year: string;
     strategy_value: number;
@@ -1628,4 +1663,63 @@ export interface PreMarketBriefingResponse {
     target_long_pct?: number;
     target_cash_pct?: number;
   } | null;
+}
+
+export interface PreMarketScorecardSummary {
+  total_snapshots: number;
+  scored_count: number;
+  pending_count: number;
+  close_hit_rate_1sigma_pct: number | null;
+  close_hit_rate_stress_pct: number | null;
+  intraday_containment_pct: number | null;
+  avg_outside_error_pct: number | null;
+  tqqq_hit_rate_1sigma_pct: number | null;
+  holdings_hit_rate_1sigma_pct: number | null;
+  target_1sigma_pct: number;
+  target_stress_pct: number;
+  calibration_verdict: 'INSUFFICIENT_DATA' | 'WELL_CALIBRATED' | 'TOO_NARROW' | 'TOO_WIDE' | string;
+  calibration_label_en: string;
+  calibration_label_zh: string;
+  calibration_note_en: string;
+  calibration_note_zh: string;
+}
+
+export interface PreMarketScorecardRow {
+  id?: number;
+  snapshot_date: string;
+  market: 'US' | 'CA' | string;
+  symbol: string;
+  is_leveraged_index: boolean;
+  captured_at_et: string;
+  capture_source: string;
+  temperature_score: number;
+  temperature_state: string;
+  stand_down_level: string;
+  ref_price: number;
+  expected_low: number;
+  expected_high: number;
+  stress_low: number;
+  stretch_high: number;
+  em_1sigma_pct: number;
+  gap_sigma: number;
+  status_flag: string;
+  realized_open?: number | null;
+  realized_high?: number | null;
+  realized_low?: number | null;
+  realized_close?: number | null;
+  close_in_expected_range?: boolean | null;
+  close_in_stress_range?: boolean | null;
+  intraday_contained_1sigma?: boolean | null;
+  range_error_pct?: number | null;
+  realized_move_pct?: number | null;
+  scored_at?: string | null;
+  outcome: 'PENDING' | 'IN_1SIGMA' | 'IN_STRESS' | 'MISS' | string;
+}
+
+export interface PreMarketScorecardResponse {
+  market: 'US' | 'CA' | string;
+  days: number;
+  symbol_filter?: string | null;
+  summary: PreMarketScorecardSummary;
+  snapshots: PreMarketScorecardRow[];
 }
