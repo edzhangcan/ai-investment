@@ -790,5 +790,38 @@
     "favor_direction": "calibrated_band",
     "favor_explanation_en": "Hit rates between 60% and 78% confirm realistic volatility sizing; below 60% signals underestimation of tail shocks, while above 78% signals overly wide caution bands.",
     "favor_explanation_zh": "命中率落在 60%–78% 代表区间校准精准；低于 60% 提示尾盘振幅超预期（区间偏窄），高于 78% 则提示预估偏保守。"
+  },
+  "Inverse_Vol_Cap_50D": {
+    "term_en": "Below-50D Inverse-Volatility Sizing & 250D Confirmation Buffer",
+    "term_zh": "50日线下反波动率降仓 & 250日均线两日确认缓冲",
+    "definition_en": "Protects against razor-thin false breakouts above the 250D SMA during high realized turbulence. When ^NDX is below its 50D SMA and 10-day realized volatility (RVol_10) is >= 30%, leveraged weight is scaled inversely (clamp(15% / RVol_10, 20%, 50%)), and single-day probes < +0.75% above 250D SMA cannot stack above 30% until confirmed over 2 sessions.",
+    "definition_zh": "专为防御弱势震荡期的‘假突破双杀’而设：当指数仍压在 50日线下方且 10日实际波动率 (RVol_10) 高达 30% 以上时，杠杆权重按波动率倒数封顶（如 50% 波动率仅允许 30% 仓位），且单日仅高出 250日年线不足 0.75% 的试探性突破须站稳两日才解锁重仓。",
+    "analogy_en": "Don't floor the accelerator to 60 mph just because one wheel touched smooth pavement for an inch while the storm wind is still 50 mph.",
+    "analogy_zh": "暴风雨 50% 大风天里车轮刚碰上高速边缘 1 厘米，绝不能一脚油门踩满 60% 重仓，必须等连续站稳或风速回落后再加档。",
+    "favor_direction": "lower_drawdown",
+    "favor_explanation_en": "Across 40 years (1986–2026), scaling below-50D exposure inversely to RVol_10 reduces peak drawdown by 11% while actually improving long-term net CAGR.",
+    "favor_explanation_zh": "40年回测表明，50日线下方按实际波动率倒数动态限仓，可将历史最大回撤直降 11 个百分点并反升长期年化收益。"
+  },
+  "Macro_Binary_Event_Guard": {
+    "term_en": "Tier-1 Binary Macro Event Guardrail (Two-Window Rule)",
+    "term_zh": "一级重磅宏观数据过夜保护阀 (双窗口决策法)",
+    "definition_en": "Automatically checks tomorrow's economic calendar at 15:50 ET for binary US shocks (NFP Jobs, CPI, FOMC Rate Decision, Core PCE). When price is below the 50D SMA or volatility is elevated ahead of a Tier-1 print, overnight leveraged weight is capped at <= 20% and users are advised to wait until the 09:45–10:00 ET post-print clearing window.",
+    "definition_zh": "每日 15:50 ET 自动核查下一交易日美股重磅数据（非农、CPI、美联储议息、PCE）。若处于 50日线下方或高波动脆弱期且明早 08:30 ET 有大雷，强制将 3倍杠杆过夜封顶在 20% 以内，避开 50/50 盲猜开奖，待 09:45 ET 数据消化企稳后再定夺。",
+    "analogy_en": "A ship's harbor master locking hatches to minimum ballast tonight when a Category-4 hurricane is scheduled to make landfall at 8:30 AM tomorrow.",
+    "analogy_zh": "明早 8:30 台风精准登陆前夕，船长今夜主动减载至 20% 轻装避风，等明早风眼过境看清海况再起帆。",
+    "favor_direction": "gap_protection",
+    "favor_explanation_en": "Eliminates catastrophic 16.5-hour blind overnight gap losses when unexpected macro surprises hit thin pre-market liquidity.",
+    "favor_explanation_zh": "杜绝 15:50 收盘重仓锁死后、次晨 08:30 数据暴雷导致的无路可逃盘前巨额跳空亏损。"
+  },
+  "Session_23_5_Overnight": {
+    "term_en": "US 23/5 Overnight Trading Session (21:00–04:00 ET)",
+    "term_zh": "美股 23/5 隔夜连续交易时段 (21:00–04:00 ET)",
+    "definition_en": "Round-the-clock equity execution running Sunday 21:00 ET through Friday 20:00 ET with a daily 20:00–21:00 ET clearing pause. Overnight hours (21:00–04:00 ET) prohibit market orders (Limit Orders Only) and carry thin liquidity; trades from 21:00–23:59 ET roll onto the next trading date. Use strictly as an emergency risk valve rather than routine trend entries.",
+    "definition_zh": "每周日 21:00 ET 起至周五 20:00 ET 的 23/5 全天候交易制度（每日 20:00–21:00 ET 清算维护）。其中 21:00–04:00 ET 隔夜时段仅限限价单、盘口深度薄、滑点大，且 21:00–23:59 成交归属次一交易日；建议仅作黑天鹅极端应急风控，不作为日常择时开仓信号。",
+    "analogy_en": "An empty 2 AM highway toll lane: open for emergency detours with strict speed limits, but never the place to gauge rush-hour institutional flow.",
+    "analogy_zh": "凌晨两点的高速紧急车道：适合突发事故应急避险，但绝不适合拿夜里稀薄的假动作作为机构主趋势依据。",
+    "favor_direction": "caution_limit_only",
+    "favor_explanation_en": "Institutional Closing Crosses (15:50–16:00 ET) remain the deepest, lowest-slippage benchmark for daily rebalancing on regular days.",
+    "favor_explanation_zh": "常规交易日仍以美东 15:50–16:00 收盘竞价池流动性最深、滑点最低、公允净值最准。"
   }
 }

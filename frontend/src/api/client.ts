@@ -437,9 +437,10 @@ export async function fetchTooBusyRegimeApi(
   lang: string = 'en',
   forceRefresh: boolean = false,
   signal?: AbortSignal,
-  volThrottleMode: TooBusyVolThrottleMode = 'OFF'
+  volThrottleMode: TooBusyVolThrottleMode = 'OFF',
+  eventGuardrailEnabled: boolean = true
 ): Promise<TooBusyRegimeResponse> {
-  const url = `${getApiBaseUrl()}/api/too-busy/regime?strategy_mode=${strategyMode}&vol_throttle_mode=${volThrottleMode}&market=${market}&lang=${lang}&force_refresh=${forceRefresh}`;
+  const url = `${getApiBaseUrl()}/api/too-busy/regime?strategy_mode=${strategyMode}&vol_throttle_mode=${volThrottleMode}&event_guardrail_enabled=${eventGuardrailEnabled}&market=${market}&lang=${lang}&force_refresh=${forceRefresh}`;
   return requestJson<TooBusyRegimeResponse>(url, { signal, cache: 'no-store' }, 'Fetch Too Busy regime failed');
 }
 

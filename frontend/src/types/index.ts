@@ -933,6 +933,40 @@ export interface TooBusyVolThrottleInfo {
   note_zh: string;
 }
 
+export interface TooBusyRiskHardeningInfo {
+  is_triggered: boolean;
+  buffer_250d_triggered: boolean;
+  rvol_cap_triggered: boolean;
+  rvol_10_pct?: number | null;
+  rvol_cap_pct?: number | null;
+  pre_hardening_long_pct: number;
+  post_hardening_long_pct: number;
+  note_en: string;
+  note_zh: string;
+}
+
+export interface TooBusyEventGuardrailInfo {
+  enabled: boolean;
+  status: 'CLEAR' | 'EVENT_WATCH_ADVISORY' | 'BINARY_EVENT_CAP_ACTIVE' | string;
+  is_triggered: boolean;
+  target_date_et?: string | null;
+  events: Array<{
+    title: string;
+    country?: string;
+    impact?: string;
+    date_et?: string;
+    time_et?: string;
+    forecast?: string;
+    previous?: string;
+  }>;
+  cap_pct?: number | null;
+  pre_event_long_pct: number;
+  post_event_long_pct: number;
+  recommended_entry_window: 'STANDARD_1550_ET' | 'POST_EVENT_0945_ET' | string;
+  note_en: string;
+  note_zh: string;
+}
+
 export interface TooBusyVolThrottleComparisonRow {
   vol_throttle_mode: TooBusyVolThrottleMode;
   label_en: string;
@@ -1207,6 +1241,8 @@ export interface TooBusyRegimeResponse {
   target_short_pct: number;
   target_cash_pct: number;
   would_allocate_short_pct?: number;
+  risk_hardening?: TooBusyRiskHardeningInfo;
+  event_guardrail?: TooBusyEventGuardrailInfo;
   vol_throttle?: TooBusyVolThrottleInfo;
   vehicles: {
     long_etf: string;
@@ -1291,6 +1327,7 @@ export interface TooBusyOrderStep {
 export interface TooBusyRebalancePayload {
   strategy_mode: TooBusyStrategyMode;
   vol_throttle_mode?: TooBusyVolThrottleMode;
+  event_guardrail_enabled?: boolean;
   market: 'US' | 'CA';
   account_type: 'ROTH_IRA' | 'TFSA' | 'RRSP' | 'TAXABLE';
   has_usd_subaccount: boolean;
@@ -1316,6 +1353,8 @@ export interface TooBusyRebalanceResponse {
   hysteresis_pct: number;
   rebalance_required: boolean;
   pdt_status: string;
+  risk_hardening?: TooBusyRiskHardeningInfo;
+  event_guardrail?: TooBusyEventGuardrailInfo;
   vol_throttle?: TooBusyVolThrottleInfo;
   current_allocation: {
     long_etf: string;
@@ -1354,6 +1393,8 @@ export interface TooBusyDailyAdviceResponse {
   as_of_date: string;
   strategy_mode: TooBusyStrategyMode;
   market: string;
+  risk_hardening?: TooBusyRiskHardeningInfo;
+  event_guardrail?: TooBusyEventGuardrailInfo;
   vol_throttle?: TooBusyVolThrottleInfo;
   action_signal:
     | 'STRONG_BUY_RISK_ON'
@@ -1524,9 +1565,12 @@ export interface PreMarketAssetRange {
   prior_close: number;
   after_hours_price: number | null;
   after_hours_change_pct: number;
+  overnight_23_5_price?: number | null;
+  overnight_23_5_change_pct?: number;
   pre_market_price: number | null;
   pre_market_change_pct: number;
   ref_price: number;
+  ref_price_session?: string;
   overnight_gap_pct: number;
   gap_sigma: number;
   em_1sigma_pct: number;
@@ -1617,7 +1661,9 @@ export interface PreMarketBriefingResponse {
     phase: string;
     current_time_et: string;
     date_et: string;
+    trade_date_et?: string;
     is_holiday: boolean;
+    is_limit_order_only?: boolean;
     label_en: string;
     label_zh: string;
   };

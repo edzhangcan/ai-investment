@@ -15,6 +15,7 @@ router = APIRouter(prefix="/api/too-busy", tags=["Too Busy 10-Min EOD Strategy"]
 class TooBusyRebalanceRequest(BaseModel):
     strategy_mode: str = Field(default="TOO_BUSY_LONG_ONLY")
     vol_throttle_mode: str = Field(default="OFF")
+    event_guardrail_enabled: bool = Field(default=True)
     market: str = Field(default="US")
     account_type: str = Field(default="ROTH_IRA")
     has_usd_subaccount: bool = Field(default=True)
@@ -39,6 +40,7 @@ def _extract_shared_ticket_kwargs(payload: TooBusyRebalanceRequest) -> Dict[str,
     return {
         "strategy_mode": payload.strategy_mode,
         "vol_throttle_mode": payload.vol_throttle_mode,
+        "event_guardrail_enabled": payload.event_guardrail_enabled,
         "market": payload.market,
         "account_type": payload.account_type,
         "has_usd_subaccount": payload.has_usd_subaccount,
@@ -60,6 +62,7 @@ def get_too_busy_regime(
     response: Response,
     strategy_mode: str = Query(default="TOO_BUSY_LONG_ONLY"),
     vol_throttle_mode: str = Query(default="OFF"),
+    event_guardrail_enabled: bool = Query(default=True),
     market: str = Query(default="US"),
     lang: str = Query(default="en"),
     use_live: bool = Query(default=True),
@@ -70,6 +73,7 @@ def get_too_busy_regime(
     return TooBusyEngine.evaluate_live_regime(
         strategy_mode=strategy_mode,
         vol_throttle_mode=vol_throttle_mode,
+        event_guardrail_enabled=event_guardrail_enabled,
         market=market,
         lang=lang,
         use_live=use_live,
@@ -102,6 +106,7 @@ def get_too_busy_daily_advice(
     response: Response,
     strategy_mode: str = Query(default="TOO_BUSY_LONG_ONLY"),
     vol_throttle_mode: str = Query(default="OFF"),
+    event_guardrail_enabled: bool = Query(default=True),
     market: str = Query(default="US"),
     lang: str = Query(default="en"),
     use_live: bool = Query(default=True),
@@ -112,6 +117,7 @@ def get_too_busy_daily_advice(
     return TooBusyEngine.get_daily_launch_advice(
         strategy_mode=strategy_mode,
         vol_throttle_mode=vol_throttle_mode,
+        event_guardrail_enabled=event_guardrail_enabled,
         market=market,
         lang=lang,
         use_live=use_live,

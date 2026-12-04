@@ -43,6 +43,7 @@ export const getStoredTooBusyState = (): TooBusyRebalancePayload => {
   const defaults: TooBusyRebalancePayload = {
     strategy_mode: 'TOO_BUSY_LONG_ONLY',
     vol_throttle_mode: 'OFF',
+    event_guardrail_enabled: true,
     market: 'US',
     account_type: 'ROTH_IRA',
     has_usd_subaccount: true,
@@ -75,6 +76,7 @@ export const TooBusyView: React.FC = () => {
 
   const [strategyMode, setStrategyMode] = useState<TooBusyStrategyMode>(initialStored.strategy_mode);
   const [volThrottleMode, setVolThrottleMode] = useState<TooBusyVolThrottleMode>(initialStored.vol_throttle_mode || 'OFF');
+  const [eventGuardrailEnabled, setEventGuardrailEnabled] = useState<boolean>(initialStored.event_guardrail_enabled ?? true);
   const [market, setMarket] = useState<'US' | 'CA'>(initialStored.market);
   const [horizon, setHorizon] = useState<'16Y_POST_2010' | '40Y_FULL_1986' | '5Y_RECENT'>('16Y_POST_2010');
   const [plainTalkOn, setPlainTalkOn] = useState<boolean>(true);
@@ -103,6 +105,7 @@ export const TooBusyView: React.FC = () => {
     (forceRefresh = false): TooBusyRebalancePayload => ({
       strategy_mode: strategyMode,
       vol_throttle_mode: volThrottleMode,
+      event_guardrail_enabled: eventGuardrailEnabled,
       market,
       account_type: accountType,
       has_usd_subaccount: hasUsdSubaccount,
@@ -116,7 +119,7 @@ export const TooBusyView: React.FC = () => {
       use_live: true,
       force_refresh: forceRefresh,
     }),
-    [strategyMode, volThrottleMode, market, accountType, hasUsdSubaccount, cashBalance, longShares, shortShares, cashEtfShares, hysteresisPct, openedIntradayToday, language]
+    [strategyMode, volThrottleMode, eventGuardrailEnabled, market, accountType, hasUsdSubaccount, cashBalance, longShares, shortShares, cashEtfShares, hysteresisPct, openedIntradayToday, language]
   );
 
   useEffect(() => {
@@ -142,7 +145,7 @@ export const TooBusyView: React.FC = () => {
 
       try {
         // 1. Fetch /regime first and update top strategy + S1-S7 cards immediately
-        const reg = await fetchTooBusyRegimeApi(strategyMode, market, language, forceRefresh, undefined, volThrottleMode);
+        const reg = await fetchTooBusyRegimeApi(strategyMode, market, language, forceRefresh, undefined, volThrottleMode, eventGuardrailEnabled);
         if (reqId !== requestSeqRef.current) return;
         setRegimeData(reg);
         setSimulatedSubId(null);
@@ -168,13 +171,13 @@ export const TooBusyView: React.FC = () => {
         }
       }
     },
-    [strategyMode, volThrottleMode, market, horizon, language, buildPayload]
+    [strategyMode, volThrottleMode, eventGuardrailEnabled, market, horizon, language, buildPayload]
   );
 
   // Switch strategyMode / market / horizon / language using warm cache for instant (<50ms) UI response
   useEffect(() => {
     loadAll(false);
-  }, [strategyMode, volThrottleMode, market, horizon, language]);
+  }, [strategyMode, volThrottleMode, eventGuardrailEnabled, market, horizon, language]);
 
   const handleSimulateSubStrategy = async (subId: string, simLongPct: number, simShortPct: number) => {
     setSelectedSubId(subId);
@@ -323,6 +326,24 @@ export const TooBusyView: React.FC = () => {
                 ))}
               </div>
 
+              <button
+                type="button"
+                onClick={() => setEventGuardrailEnabled((prev) => !prev)}
+                className={`px-2.5 py-1.5 rounded-[4px] text-xs font-medium border flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  eventGuardrailEnabled
+                    ? 'bg-brand-bg/50 text-brand-text border-brand-border'
+                    : 'bg-surface-subtle text-content-secondary border-border-subtle hover:text-content-primary'
+                }`}
+              >
+                <BilingualHoverCard termKey="Macro_Binary_Event_Guard">
+                  <span className="cursor-help">
+                    {isZh
+                      ? `宏观事件护盾: ${eventGuardrailEnabled ? '开' : '关'}`
+                      : `Event Guard: ${eventGuardrailEnabled ? 'ON' : 'OFF'}`}
+                  </span>
+                </BilingualHoverCard>
+              </button>
+
               <div className="flex items-center gap-1.5 bg-surface-subtle p-1 rounded-[4px] border border-border-subtle text-xs font-mono">
                 <BilingualHoverCard termKey="Vol_Regime_Throttle">
                   <span className="px-1.5 text-content-muted font-sans cursor-help">
@@ -365,6 +386,51 @@ export const TooBusyView: React.FC = () => {
             <p className="text-xs md:text-sm text-content-secondary leading-relaxed">
               {isZh ? data_freshness?.signal_basis_zh : data_freshness?.signal_basis_en}
             </p>
+            {regimeData.event_guardrail && (regimeData.event_guardrail.is_triggered || regimeData.event_guardrail.status === 'EVENT_WATCH_ADVISORY') && (
+              <div
+                className={`w-full px-3.5 py-2.5 rounded-[4px] border text-xs flex flex-col gap-1.5 ${
+                  regimeData.event_guardrail.is_triggered
+                    ? 'border-brand-border bg-brand-bg/40 text-content-primary'
+                    : 'border-warning-border bg-warning-bg/35 text-content-primary'
+                }`}
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <BilingualHoverCard termKey="Macro_Binary_Event_Guard">
+                    <span className={`${regimeData.event_guardrail.is_triggered ? 'prism-badge-brand' : 'prism-badge-warning'} font-mono cursor-help`}>
+                      {regimeData.event_guardrail.is_triggered
+                        ? (isZh ? '明日一级重磅数据 · 过夜限仓生效' : 'BINARY MACRO EVENT TOMORROW · OVERNIGHT CAP')
+                        : (isZh ? '明日一级宏观数据观察' : 'MACRO EVENT WATCH')}
+                    </span>
+                  </BilingualHoverCard>
+                  <span className="font-mono font-semibold text-brand-text">
+                    {regimeData.event_guardrail.events.map((ev) => `${ev.title} (${ev.time_et || '08:30'} ET${ev.forecast ? ` · Fcst ${ev.forecast}` : ''})`).join(' · ')}
+                  </span>
+                  <span className="prism-badge-neutral font-mono">
+                    {isZh ? '双窗口指令: 15:50 轻仓 → 09:45 ET 数据后重估' : 'Two-Window: 15:50 ET Cap → Re-eval 09:45 ET Post-Print'}
+                  </span>
+                </div>
+                <p className="leading-relaxed font-editorial">
+                  {isZh ? regimeData.event_guardrail.note_zh : regimeData.event_guardrail.note_en}
+                </p>
+              </div>
+            )}
+            {regimeData.risk_hardening?.is_triggered && (
+              <div className="w-full px-3.5 py-2.5 rounded-[4px] border border-brand-border bg-surface-subtle text-xs flex flex-wrap items-center gap-2 text-content-primary">
+                <BilingualHoverCard termKey="Inverse_Vol_Cap_50D">
+                  <span className="prism-badge-warning font-mono cursor-help">
+                    {regimeData.risk_hardening.buffer_250d_triggered && regimeData.risk_hardening.rvol_cap_triggered
+                      ? (isZh ? '250日确认缓冲 + 高波降仓' : '250D CONFIRM BUFFER + RVol_10 INVERSE-VOL CAP')
+                      : regimeData.risk_hardening.buffer_250d_triggered
+                      ? (isZh ? '250日突破两日确认缓冲' : '250D CONFIRM BUFFER')
+                      : (isZh ? '50日线下实际波动率限仓' : 'RVol_10 INVERSE-VOL CAP')}
+                  </span>
+                </BilingualHoverCard>
+                <span className="font-mono font-semibold text-content-primary">
+                  {regimeData.risk_hardening.pre_hardening_long_pct}% → {regimeData.risk_hardening.post_hardening_long_pct}%
+                </span>
+                <span>{isZh ? regimeData.risk_hardening.note_zh : regimeData.risk_hardening.note_en}</span>
+              </div>
+            )}
             {regimeData.vol_throttle?.is_triggered && (
               <div className="w-full px-3.5 py-2.5 rounded-[4px] border border-brand-border bg-brand-bg/40 text-xs flex flex-wrap items-center gap-2 text-content-primary">
                 <span className="prism-badge-brand font-mono">

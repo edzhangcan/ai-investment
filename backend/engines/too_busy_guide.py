@@ -1097,23 +1097,31 @@ def build_proposal_rationale(
     s3_profit_reached = bool(is_golden_cross and c <= sma_250 and d_roc_5 > 0.0 and rsi_10 >= 48.0 and long_pct == 0.0 and not is_rebound_bridge)
     vol_throttle = regime.get("vol_throttle") or {}
     vol_triggered = bool(vol_throttle.get("is_triggered"))
-    vol_note_en = str(vol_throttle.get("note_en") or "") if vol_triggered else ""
-    vol_note_zh = str(vol_throttle.get("note_zh") or "") if vol_triggered else ""
+    risk_hard = regime.get("risk_hardening") or {}
+    rh_triggered = bool(risk_hard.get("is_triggered"))
+    ev_guard = regime.get("event_guardrail") or {}
+    ev_triggered = bool(ev_guard.get("is_triggered"))
     if active_rules:
         active_ids = ", ".join(s["id"] for s in active_rules)
     elif shield_drivers:
         active_ids = " + ".join(s["id"] for s in shield_drivers) + f" → 100% {cash_sym} Shield"
     else:
         active_ids = f"100% {cash_sym} T-Bill Shield"
+    if rh_triggered:
+        active_ids = f"{active_ids} + Risk Hardening"
     if vol_triggered:
         active_ids = f"{active_ids} + Vol Throttle ({vol_throttle.get('mode')})"
+    if ev_triggered:
+        active_ids = f"{active_ids} + Binary Macro Event Cap"
     alloc_str = (
         f"{int(long_pct)}% {long_sym} / {int(short_pct)}% {short_sym} / {int(cash_pct)}% {cash_sym}"
         if short_pct > 0
         else f"{int(long_pct)}% {long_sym} + {int(cash_pct)}% {cash_sym}"
     )
-    vol_suffix_en = f" {vol_note_en}" if vol_triggered else ""
-    vol_suffix_zh = f" {vol_note_zh}" if vol_triggered else ""
+    extra_en = [str(x.get("note_en") or "") for ok, x in ((rh_triggered, risk_hard), (vol_triggered, vol_throttle), (ev_triggered, ev_guard)) if ok and x.get("note_en")]
+    extra_zh = [str(x.get("note_zh") or "") for ok, x in ((rh_triggered, risk_hard), (vol_triggered, vol_throttle), (ev_triggered, ev_guard)) if ok and x.get("note_zh")]
+    vol_suffix_en = (" " + " ".join(extra_en)) if extra_en else ""
+    vol_suffix_zh = (" " + " ".join(extra_zh)) if extra_zh else ""
 
     return {
         "headline_en": "Why We Propose This Today: Key Decision Metrics, Signal Transition Audit & Live News",
