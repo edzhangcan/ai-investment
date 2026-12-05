@@ -2,6 +2,7 @@
 SQLModel Database Entities for Local SQLite Persistence
 """
 
+from sqlalchemy import UniqueConstraint
 from sqlmodel import SQLModel, Field
 from typing import Optional
 from datetime import datetime, timezone
@@ -136,4 +137,42 @@ class TradeDecisionJournalDB(SQLModel, table=True):
     falsification_trigger: str = Field(default="")
     decision_action: str = Field(default="BUY")  # "BUY", "PASS", "WATCH"
     notes: Optional[str] = Field(default=None)
+    created_at: datetime = Field(default_factory=get_utc_now)
+
+
+class PreMarketSnapshotDB(SQLModel, table=True):
+    __tablename__ = "pre_market_snapshots"
+    __table_args__ = (
+        UniqueConstraint("snapshot_date", "market", "symbol", name="uq_premarket_snapshot_day_mkt_sym"),
+    )
+    id: Optional[int] = Field(default=None, primary_key=True)
+    snapshot_date: str = Field(index=True)
+    market: str = Field(default="US", index=True)
+    symbol: str = Field(index=True)
+    is_leveraged_index: bool = Field(default=False)
+    captured_at_et: str
+    capture_source: str = Field(default="SCHEDULED_0920")
+    # Predictions
+    temperature_score: float = Field(default=50.0)
+    temperature_state: str = Field(default="NEUTRAL")
+    stand_down_level: str = Field(default="NORMAL")
+    ref_price: float
+    expected_low: float
+    expected_high: float
+    stress_low: float
+    stretch_high: float
+    em_1sigma_pct: float = Field(default=1.5)
+    gap_sigma: float = Field(default=0.0)
+    status_flag: str = Field(default="NORMAL_RANGE")
+    # Realized & Scores
+    realized_open: Optional[float] = Field(default=None)
+    realized_high: Optional[float] = Field(default=None)
+    realized_low: Optional[float] = Field(default=None)
+    realized_close: Optional[float] = Field(default=None)
+    close_in_expected_range: Optional[bool] = Field(default=None)
+    close_in_stress_range: Optional[bool] = Field(default=None)
+    intraday_contained_1sigma: Optional[bool] = Field(default=None)
+    range_error_pct: Optional[float] = Field(default=None)
+    realized_move_pct: Optional[float] = Field(default=None)
+    scored_at: Optional[datetime] = Field(default=None)
     created_at: datetime = Field(default_factory=get_utc_now)

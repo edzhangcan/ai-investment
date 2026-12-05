@@ -149,6 +149,14 @@ def is_us_market_holiday(target_date: datetime.date) -> bool:
     return target_date in holidays
 
 
+def get_next_trading_day(ref_date: datetime.date) -> datetime.date:
+    """Advances ref_date forward to the next non-weekend, non-holiday US market session."""
+    d = ref_date + datetime.timedelta(days=1)
+    while d.weekday() >= 5 or is_us_market_holiday(d):
+        d += datetime.timedelta(days=1)
+    return d
+
+
 def is_opex_day(target_date: datetime.date) -> Tuple[bool, bool]:
     """Returns (is_monthly_opex, is_triple_witching) for 3rd Friday of the month."""
     is_opex = target_date.weekday() == 4 and 15 <= target_date.day <= 21
@@ -530,10 +538,20 @@ class PreMarketEngine:
         return {"vah": vah_price, "poc": poc_price, "val": val_price, "vwap_5d": vwap}
 
     @classmethod
-    def fetch_economic_calendar(cls, use_live: bool = True, force_refresh: bool = False) -> Tuple[List[Dict[str, Any]], str]:
-        """Fetches ForexFactory weekly economic calendar JSON (30m TTL) filtered to USD & CAD High/Medium."""
+    def fetch_economic_calendar(
+        cls,
+        use_live: bool = True,
+        force_refresh: bool = False,
+        now_override: Optional[datetime.datetime] = None,
+    ) -> Tuple[List[Dict[str, Any]], str]:
+        """Fetches ForexFactory economic calendar via resilient client (plus nextweek JSON on Fri->Mon rollover)."""
         ny_tz = _get_ny_tz()
-        now_et = datetime.datetime.now(ny_tz)
+        now_et = now_override or datetime.datetime.now(ny_tz)
+        if now_et.tzinfo is None:
+            now_et = now_et.replace(tzinfo=ny_tz)
+        else:
+            now_et = now_et.astimezone(ny_tz)
+
         if not use_live:
             today_iso = now_et.strftime("%Y-%m-%d")
             sample = [
@@ -552,58 +570,121 @@ class PreMarketEngine:
             return sample, "DETERMINISTIC_OFFLINE"
 
         now_ts = time.time()
-        with _PM_LOCK:
-            if not force_refresh and _CALENDAR_CACHE["status"] == "LIVE" and (now_ts - _CALENDAR_CACHE["timestamp"]) < _CALENDAR_CACHE_TTL_SECONDS:
-                return list(_CALENDAR_CACHE["events"]), "FOREXFACTORY_LIVE"
+        if now_override is None and not force_refresh:
+            with _PM_LOCK:
+                if _CALENDAR_CACHE["status"] == "LIVE" and (now_ts - _CALENDAR_CACHE["timestamp"]) < _CALENDAR_CACHE_TTL_SECONDS:
+                    return list(_CALENDAR_CACHE["events"]), "FOREXFACTORY_LIVE"
 
-        try:
-            req = urllib.request.Request(
-                "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
-                headers={"User-Agent": _BROWSER_UA},
+        next_td = get_next_trading_day(now_et.date())
+        need_next_week = next_td.isocalendar()[:2] != now_et.date().isocalendar()[:2]
+        urls = ["https://nfs.faireconomy.media/ff_calendar_thisweek.json"]
+        if need_next_week:
+            urls.append("https://nfs.faireconomy.media/ff_calendar_nextweek.json")
+
+        raw_items: List[Dict[str, Any]] = []
+        any_success = False
+        headers = {"User-Agent": _BROWSER_UA}
+        for url in urls:
+            payload = fetch_json_resilient(
+                url,
+                host_key="forexfactory",
+                timeout=5.0,
+                retries=1,
+                extra_headers=headers,
+                force_refresh=force_refresh,
             )
-            with urllib.request.urlopen(req, timeout=6.0) as resp:
-                raw = json.loads(resp.read().decode("utf-8"))
-            events: List[Dict[str, Any]] = []
-            today_str = now_et.strftime("%Y-%m-%d")
-            tomorrow_str = (now_et + datetime.timedelta(days=1)).strftime("%Y-%m-%d")
-            day_after_str = (now_et + datetime.timedelta(days=2)).strftime("%Y-%m-%d")
+            if isinstance(payload, list):
+                any_success = True
+                raw_items.extend(payload)
 
-            for item in raw:
-                country = str(item.get("country") or "").upper()
-                impact = str(item.get("impact") or "").title()
-                if country not in ("USD", "CAD") or impact not in ("High", "Medium"):
-                    continue
-                date_raw = str(item.get("date") or "")
-                try:
-                    dt_parsed = datetime.datetime.fromisoformat(date_raw)
-                    dt_et = dt_parsed.astimezone(ny_tz) if dt_parsed.tzinfo else dt_parsed.replace(tzinfo=ny_tz)
-                except Exception:
-                    continue
-                date_et = dt_et.strftime("%Y-%m-%d")
-                if date_et not in (today_str, tomorrow_str, day_after_str):
-                    continue
-                title = str(item.get("title") or "Economic Release")
-                events.append({
-                    "title": title,
-                    "country": country,
-                    "impact": impact,
-                    "date_et": date_et,
-                    "time_et": dt_et.strftime("%H:%M"),
-                    "forecast": str(item.get("forecast") or ""),
-                    "previous": str(item.get("previous") or ""),
-                    "is_today": date_et == today_str,
-                    "is_high_risk_event": impact == "High" and bool(_HIGH_RISK_EVENT_PATTERN.search(title)),
-                })
+        if not any_success:
+            return [], "UNAVAILABLE"
 
-            events.sort(key=lambda e: (e["date_et"], e["time_et"], 0 if e["impact"] == "High" else 1))
+        today_str = now_et.strftime("%Y-%m-%d")
+        tomorrow_str = (now_et + datetime.timedelta(days=1)).strftime("%Y-%m-%d")
+        day_after_str = (now_et + datetime.timedelta(days=2)).strftime("%Y-%m-%d")
+        next_td_str = next_td.strftime("%Y-%m-%d")
+        allowed_dates = {today_str, tomorrow_str, day_after_str, next_td_str}
+
+        seen_keys = set()
+        events: List[Dict[str, Any]] = []
+        for item in raw_items:
+            if not isinstance(item, dict):
+                continue
+            country = str(item.get("country") or "").upper()
+            impact = str(item.get("impact") or "").title()
+            if country not in ("USD", "CAD") or impact not in ("High", "Medium"):
+                continue
+            date_raw = str(item.get("date") or "")
+            title = str(item.get("title") or "Economic Release")
+            dedup_key = (country, date_raw, title)
+            if dedup_key in seen_keys:
+                continue
+            seen_keys.add(dedup_key)
+            try:
+                dt_parsed = datetime.datetime.fromisoformat(date_raw)
+                dt_et = dt_parsed.astimezone(ny_tz) if dt_parsed.tzinfo else dt_parsed.replace(tzinfo=ny_tz)
+            except Exception:
+                continue
+            date_et = dt_et.strftime("%Y-%m-%d")
+            if date_et not in allowed_dates:
+                continue
+            events.append({
+                "title": title,
+                "country": country,
+                "impact": impact,
+                "date_et": date_et,
+                "time_et": dt_et.strftime("%H:%M"),
+                "forecast": str(item.get("forecast") or ""),
+                "previous": str(item.get("previous") or ""),
+                "is_today": date_et == today_str,
+                "is_high_risk_event": impact == "High" and bool(_HIGH_RISK_EVENT_PATTERN.search(title)),
+            })
+
+        events.sort(key=lambda e: (e["date_et"], e["time_et"], 0 if e["impact"] == "High" else 1))
+        if now_override is None:
             with _PM_LOCK:
                 _CALENDAR_CACHE["timestamp"] = now_ts
                 _CALENDAR_CACHE["events"] = events
                 _CALENDAR_CACHE["status"] = "LIVE"
-            return events, "FOREXFACTORY_LIVE"
-        except Exception as exc:
-            logger.debug("ForexFactory economic calendar fetch failed: %s", exc)
-            return [], "UNAVAILABLE"
+        return events, "FOREXFACTORY_LIVE"
+
+    @classmethod
+    def get_next_session_macro_events(
+        cls,
+        now_et: Optional[datetime.datetime] = None,
+        use_live: bool = True,
+        force_refresh: bool = False,
+    ) -> Dict[str, Any]:
+        """Returns Tier-1 USD macro releases scheduled for the upcoming cash open / next trading session."""
+        ny_tz = _get_ny_tz()
+        ref_et = now_et or datetime.datetime.now(ny_tz)
+        if ref_et.tzinfo is None:
+            ref_et = ref_et.replace(tzinfo=ny_tz)
+        else:
+            ref_et = ref_et.astimezone(ny_tz)
+
+        hhmm = ref_et.hour * 100 + ref_et.minute
+        if ref_et.weekday() < 5 and not is_us_market_holiday(ref_et.date()) and hhmm < 930:
+            target_date = ref_et.date()
+        else:
+            target_date = get_next_trading_day(ref_et.date())
+        target_date_str = target_date.strftime("%Y-%m-%d")
+
+        events, cal_src = cls.fetch_economic_calendar(
+            use_live=use_live, force_refresh=force_refresh, now_override=ref_et
+        )
+        matching = [
+            e for e in events
+            if str(e.get("country") or "").upper() == "USD"
+            and bool(e.get("is_high_risk_event"))
+            and str(e.get("date_et") or "") == target_date_str
+        ]
+        return {
+            "target_date_et": target_date_str,
+            "calendar_source": cal_src,
+            "high_risk_events": matching,
+        }
 
     @classmethod
     def _fetch_next_earnings_date(cls, symbol: str, use_live: bool = True) -> Optional[str]:
@@ -798,17 +879,23 @@ class PreMarketEngine:
         holding_meta: Optional[Dict[str, Any]] = None,
         use_live: bool = True,
         force_refresh: bool = False,
+        now_override: Optional[datetime.datetime] = None,
     ) -> Dict[str, Any]:
         """
-        Computes After-Hours/Pre-Market deltas, 1-sigma Implied + ATR-14 DPMR intraday range,
+        Computes After-Hours / 23/5 Overnight / Pre-Market deltas, 1-sigma Implied + ATR-14 DPMR intraday range,
         Volume Profile (VAH/POC/VAL), 5D Anchored VWAP, Gap_Sigma, and Holding Guardrails.
         """
         sym = symbol.upper().strip()
         ny_tz = _get_ny_tz()
-        now_et = datetime.datetime.now(ny_tz)
+        now_et = now_override or datetime.datetime.now(ny_tz)
+        if now_et.tzinfo is None:
+            now_et = now_et.replace(tzinfo=ny_tz)
+        else:
+            now_et = now_et.astimezone(ny_tz)
 
         prior_close = 0.0
         after_hours_px: Optional[float] = None
+        overnight_23_5_px: Optional[float] = None
         pre_market_px: Optional[float] = None
         pm_high: Optional[float] = None
         pm_low: Optional[float] = None
@@ -897,20 +984,34 @@ class PreMarketEngine:
 
                     ah_bars = [
                         b for b in bars_5m
-                        if b["dt_et"].date() == last_reg_date and b["dt_et"].hour >= 16
+                        if b["dt_et"].date() == last_reg_date and 16 <= b["dt_et"].hour < 20
                     ]
                     if ah_bars:
                         after_hours_px = round(ah_bars[-1]["close"], 2)
 
+                    overnight_bars = [
+                        b for b in bars_5m
+                        if (b["dt_et"].date() == last_reg_date and b["dt_et"].hour >= 21)
+                        or (b["dt_et"].date() == today_et_date and b["dt_et"].hour < 4)
+                    ]
+                    if overnight_bars:
+                        overnight_23_5_px = round(overnight_bars[-1]["close"], 2)
+
                     pm_bars = [
                         b for b in bars_5m
                         if b["dt_et"].date() == today_et_date
-                        and (b["dt_et"].hour < 9 or (b["dt_et"].hour == 9 and b["dt_et"].minute < 30))
+                        and (
+                            (4 <= b["dt_et"].hour < 9)
+                            or (b["dt_et"].hour == 9 and b["dt_et"].minute < 30)
+                        )
                     ]
                     if pm_bars:
                         pre_market_px = round(pm_bars[-1]["close"], 2)
                         pm_high = round(max(b["high"] for b in pm_bars), 2)
                         pm_low = round(min(b["low"] for b in pm_bars), 2)
+                    elif overnight_bars:
+                        pm_high = round(max(b["high"] for b in overnight_bars), 2)
+                        pm_low = round(min(b["low"] for b in overnight_bars), 2)
                     elif ah_bars:
                         pm_high = round(max(b["high"] for b in ah_bars), 2)
                         pm_low = round(min(b["low"] for b in ah_bars), 2)
@@ -949,12 +1050,30 @@ class PreMarketEngine:
                 "vwap_5d": round(prior_close * 0.998, 2),
             }
 
-        ref_price = round(
-            pre_market_px if pre_market_px is not None else (after_hours_px if after_hours_px is not None else prior_close),
-            2,
-        )
+        if pre_market_px is not None:
+            ref_price = round(pre_market_px, 2)
+            ref_price_session = "PRE_MARKET"
+        elif overnight_23_5_px is not None:
+            ref_price = round(overnight_23_5_px, 2)
+            ref_price_session = "OVERNIGHT_23_5"
+        elif after_hours_px is not None:
+            ref_price = round(after_hours_px, 2)
+            ref_price_session = "AFTER_HOURS"
+        else:
+            ref_price = round(prior_close, 2)
+            ref_price_session = "PRIOR_CLOSE"
+
         ah_change_pct = round(((after_hours_px - prior_close) / prior_close) * 100.0, 2) if (after_hours_px and prior_close > 0) else 0.0
-        pm_anchor = after_hours_px if after_hours_px and after_hours_px > 0 else prior_close
+        overnight_anchor = after_hours_px if (after_hours_px and after_hours_px > 0) else prior_close
+        overnight_23_5_change_pct = (
+            round(((overnight_23_5_px - overnight_anchor) / overnight_anchor) * 100.0, 2)
+            if (overnight_23_5_px and overnight_anchor > 0)
+            else 0.0
+        )
+        pm_anchor = (
+            overnight_23_5_px if (overnight_23_5_px and overnight_23_5_px > 0)
+            else (after_hours_px if (after_hours_px and after_hours_px > 0) else prior_close)
+        )
         pm_change_pct = round(((pre_market_px - pm_anchor) / pm_anchor) * 100.0, 2) if (pre_market_px and pm_anchor > 0) else 0.0
         overnight_gap_pct = round(((ref_price - prior_close) / prior_close) * 100.0, 2) if prior_close > 0 else 0.0
 
@@ -1038,9 +1157,12 @@ class PreMarketEngine:
             "prior_close": round(prior_close, 2),
             "after_hours_price": after_hours_px,
             "after_hours_change_pct": ah_change_pct,
+            "overnight_23_5_price": overnight_23_5_px,
+            "overnight_23_5_change_pct": overnight_23_5_change_pct,
             "pre_market_price": pre_market_px,
             "pre_market_change_pct": pm_change_pct,
             "ref_price": ref_price,
+            "ref_price_session": ref_price_session,
             "overnight_gap_pct": overnight_gap_pct,
             "gap_sigma": gap_sigma,
             "em_1sigma_pct": em_1sigma_pct,
@@ -1434,21 +1556,48 @@ class PreMarketEngine:
 
     @classmethod
     def get_market_session_phase(cls, now_et: datetime.datetime) -> Dict[str, Any]:
-        weekday = now_et.weekday()
-        hhmm = now_et.hour * 100 + now_et.minute
-        holiday = is_us_market_holiday(now_et.date())
-        if weekday >= 5 or holiday:
+        ny_tz = _get_ny_tz()
+        ref_et = now_et.replace(tzinfo=ny_tz) if now_et.tzinfo is None else now_et.astimezone(ny_tz)
+        weekday = ref_et.weekday()
+        hhmm = ref_et.hour * 100 + ref_et.minute
+        holiday = is_us_market_holiday(ref_et.date())
+        trade_date_et = ref_et.date().isoformat()
+        is_limit_order_only = False
+
+        if weekday == 5 or (weekday == 6 and hhmm < 2100) or (weekday == 4 and hhmm >= 2000):
             phase = "WEEKEND_OR_HOLIDAY"
-            label_en = "Market Holiday / Weekend — Showing Latest Overnight Snapshot"
-            label_zh = "周末 / 美股休市日 —— 展示最近一交易时段隔夜盘前快照"
+            label_en = "Market Weekend Pause (Reopens Sun 21:00 ET for 23/5 Overnight)"
+            label_zh = "美股周末休市窗口（美东周日 21:00 开启 23/5 夜盘时段）"
+        elif (weekday == 6 or weekday in (0, 1, 2, 3)) and hhmm >= 2100:
+            next_td = get_next_trading_day(ref_et.date())
+            tomorrow_cal = ref_et.date() + datetime.timedelta(days=1)
+            if tomorrow_cal.weekday() < 5 and not is_us_market_holiday(tomorrow_cal):
+                phase = "OVERNIGHT_23_5"
+                trade_date_et = next_td.isoformat()
+                is_limit_order_only = True
+                label_en = f"US 23/5 Overnight Open (21:00–04:00 ET, Trade Date {trade_date_et}) — Limit Orders Only"
+                label_zh = f"美股 23/5 夜盘开盘 (21:00–04:00 ET，归属交易日 {trade_date_et}) — 仅限限价单，流动性偏薄"
+            else:
+                phase = "WEEKEND_OR_HOLIDAY"
+                label_en = "Market Holiday Eve — Overnight Session Closed"
+                label_zh = "美股节假日休市前夕 —— 夜盘暂停交易"
+        elif holiday:
+            phase = "WEEKEND_OR_HOLIDAY"
+            label_en = "Market Holiday — Exchanges Closed Until 21:00 ET"
+            label_zh = "美股法定假日休市 —— 21:00 ET 前暂停交易"
+        elif 2000 <= hhmm < 2100:
+            phase = "CLEARING_PAUSE_23_5"
+            label_en = "23/5 Daily Clearing & Corporate-Action Pause (20:00–21:00 ET)"
+            label_zh = "23/5 每日清算与换日系统维护窗口 (20:00–21:00 ET)"
         elif hhmm < 400:
-            phase = "OVERNIGHT_FUTURES"
-            label_en = "Overnight Futures Active (Asia/Europe Session)"
-            label_zh = "隔夜期货与亚欧时段交易中"
+            phase = "OVERNIGHT_23_5"
+            is_limit_order_only = True
+            label_en = "US 23/5 Overnight Session Active (21:00–04:00 ET) — Limit Orders Only"
+            label_zh = "美股 23/5 隔夜夜盘交易中 (21:00–04:00 ET) — 仅限限价单，警惕点差"
         elif hhmm < 920:
             phase = "PRE_MARKET_SCAN"
-            label_en = "Pre-Market Active — Gathering Terrain Before 09:20 ET Briefing"
-            label_zh = "美股盘前交易中 —— 正在汇总 09:20 ET 盘前定调简报"
+            label_en = "Pre-Market Active (04:00–09:30 ET) — Gathering Terrain Before 09:20 ET Briefing"
+            label_zh = "美股盘前交易中 (04:00–09:30 ET) —— 正在汇总 09:20 ET 盘前定调简报"
         elif hhmm < 930:
             phase = "BRIEFING_WINDOW_LIVE"
             label_en = "09:20–09:30 ET Briefing Window LIVE — Finalize Daily Thesis"
@@ -1468,9 +1617,11 @@ class PreMarketEngine:
 
         return {
             "phase": phase,
-            "current_time_et": now_et.strftime("%H:%M:%S ET"),
-            "date_et": now_et.strftime("%Y-%m-%d"),
+            "current_time_et": ref_et.strftime("%H:%M:%S ET"),
+            "date_et": ref_et.strftime("%Y-%m-%d"),
+            "trade_date_et": trade_date_et,
             "is_holiday": holiday,
+            "is_limit_order_only": is_limit_order_only,
             "label_en": label_en,
             "label_zh": label_zh,
         }

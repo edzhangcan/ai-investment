@@ -1095,17 +1095,33 @@ def build_proposal_rationale(
     vol_blocked = any(s.get("status") == "VOL_BLOCKED" for s in regime.get("sub_strategies", []))
     is_rebound_bridge = bool(regime.get("regime_code") == "GOLDEN_CROSS_REBOUND_BRIDGE")
     s3_profit_reached = bool(is_golden_cross and c <= sma_250 and d_roc_5 > 0.0 and rsi_10 >= 48.0 and long_pct == 0.0 and not is_rebound_bridge)
+    vol_throttle = regime.get("vol_throttle") or {}
+    vol_triggered = bool(vol_throttle.get("is_triggered"))
+    risk_hard = regime.get("risk_hardening") or {}
+    rh_triggered = bool(risk_hard.get("is_triggered"))
+    ev_guard = regime.get("event_guardrail") or {}
+    ev_triggered = bool(ev_guard.get("is_triggered"))
     if active_rules:
         active_ids = ", ".join(s["id"] for s in active_rules)
     elif shield_drivers:
         active_ids = " + ".join(s["id"] for s in shield_drivers) + f" → 100% {cash_sym} Shield"
     else:
         active_ids = f"100% {cash_sym} T-Bill Shield"
+    if rh_triggered:
+        active_ids = f"{active_ids} + Risk Hardening"
+    if vol_triggered:
+        active_ids = f"{active_ids} + Vol Throttle ({vol_throttle.get('mode')})"
+    if ev_triggered:
+        active_ids = f"{active_ids} + Binary Macro Event Cap"
     alloc_str = (
         f"{int(long_pct)}% {long_sym} / {int(short_pct)}% {short_sym} / {int(cash_pct)}% {cash_sym}"
         if short_pct > 0
         else f"{int(long_pct)}% {long_sym} + {int(cash_pct)}% {cash_sym}"
     )
+    extra_en = [str(x.get("note_en") or "") for ok, x in ((rh_triggered, risk_hard), (vol_triggered, vol_throttle), (ev_triggered, ev_guard)) if ok and x.get("note_en")]
+    extra_zh = [str(x.get("note_zh") or "") for ok, x in ((rh_triggered, risk_hard), (vol_triggered, vol_throttle), (ev_triggered, ev_guard)) if ok and x.get("note_zh")]
+    vol_suffix_en = (" " + " ".join(extra_en)) if extra_en else ""
+    vol_suffix_zh = (" " + " ".join(extra_zh)) if extra_zh else ""
 
     return {
         "headline_en": "Why We Propose This Today: Key Decision Metrics, Signal Transition Audit & Live News",
@@ -1114,13 +1130,13 @@ def build_proposal_rationale(
             f"Today's Unified Proposal ({alloc_str}) is governed by [{active_ids}]: "
             f"^NDX settled at ${c:,.2f} ({chg_pts:+,.2f} pts / {roc_1:+.2f}% vs ${prev_c:,.2f}) inside an intact macro "
             f"{'Golden Cross (50D > 250D)' if is_golden_cross else 'Death Cross (50D <= 250D)'}, with 5-day velocity acceleration at {d_roc_5:+.2f}%, "
-            f"50D extension at {ext_50:+.2f}%, and Wilder RSI(10) at {rsi_10:.1f}."
+            f"50D extension at {ext_50:+.2f}%, and Wilder RSI(10) at {rsi_10:.1f}.{vol_suffix_en}"
         ),
         "executive_summary_zh": (
             f"今日全页统一目标方案（{alloc_str}）由 [{active_ids}] 决定："
             f"^NDX 最新收盘结算于 ${c:,.2f}（较前收盘 ${prev_c:,.2f} 变动 {chg_pts:+,.2f} 点 / {roc_1:+.2f}%），"
             f"宏观结构处于{'牛市金叉 (50日 > 250日均线)' if is_golden_cross else '死叉结构 (50日 <= 250日均线)'}，"
-            f"5日动量加速度为 {d_roc_5:+.2f}%，距50日均线偏离 {ext_50:+.2f}%，Wilder RSI(10) 为 {rsi_10:.1f}。"
+            f"5日动量加速度为 {d_roc_5:+.2f}%，距50日均线偏离 {ext_50:+.2f}%，Wilder RSI(10) 为 {rsi_10:.1f}。{vol_suffix_zh}"
         ),
         "weekend_settlement_explainer_en": (
             (

@@ -7,6 +7,8 @@ import { PreMarketTemperatureHero } from './pre-market/PreMarketTemperatureHero'
 import { PreMarketRangeTable } from './pre-market/PreMarketRangeTable';
 import { PreMarketGlobalPulse } from './pre-market/PreMarketGlobalPulse';
 import { PreMarketCatalystsAndThesis } from './pre-market/PreMarketCatalystsAndThesis';
+import { PreMarketScorecardPanel } from './pre-market/PreMarketScorecardPanel';
+import { BilingualHoverCard } from './BilingualHoverCard';
 
 interface PreMarketViewProps {
   onSelectTicker: (symbol: string) => void;
@@ -150,6 +152,20 @@ export const PreMarketView: React.FC<PreMarketViewProps> = ({
               <span className="prism-badge-neutral font-mono">
                 {data.session_clock.current_time_et}
               </span>
+              {data.session_clock.is_limit_order_only && (
+                <BilingualHoverCard termKey="Session_23_5_Overnight">
+                  <span className="prism-badge-warning font-mono cursor-help">
+                    {isZh ? '23/5 夜盘 · 仅限限价单' : '23/5 OVERNIGHT · LIMIT ONLY'}
+                  </span>
+                </BilingualHoverCard>
+              )}
+              {data.session_clock.phase === 'CLEARING_PAUSE_23_5' && (
+                <BilingualHoverCard termKey="Session_23_5_Overnight">
+                  <span className="prism-badge-brand font-mono cursor-help">
+                    {isZh ? '20:00–21:00 ET 清算休市窗口' : '20:00–21:00 ET CLEARING PAUSE'}
+                  </span>
+                </BilingualHoverCard>
+              )}
             </div>
             <p className="text-xs md:text-sm text-content-secondary font-editorial">
               {isZh ? data.session_clock.label_zh : data.session_clock.label_en}
@@ -252,6 +268,14 @@ export const PreMarketView: React.FC<PreMarketViewProps> = ({
         opportunities={data.opportunities}
         overnightNews={data.overnight_news}
         isZh={isZh}
+      />
+
+      {/* Section 5: Pre-Market Forecast Accuracy Scorecard Ledger */}
+      <PreMarketScorecardPanel
+        market={market}
+        onSelectTicker={onSelectTicker}
+        isZh={isZh}
+        briefingGeneratedAt={data.generated_at_et}
       />
     </div>
   );

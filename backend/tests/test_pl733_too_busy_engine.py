@@ -389,7 +389,7 @@ def test_pl737_s4_ema10_continuation_bridge_nov30_scenario():
 
 
 def test_pl737_s4_20d_reclaim_bridge_dec01_scenario():
-    """TC-737-03: Dec 1 Golden-Cross 20D SMA reclaim with RVol_10 <= 52% scales bridge to +40% TQQQ."""
+    """TC-737-03: Dec 1 Golden-Cross 20D SMA reclaim scales 40% when RVol_10 is controlled (<=37.5%), and caps to 30% under inverse-RVol_10 at 49.5%."""
     dec01_features = {
         "current_close": 27408.73,
         "previous_close": 27065.43,
@@ -414,13 +414,20 @@ def test_pl737_s4_20d_reclaim_bridge_dec01_scenario():
         "is_above_20d": True,
         "is_above_ema_10": True,
     }
+    # Under 49.5% elevated RVol_10 below 50D SMA, S4 fires 40% raw but Rule H2 inverse-RVol cap holds allocation at 30%
     res = TooBusyEngine.evaluate_from_features(dec01_features, strategy_mode="TOO_BUSY_LONG_ONLY", market="US")
     assert res["regime_code"] == "GOLDEN_CROSS_REBOUND_BRIDGE"
-    assert res["target_long_pct"] == 40.0
-    assert res["target_cash_pct"] == 60.0
+    assert res["target_long_pct"] == 30.0
+    assert res["target_cash_pct"] == 70.0
+    assert res["risk_hardening"]["rvol_cap_triggered"] is True
     s4 = next(s for s in res["sub_strategies"] if s["id"] == "S4")
     assert s4["weight_pct"] == 40.0
     assert "BRIDGE ON → 40% TQQQ" == s4["tag_label_en"]
+    # When RVol_10 calms to 36.0%, full +40% bridge unlocks cleanly
+    calm_dec01 = dict(dec01_features, rvol_10_pct=36.0)
+    res_calm = TooBusyEngine.evaluate_from_features(calm_dec01, strategy_mode="TOO_BUSY_LONG_ONLY", market="US")
+    assert res_calm["target_long_pct"] == 40.0
+    assert res_calm["target_cash_pct"] == 60.0
 
 
 def test_pl737_vol_gate_blocks_crash_whipsaw_mar2020_scenario():

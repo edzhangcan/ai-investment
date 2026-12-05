@@ -30,7 +30,9 @@ import {
   TooBusyDailyAdviceResponse,
   TooBusyBacktestResponse,
   TooBusyStrategyMode,
+  TooBusyVolThrottleMode,
   PreMarketBriefingResponse,
+  PreMarketScorecardResponse,
 } from '../types';
 
 export const getApiBaseUrl = () => {
@@ -434,9 +436,11 @@ export async function fetchTooBusyRegimeApi(
   market: 'US' | 'CA' = 'US',
   lang: string = 'en',
   forceRefresh: boolean = false,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  volThrottleMode: TooBusyVolThrottleMode = 'OFF',
+  eventGuardrailEnabled: boolean = true
 ): Promise<TooBusyRegimeResponse> {
-  const url = `${getApiBaseUrl()}/api/too-busy/regime?strategy_mode=${strategyMode}&market=${market}&lang=${lang}&force_refresh=${forceRefresh}`;
+  const url = `${getApiBaseUrl()}/api/too-busy/regime?strategy_mode=${strategyMode}&vol_throttle_mode=${volThrottleMode}&event_guardrail_enabled=${eventGuardrailEnabled}&market=${market}&lang=${lang}&force_refresh=${forceRefresh}`;
   return requestJson<TooBusyRegimeResponse>(url, { signal, cache: 'no-store' }, 'Fetch Too Busy regime failed');
 }
 
@@ -481,9 +485,10 @@ export async function fetchTooBusyBacktestApi(
   hysteresisPct: number = 10.0,
   lang: string = 'en',
   forceRefresh: boolean = false,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  volThrottleMode: TooBusyVolThrottleMode = 'OFF'
 ): Promise<TooBusyBacktestResponse> {
-  const url = `${getApiBaseUrl()}/api/too-busy/backtest?horizon=${horizon}&strategy_mode=${strategyMode}&hysteresis_pct=${hysteresisPct}&lang=${lang}&force_refresh=${forceRefresh}`;
+  const url = `${getApiBaseUrl()}/api/too-busy/backtest?horizon=${horizon}&strategy_mode=${strategyMode}&vol_throttle_mode=${volThrottleMode}&hysteresis_pct=${hysteresisPct}&lang=${lang}&force_refresh=${forceRefresh}`;
   return requestJson<TooBusyBacktestResponse>(url, { signal, cache: 'no-store' }, 'Fetch Too Busy backtest failed');
 }
 
@@ -509,4 +514,40 @@ export async function fetchPreMarketBriefing(
 ): Promise<PreMarketBriefingResponse> {
   const url = `${getApiBaseUrl()}/api/pre-market/briefing?market=${market}&lang=${lang}&use_live=true&force_refresh=${forceRefresh}`;
   return requestJson<PreMarketBriefingResponse>(url, { signal, cache: 'no-store' }, 'Fetch Pre-Market Kanban briefing failed');
+}
+
+export async function fetchPreMarketScorecard(
+  market: 'US' | 'CA' = 'US',
+  days: number = 30,
+  symbol: string = '',
+  autoScore: boolean = true,
+  signal?: AbortSignal
+): Promise<PreMarketScorecardResponse> {
+  const symParam = symbol ? `&symbol=${encodeURIComponent(symbol)}` : '';
+  const url = `${getApiBaseUrl()}/api/pre-market/scorecard?market=${market}&days=${days}${symParam}&auto_score=${autoScore}`;
+  return requestJson<PreMarketScorecardResponse>(url, { signal, cache: 'no-store' }, 'Fetch Pre-Market scorecard failed');
+}
+
+export async function capturePreMarketSnapshotApi(
+  market: 'US' | 'CA' = 'US',
+  signal?: AbortSignal
+): Promise<Record<string, unknown> & { scorecard: PreMarketScorecardResponse }> {
+  const url = `${getApiBaseUrl()}/api/pre-market/scorecard/capture?market=${market}&use_live=true`;
+  return requestJson<Record<string, unknown> & { scorecard: PreMarketScorecardResponse }>(
+    url,
+    { ...jsonPostInit({}, signal), cache: 'no-store' },
+    'Capture Pre-Market snapshot failed'
+  );
+}
+
+export async function scorePreMarketSnapshotsApi(
+  market: 'US' | 'CA' = 'US',
+  signal?: AbortSignal
+): Promise<Record<string, unknown> & { scorecard: PreMarketScorecardResponse }> {
+  const url = `${getApiBaseUrl()}/api/pre-market/scorecard/score?market=${market}&use_live=true`;
+  return requestJson<Record<string, unknown> & { scorecard: PreMarketScorecardResponse }>(
+    url,
+    { ...jsonPostInit({}, signal), cache: 'no-store' },
+    'Score Pre-Market snapshots failed'
+  );
 }

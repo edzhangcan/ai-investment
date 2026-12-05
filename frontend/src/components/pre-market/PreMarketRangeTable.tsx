@@ -162,7 +162,20 @@ export const PreMarketRangeTable: React.FC<PreMarketRangeTableProps> = ({
           {/* Live Ref & AH / PM Deltas (3 cols) */}
           <div className="md:col-span-3 grid grid-cols-3 gap-2 text-xs font-mono tabular-nums">
             <div>
-              <span className="text-content-muted block">{isZh ? '盘前参考' : 'Ref Px'}</span>
+              <span className="text-content-muted block">
+                {isZh ? '参考现价' : 'Ref Px'}{' '}
+                {item.ref_price_session && (
+                  <span className="text-brand">
+                    [{item.ref_price_session === 'OVERNIGHT_23_5'
+                      ? '23/5 ON'
+                      : item.ref_price_session === 'PRE_MARKET'
+                      ? 'PRE'
+                      : item.ref_price_session === 'AFTER_HOURS'
+                      ? 'AH'
+                      : 'CLS'}]
+                  </span>
+                )}
+              </span>
               <span className="font-semibold text-content-primary">
                 {item.ref_price.toFixed(2)} {item.currency}
               </span>
