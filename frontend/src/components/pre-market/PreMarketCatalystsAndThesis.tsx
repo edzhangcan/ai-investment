@@ -5,6 +5,7 @@ import { PreMarketCalendarEvent, PreMarketBriefingResponse } from '../../types';
 interface PreMarketCatalystsAndThesisProps {
   calendarEvents: PreMarketCalendarEvent[];
   calendarSource: string;
+  calendarVerified?: boolean;
   risks: PreMarketBriefingResponse['risks'];
   opportunities: PreMarketBriefingResponse['opportunities'];
   overnightNews: PreMarketBriefingResponse['overnight_news'];
@@ -14,6 +15,7 @@ interface PreMarketCatalystsAndThesisProps {
 export const PreMarketCatalystsAndThesis: React.FC<PreMarketCatalystsAndThesisProps> = ({
   calendarEvents,
   calendarSource,
+  calendarVerified,
   risks,
   opportunities,
   overnightNews,
@@ -30,7 +32,14 @@ export const PreMarketCatalystsAndThesis: React.FC<PreMarketCatalystsAndThesisPr
               {isZh ? '已知宏观日程 (USD / CAD · 48h)' : 'Knowable Macro Calendar (USD / CAD)'}
             </h2>
           </div>
-          <span className="prism-badge-neutral font-mono">{calendarSource}</span>
+          <div className="flex items-center gap-1.5">
+            {(calendarVerified === false || calendarSource === 'UNAVAILABLE' || calendarSource === 'STATIC_FALLBACK') && (
+              <span className="prism-badge-warning font-mono">
+                {isZh ? '未校验 · 静态兜底' : 'UNVERIFIED'}
+              </span>
+            )}
+            <span className="prism-badge-neutral font-mono">{calendarSource}</span>
+          </div>
         </div>
 
         {calendarEvents.length === 0 ? (

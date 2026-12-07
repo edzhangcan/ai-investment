@@ -338,9 +338,11 @@ def test_tc_747_09_rest_endpoints_and_rebalance_event_warning():
 
 
 def test_tc_747_10_calendar_outage_fails_open():
-    """TC-747-10: Calendar feed outage fails open cleanly without blocking evaluate_live_regime."""
+    """TC-747-10: Calendar feed outage never crashes evaluate_live_regime and marks UNVERIFIED_CALENDAR cleanly."""
+    ny_tz = ZoneInfo("America/New_York")
+    quiet_day = datetime(2026, 12, 15, 10, 0, tzinfo=ny_tz)
     with patch("backend.engines.pre_market_engine.fetch_json_resilient", return_value=None):
-        cal, src = PreMarketEngine.fetch_economic_calendar(use_live=True, force_refresh=True)
+        cal, src = PreMarketEngine.fetch_economic_calendar(use_live=True, force_refresh=True, now_override=quiet_day)
     assert cal == []
     assert src == "UNAVAILABLE"
 
@@ -348,4 +350,4 @@ def test_tc_747_10_calendar_outage_fails_open():
         with patch.object(TooBusyEngine, "get_ndx_daily_bars", return_value=TooBusyEngine.generate_deterministic_ndx_history()):
             reg = TooBusyEngine.evaluate_live_regime(use_live=True, force_refresh=False, event_guardrail_enabled=True)
     assert reg["event_guardrail"]["is_triggered"] is False
-    assert reg["event_guardrail"]["status"] == "CLEAR"
+    assert reg["event_guardrail"]["status"] == "UNVERIFIED_CALENDAR"

@@ -62,6 +62,8 @@ class TooBusyEngine:
 
     STRATEGY_MODES = ("TOO_BUSY_LONG_ONLY", "CORE_1X", "TOO_BUSY_DUAL")
     VOL_THROTTLE_MODES = ("OFF", "CAP_60", "CAP_50")
+    PROFIT_LOCK_MODES = ("OFF", "BALANCED", "CONSERVATIVE")
+    DAILY_RISK_BUDGET_PCT = 4.0
     VOL_THROTTLE_VXN_THRESHOLD = 28.0
     VOL_THROTTLE_VIX_THRESHOLD = 25.0
     RECLAIM_250D_BUFFER_PCT = 0.75
@@ -134,6 +136,371 @@ class TooBusyEngine:
     def _normalize_vol_throttle_mode(cls, mode: Optional[str]) -> str:
         norm = (mode or "OFF").upper().strip()
         return norm if norm in cls.VOL_THROTTLE_MODES else "OFF"
+
+    @classmethod
+    def _normalize_profit_lock_mode(cls, mode: Optional[str]) -> str:
+        norm = (mode or "OFF").upper().strip()
+        return norm if norm in cls.PROFIT_LOCK_MODES else "OFF"
+
+    @classmethod
+    def _get_profit_lock_params(cls, mode: str, leverage: float) -> Optional[Dict[str, float]]:
+        pl_mode = cls._normalize_profit_lock_mode(mode)
+        if pl_mode == "OFF":
+            return None
+        lev = float(leverage or 3.0)
+        if lev >= 2.5:
+            table = {
+                "BALANCED": {"t1": 20.0, "t2": 40.0, "cap1": 75.0, "cap2": 55.0},
+                "CONSERVATIVE": {"t1": 15.0, "t2": 30.0, "cap1": 70.0, "cap2": 50.0},
+            }
+        elif lev >= 1.5:
+            table = {
+                "BALANCED": {"t1": 15.0, "t2": 30.0, "cap1": 75.0, "cap2": 55.0},
+                "CONSERVATIVE": {"t1": 12.0, "t2": 24.0, "cap1": 70.0, "cap2": 50.0},
+            }
+        else:
+            table = {
+                "BALANCED": {"t1": 10.0, "t2": 20.0, "cap1": 75.0, "cap2": 55.0},
+                "CONSERVATIVE": {"t1": 8.0, "t2": 16.0, "cap1": 70.0, "cap2": 50.0},
+            }
+        return dict(table[pl_mode])
+
+    @classmethod
+    def _apply_profit_lock(
+        cls,
+        target_long_pct: float,
+        profit_lock_mode: str = "OFF",
+        leverage: float = 3.0,
+        current_gain_pct: Optional[float] = None,
+        peak_gain_pct: Optional[float] = None,
+        t1_hit: bool = False,
+        t2_hit: bool = False,
+        entry_date: Optional[str] = None,
+        anchor_source: str = "NONE",
+        long_etf: str = "TQQQ",
+        cash_etf: str = "SGOV",
+    ) -> Tuple[float, Dict[str, Any]]:
+        """Opt-in leverage-scaled T1/T2 profit-taking caps & breakeven/T1 floor ratchet."""
+        pl_mode = cls._normalize_profit_lock_mode(profit_lock_mode)
+        pre_w = float(target_long_pct)
+        lev = float(leverage or 3.0)
+        params = cls._get_profit_lock_params(pl_mode, lev)
+        if params is None:
+            return pre_w, {
+                "mode": "OFF",
+                "leverage_tier": lev,
+                "t1_trigger_pct": None,
+                "t2_trigger_pct": None,
+                "t1_cap_pct": None,
+                "t2_cap_pct": None,
+                "stage": "OFF",
+                "anchor_source": "NONE",
+                "entry_date": None,
+                "current_gain_pct": round(float(current_gain_pct), 2) if current_gain_pct is not None else None,
+                "peak_gain_pct": round(float(peak_gain_pct), 2) if peak_gain_pct is not None else None,
+                "floor_stop_pct": None,
+                "is_triggered": False,
+                "pre_lock_long_pct": pre_w,
+                "post_lock_long_pct": pre_w,
+                "note_en": "Profit-Lock (T1/T2 House Money Ratchet) is OFF (baseline holding active).",
+                "note_zh": "分段止盈与保本上移开关已关闭（保持原生趋势持仓节奏）。",
+            }
+
+        t1, t2 = params["t1"], params["t2"]
+        cap1, cap2 = params["cap1"], params["cap2"]
+        t2_floor = round(t1 * 0.85, 2)
+        cur_g = round(float(current_gain_pct), 2) if current_gain_pct is not None else None
+        pk_g = round(float(peak_gain_pct), 2) if peak_gain_pct is not None else cur_g
+        if cur_g is not None and pk_g is not None:
+            pk_g = max(pk_g, cur_g)
+
+        eff_t2 = bool(t2_hit or (cur_g is not None and cur_g >= t2) or (pk_g is not None and pk_g >= t2))
+        eff_t1 = bool(t1_hit or eff_t2 or (cur_g is not None and cur_g >= t1) or (pk_g is not None and pk_g >= t1))
+
+        post_w = pre_w
+        stage = "STANDBY"
+        floor_stop: Optional[float] = None
+        triggered = False
+
+        if eff_t2 and cur_g is not None and cur_g < t2_floor and pre_w > 0.0:
+            post_w = 0.0
+            stage = "FLOOR_STOP_TRIGGERED"
+            floor_stop = t2_floor
+            triggered = True
+            note_en = (
+                f"Profit-Lock Floor Triggered: Gain retraced to {cur_g:+.1f}% (< +{t2_floor:.1f}% locked floor after T2); "
+                f"rotating {int(pre_w)}% {long_etf} -> 0% (+100% {cash_etf})."
+            )
+            note_zh = (
+                f"锁利底线触发：浮盈回落至 {cur_g:+.1f}%（跌破 T2 后锁定的 +{t2_floor:.1f}% 底线），"
+                f"{long_etf} 从 {int(pre_w)}% 清仓落袋至 0%（全额泊入 {cash_etf}）。"
+            )
+        elif eff_t1 and not eff_t2 and cur_g is not None and cur_g < 0.0 and pre_w > 0.0:
+            post_w = 0.0
+            stage = "FLOOR_STOP_TRIGGERED"
+            floor_stop = 0.0
+            triggered = True
+            note_en = (
+                f"Breakeven Ratchet Triggered: Post-T1 gain slipped to {cur_g:+.1f}% (< 0% cost floor); "
+                f"protecting capital in 100% {cash_etf}."
+            )
+            note_zh = (
+                f"保本防线触发：触发 T1 后浮盈回落至 {cur_g:+.1f}%（跌破 0% 成本线），"
+                f"自动获利了结并 100% 切回 {cash_etf} 保护本金。"
+            )
+        elif eff_t2:
+            post_w = min(pre_w, cap2)
+            stage = "T2_ACTIVE"
+            floor_stop = t2_floor
+            triggered = post_w < pre_w
+            gain_txt = f"{cur_g:+.1f}%" if cur_g is not None else f">= +{t2:.0f}%"
+            note_en = (
+                f"T2 Profit-Lock ({pl_mode}, {gain_txt}): Capped {long_etf} <= {int(cap2)}% "
+                f"(house-money mode with +{t2_floor:.1f}% profit floor)."
+            )
+            note_zh = (
+                f"T2 二阶锁利 ({pl_mode}, 浮盈 {gain_txt})：{long_etf} 上限锁定 <= {int(cap2)}%"
+                f"（余下利润泊入 {cash_etf}，止盈底线上移至 +{t2_floor:.1f}%）。"
+            )
+        elif eff_t1:
+            post_w = min(pre_w, cap1)
+            stage = "T1_ACTIVE"
+            floor_stop = 0.0
+            triggered = post_w < pre_w
+            gain_txt = f"{cur_g:+.1f}%" if cur_g is not None else f">= +{t1:.0f}%"
+            note_en = (
+                f"T1 Profit-Lock ({pl_mode}, {gain_txt}): Trimmed {long_etf} cap to <= {int(cap1)}% "
+                f"and armed 0% breakeven ratchet."
+            )
+            note_zh = (
+                f"T1 一阶锁利 ({pl_mode}, 浮盈 {gain_txt})：{long_etf} 上限收窄至 <= {int(cap1)}%"
+                f" 并启动 0% 保本底线保护。"
+            )
+        else:
+            note_en = (
+                f"Profit-Lock ({pl_mode}) standby: {long_etf} will scale down at T1 +{t1:.0f}% (cap {int(cap1)}%) "
+                f"& T2 +{t2:.0f}% (cap {int(cap2)}%)."
+            )
+            note_zh = (
+                f"分段锁利 ({pl_mode}) 待命：{long_etf} 浮盈达 +{t1:.0f}% 触发一阶减仓 (<= {int(cap1)}%)，"
+                f"达 +{t2:.0f}% 触发二阶减仓 (<= {int(cap2)}%)。"
+            )
+
+        return post_w, {
+            "mode": pl_mode,
+            "leverage_tier": lev,
+            "t1_trigger_pct": t1,
+            "t2_trigger_pct": t2,
+            "t1_cap_pct": cap1,
+            "t2_cap_pct": cap2,
+            "stage": stage,
+            "anchor_source": anchor_source,
+            "entry_date": entry_date,
+            "current_gain_pct": cur_g,
+            "peak_gain_pct": pk_g,
+            "floor_stop_pct": floor_stop,
+            "is_triggered": bool(triggered),
+            "pre_lock_long_pct": pre_w,
+            "post_lock_long_pct": post_w,
+            "note_en": note_en,
+            "note_zh": note_zh,
+        }
+
+    @classmethod
+    def _compute_daily_risk_warning(
+        cls,
+        target_long_pct: float,
+        rvol_10_pct: Optional[float],
+        leverage: float = 3.0,
+        total_equity: Optional[float] = None,
+        risk_budget_pct: float = 4.0,
+        long_etf: str = "TQQQ",
+    ) -> Dict[str, Any]:
+        """Display-only 1.5-sigma daily account risk gauge vs 4% equity shock budget."""
+        rvol = max(8.0, float(rvol_10_pct)) if rvol_10_pct is not None else 20.0
+        lev = float(leverage or 3.0)
+        weight = max(0.0, float(target_long_pct)) / 100.0
+        daily_sigma_ndx = (rvol / 100.0) / math.sqrt(252.0)
+        daily_sigma_veh = lev * daily_sigma_ndx
+        risk_pct = round(weight * 1.5 * daily_sigma_veh * 100.0, 2)
+        dollar_risk = round(float(total_equity) * (risk_pct / 100.0), 2) if total_equity is not None else None
+        implied_4pct_w = min(100.0, round((float(risk_budget_pct) / max(1e-6, 1.5 * daily_sigma_veh * 100.0)) * 100.0, 1))
+
+        if risk_pct > 6.0:
+            level = "HIGH_RISK"
+            note_en = (
+                f"High Daily Equity Risk (Display Only): At {target_long_pct:.0f}% {long_etf} & RVol {rvol:.1f}%, "
+                f"a 1.5σ move swings {risk_pct:.2f}% of account equity (> {risk_budget_pct:.0f}% budget). "
+                f"Informational parity weight ~{implied_4pct_w:.0f}%."
+            )
+            note_zh = (
+                f"单日高波动风险提示（仅警示，不自动改仓）：当前 {target_long_pct:.0f}% {long_etf} 且 10日波动率 {rvol:.1f}%，"
+                f"单日 1.5σ 冲击预计波动账户净值 {risk_pct:.2f}%（高于 {risk_budget_pct:.0f}% 舒适上限；等风险仓位约 {implied_4pct_w:.0f}%）。"
+            )
+        elif risk_pct > float(risk_budget_pct):
+            level = "ELEVATED"
+            note_en = (
+                f"Elevated Daily Risk (Display Only): 1.5σ move equals {risk_pct:.2f}% of total equity "
+                f"(above {risk_budget_pct:.0f}% comfort threshold; parity ~{implied_4pct_w:.0f}%)."
+            )
+            note_zh = (
+                f"波动偏高提示（仅警示）：单日 1.5σ 冲击约为总账户净值的 {risk_pct:.2f}%"
+                f"（略高于 {risk_budget_pct:.0f}% 预算，等风险仓位约 {implied_4pct_w:.0f}%）。"
+            )
+        else:
+            level = "NORMAL"
+            note_en = f"Daily 1.5σ equity risk ({risk_pct:.2f}%) sits comfortably within the {risk_budget_pct:.0f}% budget."
+            note_zh = f"单日 1.5σ 账户净值风险仅 {risk_pct:.2f}%，处于 {risk_budget_pct:.0f}% 安全预算内。"
+
+        return {
+            "level": level,
+            "is_triggered": level != "NORMAL",
+            "display_only": True,
+            "projected_1_5sigma_account_risk_pct": risk_pct,
+            "projected_1_5sigma_dollar_risk": dollar_risk,
+            "risk_budget_pct": float(risk_budget_pct),
+            "rvol_10_pct": round(rvol, 2),
+            "leverage_tier": lev,
+            "implied_4pct_budget_weight_pct": implied_4pct_w,
+            "note_en": note_en,
+            "note_zh": note_zh,
+        }
+
+    @staticmethod
+    def _compute_mental_reset_guard(features: Dict[str, Any]) -> Dict[str, Any]:
+        """Informational post-shock mental-reset cooldown notice against revenge sizing."""
+        roc_1 = float(features.get("roc_1_pct") or 0.0)
+        roc_5 = float(features.get("roc_5_pct") or 0.0)
+        if roc_1 <= -3.0:
+            triggered, reason = True, "DAILY_SHOCK_3PCT"
+        elif roc_5 <= -6.0:
+            triggered, reason = True, "WEEKLY_SHOCK_6PCT"
+        else:
+            triggered, reason = False, "NONE"
+        if triggered:
+            note_en = (
+                f"Post-Loss Mental Reset (^NDX 1D {roc_1:+.2f}%, 5D {roc_5:+.2f}%): Follow the systematic target "
+                f"weight mechanically — do not revenge-size, chase overnight spikes, or add to losers."
+            )
+            note_zh = (
+                f"大跌后情绪冷却提示（^NDX 单日 {roc_1:+.2f}% / 5日 {roc_5:+.2f}%）：严格按模型目标权重机械执行，"
+                f"切忌报复性加仓、夜盘追涨或亏损摊平。"
+            )
+        else:
+            note_en = "Emotional discipline clear: no recent index shock requiring a post-loss cooldown."
+            note_zh = "情绪风控正常：近期指数未出现剧烈单日暴跌，按正常纪律执行。"
+        return {
+            "is_triggered": triggered,
+            "severity": "COOLDOWN" if triggered else "CLEAR",
+            "trigger_reason": reason,
+            "roc_1_pct": round(roc_1, 2),
+            "roc_5_pct": round(roc_5, 2),
+            "note_en": note_en,
+            "note_zh": note_zh,
+        }
+
+    @classmethod
+    def _compute_synthetic_swing_state(
+        cls,
+        bars: List[Tuple[str, float]],
+        strategy_mode: str = "TOO_BUSY_LONG_ONLY",
+        vol_throttle_mode: str = "OFF",
+        profit_lock_mode: str = "OFF",
+        leverage: float = 3.0,
+    ) -> Dict[str, Any]:
+        """Replays trailing bars with zero look-ahead to anchor active 0%->long regime entry."""
+        pl_mode = cls._normalize_profit_lock_mode(profit_lock_mode)
+        if pl_mode == "OFF" or len(bars) < 252:
+            return {
+                "in_position": False, "entry_date": None, "current_gain_pct": None,
+                "peak_gain_pct": None, "t1_hit": False, "t2_hit": False, "anchor_source": "NONE",
+            }
+        tail = bars[-500:]
+        dates = [b[0] for b in tail]
+        closes = [b[1] for b in tail]
+        mode = cls._normalize_mode(strategy_mode)
+        vol_mode = cls._normalize_vol_throttle_mode(vol_throttle_mode)
+        lev = float(leverage or 3.0)
+        params = cls._get_profit_lock_params(pl_mode, lev) or {"t1": 20.0, "t2": 40.0, "cap1": 75.0, "cap2": 55.0}
+        rsi5_s = cls._compute_wilder_rsi_series(closes, 5)
+        rsi10_s = cls._compute_wilder_rsi_series(closes, 10)
+        ema10_s = cls._compute_ema_series(closes, 10)
+        rvol10_s = cls._compute_rvol_series(closes, 10)
+
+        in_pos = False
+        entry_date: Optional[str] = None
+        entry_px = 100.0
+        cur_px = 100.0
+        peak_gain = 0.0
+        t1_hit = False
+        t2_hit = False
+
+        for idx in range(250, len(closes)):
+            if idx > 250:
+                r_ndx = (closes[idx] / closes[idx - 1]) - 1.0
+                rf_ann = cls.get_historical_rf_rate(int(dates[idx][:4]))
+                drag = ((max(0.0, lev - 1.0) * (rf_ann + 0.0050)) + (0.0095 if lev > 1.0 else 0.0020)) / 252.0
+                cur_px *= 1.0 + max(-0.99, lev * r_ndx - drag)
+            c = closes[idx]
+            w20 = closes[idx - 19 : idx + 1]
+            sma_20 = sum(w20) / 20.0
+            sma_50 = sum(closes[idx - 49 : idx + 1]) / 50.0
+            sma_250 = sum(closes[idx - 249 : idx + 1]) / 250.0
+            prev_sma_250 = sum(closes[idx - 250 : idx]) / 250.0
+            std_20 = math.sqrt(max(1e-9, sum((x - sma_20) ** 2 for x in w20) / 20.0))
+            roc_5 = ((c / closes[idx - 5]) - 1.0) * 100.0
+            roc_5_prev = ((closes[idx - 5] / closes[idx - 10]) - 1.0) * 100.0
+            feat = {
+                "current_close": c,
+                "prev_above_250": bool(closes[idx - 1] > prev_sma_250),
+                "ema_10": ema10_s[idx],
+                "sma_20": sma_20, "sma_50": sma_50, "sma_250": sma_250,
+                "ext_50_pct": ((c / sma_50) - 1.0) * 100.0,
+                "ext_250_pct": ((c / sma_250) - 1.0) * 100.0,
+                "roc_1_pct": ((c / closes[idx - 1]) - 1.0) * 100.0,
+                "roc_5_pct": roc_5,
+                "roc_10_pct": ((c / closes[idx - 10]) - 1.0) * 100.0,
+                "roc_20_pct": ((c / closes[idx - 20]) - 1.0) * 100.0,
+                "d_roc_5_pct": roc_5 - roc_5_prev,
+                "z_bb_20": (c - sma_20) / std_20,
+                "rsi_5": rsi5_s[idx], "rsi_10": rsi10_s[idx], "rvol_10_pct": rvol10_s[idx],
+            }
+            sc = cls._score_sub_strategies(feat, mode, vol_throttle_mode=vol_mode)
+            w = sc["target_long_pct"]
+            if in_pos:
+                cur_gain = ((cur_px / entry_px) - 1.0) * 100.0
+                peak_gain = max(peak_gain, cur_gain)
+                w, _pl = cls._apply_profit_lock(
+                    w, pl_mode, lev, current_gain_pct=cur_gain, peak_gain_pct=peak_gain,
+                    t1_hit=t1_hit, t2_hit=t2_hit, anchor_source="REGIME_ENTRY",
+                )
+                t1_hit = t1_hit or (_pl["stage"] in ("T1_ACTIVE", "T2_ACTIVE"))
+                t2_hit = t2_hit or (_pl["stage"] == "T2_ACTIVE")
+            if not in_pos and w > 0.0:
+                in_pos = True
+                entry_date = dates[idx]
+                entry_px = cur_px
+                peak_gain = 0.0
+                t1_hit = False
+                t2_hit = False
+            elif in_pos and w == 0.0:
+                in_pos = False
+                entry_date = None
+                peak_gain = 0.0
+                t1_hit = False
+                t2_hit = False
+
+        cur_gain_out = ((cur_px / entry_px) - 1.0) * 100.0 if in_pos else None
+        return {
+            "in_position": in_pos,
+            "entry_date": entry_date,
+            "current_gain_pct": round(cur_gain_out, 2) if cur_gain_out is not None else None,
+            "peak_gain_pct": round(peak_gain, 2) if in_pos else None,
+            "t1_hit": t1_hit,
+            "t2_hit": t2_hit,
+            "anchor_source": "REGIME_ENTRY" if in_pos else "NONE",
+            "params": params,
+        }
 
     @classmethod
     def get_vol_daily_map(
@@ -783,14 +1150,35 @@ class TooBusyEngine:
         lang: str = "en",
         vol_throttle_mode: str = "OFF",
         event_guardrail_enabled: bool = True,
+        profit_lock_mode: str = "OFF",
+        profit_lock_state: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
-        """Evaluates S1-S7 rules + risk hardening & macro event guardrails on ^NDX features."""
+        """Evaluates S1-S7 rules + risk hardening, macro guardrails, profit-lock & risk telemetry."""
         mode = cls._normalize_mode(strategy_mode)
         vol_mode = cls._normalize_vol_throttle_mode(vol_throttle_mode)
+        pl_mode = cls._normalize_profit_lock_mode(profit_lock_mode)
         vehicles = cls.get_vehicle_map(mode, market)
         scores = cls._score_sub_strategies(
             features, mode, vol_throttle_mode=vol_mode, event_guardrail_enabled=event_guardrail_enabled
         )
+        pl_st = profit_lock_state or {}
+        eff_lev = float(pl_st.get("leverage") or vehicles.get("leverage", 3.0))
+        post_pl_long, profit_lock_info = cls._apply_profit_lock(
+            scores["target_long_pct"],
+            profit_lock_mode=pl_mode,
+            leverage=eff_lev,
+            current_gain_pct=pl_st.get("current_gain_pct"),
+            peak_gain_pct=pl_st.get("peak_gain_pct"),
+            t1_hit=bool(pl_st.get("t1_hit", False)),
+            t2_hit=bool(pl_st.get("t2_hit", False)),
+            entry_date=pl_st.get("entry_date"),
+            anchor_source=str(pl_st.get("anchor_source") or ("REGIME_ENTRY" if pl_st.get("current_gain_pct") is not None else "NONE")),
+            long_etf=vehicles["long_etf"],
+            cash_etf=vehicles["cash_etf"],
+        )
+        if pl_mode != "OFF" and post_pl_long != scores["target_long_pct"]:
+            scores["target_long_pct"] = post_pl_long
+            scores["target_cash_pct"] = max(0.0, round(100.0 - post_pl_long - scores["target_short_pct"], 1))
         regime_code, label_en, label_zh = cls._classify_market_regime(features, scores)
 
         vxn_lvl = scores["vol_throttle_vxn_level"]
@@ -883,18 +1271,24 @@ class TooBusyEngine:
         ev_list = scores["next_session_events"]
         ev_names = ", ".join(f"{e.get('title')} ({e.get('time_et', '08:30')} ET)" for e in ev_list[:2])
         ev_date = features.get("next_session_date_et") or (ev_list[0].get("date_et") if ev_list else None)
+        cal_source = str(features.get("calendar_source") or "DETERMINISTIC_OFFLINE")
+        cal_verified = bool(features["calendar_verified"]) if "calendar_verified" in features else (cal_source not in ("UNAVAILABLE", "STATIC_FALLBACK"))
+        ev_status_out = scores["event_status"]
+
         if scores["event_triggered"]:
+            src_hint_en = " [Static Tier-1 Schedule Fallback — Live Feed Offline]" if not cal_verified else ""
+            src_hint_zh = " [内置一级日程兜底 — 实时日历暂离线]" if not cal_verified else ""
             ev_note_en = (
                 f"BINARY MACRO EVENT CAP ({ev_date or 'Next Session'}: {ev_names}): Fragile setup (<50D SMA / elevated vol) — "
                 f"capped {vehicles['long_etf']} overnight at {int(scores['post_event_long_pct'])}% (from {int(scores['pre_event_long_pct'])}%). "
-                f"Hold/trim at 15:50 ET; wait for 09:45–10:00 ET post-print confirmation before sizing up."
+                f"Hold/trim at 15:50 ET; wait for 09:45–10:00 ET post-print confirmation before sizing up.{src_hint_en}"
             )
             ev_note_zh = (
                 f"宏观重磅数据过夜限仓 ({ev_date or '下一交易日'}: {ev_names})：当前处于 50日线下/高波脆弱期，"
                 f"{vehicles['long_etf']} 过夜仓位硬封顶 {int(scores['post_event_long_pct'])}%（原 {int(scores['pre_event_long_pct'])}%）。"
-                f"15:50 ET 保守轻仓过夜，待明日 09:45–10:00 ET 数据公布企稳后再评估加仓。"
+                f"15:50 ET 保守轻仓过夜，待明日 09:45–10:00 ET 数据公布企稳后再评估加仓。{src_hint_zh}"
             )
-        elif scores["event_status"] == "EVENT_WATCH_ADVISORY":
+        elif ev_status_out == "EVENT_WATCH_ADVISORY":
             ev_note_en = (
                 f"Tier-1 Macro Event Watch ({ev_date or 'Next Session'}: {ev_names}): Primary bull trend intact above 50D SMA; "
                 f"hold core exposure, defer new cash additions until 09:45 ET post-print."
@@ -905,13 +1299,24 @@ class TooBusyEngine:
         elif not event_guardrail_enabled:
             ev_note_en = "Macro Binary-Event Guardrail is manually disabled."
             ev_note_zh = "宏观事件过夜保护已手动关闭。"
+        elif (not cal_verified) or cal_source == "UNAVAILABLE":
+            ev_status_out = "UNVERIFIED_CALENDAR"
+            ev_note_en = (
+                "Live ForexFactory economic calendar is unavailable/unverified (checking static Tier-1 FOMC/CPI/NFP schedule only). "
+                "Verify tomorrow's secondary macro releases & Fed speakers manually before sizing overnight risk."
+            )
+            ev_note_zh = (
+                "实时财经日历源暂不可用（仅启用内置 FOMC/CPI/非农一级静态日程兜底）：请人工二次核对明日美联储官员讲话或次级经济数据后再决定隔夜仓位。"
+            )
         else:
             ev_note_en = "No Tier-1 USD binary macro releases (NFP/CPI/FOMC/PCE) scheduled next session."
             ev_note_zh = "下一交易日无美国一级重磅数据 (非农/CPI/议息/PCE) 隔夜风险。"
         event_guardrail_info = {
             "enabled": bool(event_guardrail_enabled),
-            "status": scores["event_status"],
+            "status": ev_status_out,
             "is_triggered": bool(scores["event_triggered"]),
+            "calendar_source": cal_source,
+            "calendar_verified": bool(cal_verified),
             "target_date_et": ev_date,
             "events": ev_list,
             "cap_pct": scores["event_cap_pct"],
@@ -921,6 +1326,14 @@ class TooBusyEngine:
             "note_en": ev_note_en,
             "note_zh": ev_note_zh,
         }
+        daily_risk_warning_info = cls._compute_daily_risk_warning(
+            target_long_pct=scores["target_long_pct"],
+            rvol_10_pct=features.get("rvol_10_pct"),
+            leverage=float(vehicles.get("leverage", 3.0)),
+            total_equity=None,
+            long_etf=vehicles["long_etf"],
+        )
+        mental_reset_info = cls._compute_mental_reset_guard(features)
 
         return {
             "strategy_mode": mode,
@@ -936,6 +1349,9 @@ class TooBusyEngine:
             "risk_hardening": risk_hardening_info,
             "event_guardrail": event_guardrail_info,
             "vol_throttle": vol_throttle_info,
+            "profit_lock": profit_lock_info,
+            "daily_risk_warning": daily_risk_warning_info,
+            "mental_reset": mental_reset_info,
             "vehicles": vehicles,
             "features": features,
             "sub_strategies": build_sub_strategy_cards(features, scores, vehicles, mode),
@@ -1355,6 +1771,7 @@ class TooBusyEngine:
         force_refresh: bool = False,
         vol_throttle_mode: str = "OFF",
         event_guardrail_enabled: bool = True,
+        profit_lock_mode: str = "OFF",
     ) -> Dict[str, Any]:
         """Evaluates today's live market state, ETF quotes, freshness provenance, and beginner guide."""
         bars = cls.get_ndx_daily_bars(use_live=use_live, force_refresh=force_refresh)
@@ -1383,10 +1800,29 @@ class TooBusyEngine:
                 )
                 features["next_session_high_risk_events"] = ev_info.get("high_risk_events") or []
                 features["next_session_date_et"] = ev_info.get("target_date_et")
+                features["calendar_source"] = ev_info.get("calendar_source", "UNAVAILABLE")
+                features["calendar_verified"] = bool(ev_info.get("calendar_verified", False))
             except Exception:
                 features["next_session_high_risk_events"] = []
+                features["calendar_source"] = "UNAVAILABLE"
+                features["calendar_verified"] = False
         else:
             features.setdefault("next_session_high_risk_events", [])
+            features.setdefault("calendar_source", "DETERMINISTIC_OFFLINE")
+            features.setdefault("calendar_verified", True)
+        pl_mode = cls._normalize_profit_lock_mode(profit_lock_mode)
+        pl_state = None
+        if pl_mode != "OFF":
+            v_map = cls.get_vehicle_map(strategy_mode, market)
+            pl_bars = list(bars)
+            if len(closes) > len(bars) and latest_bar_date:
+                pl_bars.append((latest_bar_date, float(live_ndx)))
+            elif pl_bars:
+                pl_bars[-1] = (pl_bars[-1][0], float(live_ndx))
+            pl_state = cls._compute_synthetic_swing_state(
+                pl_bars, strategy_mode=strategy_mode, vol_throttle_mode=vol_throttle_mode,
+                profit_lock_mode=pl_mode, leverage=float(v_map.get("leverage", 3.0)),
+            )
         res = cls.evaluate_from_features(
             features,
             strategy_mode=strategy_mode,
@@ -1394,6 +1830,8 @@ class TooBusyEngine:
             lang=lang,
             vol_throttle_mode=vol_throttle_mode,
             event_guardrail_enabled=event_guardrail_enabled,
+            profit_lock_mode=pl_mode,
+            profit_lock_state=pl_state,
         )
 
         v = res["vehicles"]
@@ -1610,8 +2048,11 @@ class TooBusyEngine:
         force_refresh: bool = False,
         vol_throttle_mode: str = "OFF",
         event_guardrail_enabled: bool = True,
+        profit_lock_mode: str = "OFF",
+        avg_long_entry_price: Optional[float] = None,
     ) -> Dict[str, Any]:
         """Calculates exact whole-share <$10K EOD orders with 10% hysteresis and SELL-before-BUY sequencing."""
+        pl_mode = cls._normalize_profit_lock_mode(profit_lock_mode)
         regime = cls.evaluate_live_regime(
             strategy_mode=strategy_mode,
             market=market,
@@ -1620,6 +2061,7 @@ class TooBusyEngine:
             force_refresh=force_refresh,
             vol_throttle_mode=vol_throttle_mode,
             event_guardrail_enabled=event_guardrail_enabled,
+            profit_lock_mode=pl_mode,
         )
         v = regime["vehicles"]
         long_sym, short_sym, cash_sym = v["long_etf"], v["short_etf"], v["cash_etf"]
@@ -1644,6 +2086,21 @@ class TooBusyEngine:
         target_short_pct = float(override_target_short_pct) if override_target_short_pct is not None else float(regime["target_short_pct"])
         if regime["strategy_mode"] != "TOO_BUSY_DUAL":
             target_short_pct = 0.0
+        if pl_mode != "OFF" and avg_long_entry_price is not None and float(avg_long_entry_price) > 0.0 and n_long > 0 and override_target_long_pct is None:
+            pre_pl = float((regime.get("profit_lock") or {}).get("pre_lock_long_pct") or regime["target_long_pct"])
+            user_gain_pct = ((p_long / float(avg_long_entry_price)) - 1.0) * 100.0
+            post_user_pl, updated_pl = cls._apply_profit_lock(
+                pre_pl,
+                profit_lock_mode=pl_mode,
+                leverage=float(v.get("leverage", 3.0)),
+                current_gain_pct=user_gain_pct,
+                peak_gain_pct=user_gain_pct,
+                anchor_source="USER_AVG_ENTRY",
+                long_etf=long_sym,
+                cash_etf=cash_sym,
+            )
+            target_long_pct = post_user_pl
+            regime["profit_lock"] = updated_pl
         target_cash_pct = max(0.0, round(100.0 - target_long_pct - target_short_pct, 2))
 
         hyst = max(0.0, min(30.0, float(hysteresis_pct)))
@@ -1701,6 +2158,28 @@ class TooBusyEngine:
                 "message_en": ev_guard.get("note_en", "Tier-1 Macro Binary Event tomorrow — cap overnight leverage at <=20%."),
                 "message_zh": ev_guard.get("note_zh", "明日盘前存在美国一级重磅数据发布 — 建议过夜仓位封顶 <=20%。"),
             })
+        elif ev_guard.get("status") == "UNVERIFIED_CALENDAR":
+            friction_warnings.append({
+                "code": "CALENDAR_UNVERIFIED",
+                "severity": "MEDIUM",
+                "message_en": ev_guard.get("note_en", "Live economic calendar is unverified — double-check Fed speakers/macro schedule manually."),
+                "message_zh": ev_guard.get("note_zh", "实时财经日历源暂离线 — 调仓前请人工核对明日宏观日程。"),
+            })
+        daily_risk_warning = cls._compute_daily_risk_warning(
+            target_long_pct=target_long_pct,
+            rvol_10_pct=(regime.get("features") or {}).get("rvol_10_pct"),
+            leverage=float(v.get("leverage", 3.0)),
+            total_equity=total_equity,
+            long_etf=long_sym,
+        )
+        if daily_risk_warning.get("is_triggered"):
+            friction_warnings.append({
+                "code": "DAILY_RISK_WARNING_1_5SIGMA",
+                "severity": "HIGH" if daily_risk_warning["level"] == "HIGH_RISK" else "MEDIUM",
+                "message_en": daily_risk_warning["note_en"],
+                "message_zh": daily_risk_warning["note_zh"],
+            })
+        mental_reset = regime.get("mental_reset") or cls._compute_mental_reset_guard(regime.get("features") or {})
 
         return {
             "strategy_mode": regime["strategy_mode"],
@@ -1737,6 +2216,9 @@ class TooBusyEngine:
             "risk_hardening": regime.get("risk_hardening"),
             "event_guardrail": regime.get("event_guardrail"),
             "vol_throttle": regime.get("vol_throttle"),
+            "profit_lock": regime.get("profit_lock"),
+            "daily_risk_warning": daily_risk_warning,
+            "mental_reset": mental_reset,
             "friction_warnings": friction_warnings,
             "action_summary_en": (
                 f"Execute {len(ordered_steps)} EOD order(s) at 15:50 EST to align {long_sym} to {target_long_pct:.0f}% and {cash_sym} to {target_cash_pct:.0f}%."
@@ -1771,6 +2253,8 @@ class TooBusyEngine:
         now_est: Optional[datetime.datetime] = None,
         vol_throttle_mode: str = "OFF",
         event_guardrail_enabled: bool = True,
+        profit_lock_mode: str = "OFF",
+        avg_long_entry_price: Optional[float] = None,
     ) -> Dict[str, Any]:
         """Generates the App-Launch Daily Advice Banner banner payload with live clock & beginner verdict."""
         ticket = cls.compute_rebalance_ticket(
@@ -1790,6 +2274,8 @@ class TooBusyEngine:
             force_refresh=force_refresh,
             vol_throttle_mode=vol_throttle_mode,
             event_guardrail_enabled=event_guardrail_enabled,
+            profit_lock_mode=profit_lock_mode,
+            avg_long_entry_price=avg_long_entry_price,
         )
         regime = ticket.pop("_regime")
         clock = cls.get_execution_clock_status(now_est=now_est)
@@ -1857,6 +2343,9 @@ class TooBusyEngine:
             "risk_hardening": regime.get("risk_hardening"),
             "event_guardrail": regime.get("event_guardrail"),
             "vol_throttle": regime.get("vol_throttle"),
+            "profit_lock": regime.get("profit_lock"),
+            "daily_risk_warning": ticket.get("daily_risk_warning"),
+            "mental_reset": ticket.get("mental_reset"),
             "data_freshness": regime.get("data_freshness"),
             "beginner_decision_guide": regime.get("beginner_decision_guide"),
         }
@@ -1874,10 +2363,13 @@ class TooBusyEngine:
         initial_capital: float,
         include_curve: bool = False,
         vol_throttle_mode: str = "OFF",
+        profit_lock_mode: str = "OFF",
     ) -> Dict[str, Any]:
         """Simulates one strategy mode over precomputed daily ^NDX feature snapshots."""
         vol_mode = cls._normalize_vol_throttle_mode(vol_throttle_mode)
+        pl_mode = cls._normalize_profit_lock_mode(profit_lock_mode)
         lev = 1.0 if mode == "CORE_1X" else 3.0
+        pl_params = cls._get_profit_lock_params(pl_mode, lev)
         eq_real = eq_naive = eq_qqq = eq_tqqq_bh = float(initial_capital)
         peak_real = peak_qqq = peak_tqqq = float(initial_capital)
         max_dd_real = max_dd_qqq = max_dd_tqqq = 0.0
@@ -1885,21 +2377,67 @@ class TooBusyEngine:
         trades = 0
         throttled_days = 0
         yearly_stats: Dict[int, Dict[str, float]] = {}
+        veh_px = 100.0
+        in_swing = False
+        swing_entry_px = 100.0
+        swing_peak_gain = 0.0
+        swing_t1 = swing_t2 = False
+        swing_cum_ret = 1.0
+        swing_pnls: List[float] = []
+        roll5_buf: List[float] = []
+        worst_5d_ret = 0.0
 
         for yr, r_ndx, rf_ann, rf_daily, day_features in day_records:
             scores = cls._score_sub_strategies(day_features, mode, vol_throttle_mode=vol_mode)
             if scores.get("vol_throttle_triggered"):
                 throttled_days += 1
-            w_l = scores["target_long_pct"] / 100.0
+            w_l_pct = float(scores["target_long_pct"])
             w_s = scores["target_short_pct"] / 100.0
 
-            if abs(w_l - prev_w_l) < hyst and abs(w_s - prev_w_s) < hyst:
-                w_l, w_s = prev_w_l, prev_w_s
+            if pl_params is not None and in_swing:
+                cur_g_pct = ((veh_px / swing_entry_px) - 1.0) * 100.0
+                swing_peak_gain = max(swing_peak_gain, cur_g_pct)
+                t1_v, t2_v = pl_params["t1"], pl_params["t2"]
+                if cur_g_pct >= t2_v or swing_peak_gain >= t2_v:
+                    swing_t2 = True
+                    swing_t1 = True
+                elif cur_g_pct >= t1_v or swing_peak_gain >= t1_v:
+                    swing_t1 = True
+                if swing_t2 and cur_g_pct < (t1_v * 0.85):
+                    w_l_pct = 0.0
+                elif swing_t1 and cur_g_pct < 0.0:
+                    w_l_pct = 0.0
+                elif swing_t2:
+                    w_l_pct = min(w_l_pct, pl_params["cap2"])
+                elif swing_t1:
+                    w_l_pct = min(w_l_pct, pl_params["cap1"])
+
+            w_l = w_l_pct / 100.0
+            if pl_mode == "OFF":
+                if abs(w_l - prev_w_l) < hyst and abs(w_s - prev_w_s) < hyst:
+                    w_l, w_s = prev_w_l, prev_w_s
+            else:
+                if w_l > 0.0 and prev_w_l > 0.0 and abs(w_l - prev_w_l) < hyst:
+                    w_l = prev_w_l
+                if abs(w_s - prev_w_s) < hyst:
+                    w_s = prev_w_s
 
             turnover = abs(w_l - prev_w_l) + abs(w_s - prev_w_s)
             if turnover >= 0.05:
                 trades += 1
             slippage = turnover * 0.0005
+
+            if prev_w_l == 0.0 and w_l > 0.0:
+                in_swing = True
+                swing_entry_px = veh_px
+                swing_peak_gain = 0.0
+                swing_t1 = swing_t2 = False
+                swing_cum_ret = 1.0
+            elif prev_w_l > 0.0 and w_l == 0.0:
+                swing_pnls.append(swing_cum_ret - 1.0)
+                in_swing = False
+                swing_t1 = swing_t2 = False
+
             prev_w_l, prev_w_s = w_l, w_s
 
             drag_long_daily = ((max(0.0, lev - 1.0) * (rf_ann + 0.0050)) + (0.0095 if lev > 1.0 else 0.0020)) / 252.0
@@ -1911,6 +2449,19 @@ class TooBusyEngine:
             r_port_real = w_l * r_long_real + w_s * r_short_real + w_cash * rf_daily - slippage
             r_port_naive = w_l * max(-0.99, lev * r_ndx) + w_s * max(-0.99, -3.0 * r_ndx)
             r_tqqq_day = max(-0.99, 3.0 * r_ndx - ((2.0 * (rf_ann + 0.0050) + 0.0095) / 252.0))
+
+            veh_px *= 1.0 + r_long_real
+            if in_swing:
+                swing_cum_ret *= 1.0 + (w_l * r_long_real - slippage)
+
+            roll5_buf.append(r_port_real)
+            if len(roll5_buf) > 5:
+                roll5_buf.pop(0)
+            if len(roll5_buf) == 5:
+                p5 = 1.0
+                for x in roll5_buf:
+                    p5 *= 1.0 + x
+                worst_5d_ret = min(worst_5d_ret, (p5 - 1.0) * 100.0)
 
             eq_real *= 1.0 + r_port_real
             eq_naive *= 1.0 + r_port_naive
@@ -1933,6 +2484,9 @@ class TooBusyEngine:
             st["eq_real"], st["eq_qqq"], st["eq_tqqq"] = round(eq_real, 2), round(eq_qqq, 2), round(eq_tqqq_bh, 2)
             st["dd_real"] = round(-((peak_real - eq_real) / peak_real) * 100.0, 2)
 
+        if in_swing:
+            swing_pnls.append(swing_cum_ret - 1.0)
+
         yrs = max(0.5, len(day_records) / 252.0)
         cagr_real = ((eq_real / initial_capital) ** (1.0 / yrs) - 1.0) * 100.0
         cagr_naive = ((eq_naive / initial_capital) ** (1.0 / yrs) - 1.0) * 100.0
@@ -1943,6 +2497,16 @@ class TooBusyEngine:
         mean_ann = sum(annual_rets) / max(1, len(annual_rets))
         std_ann = math.sqrt(sum((r - mean_ann) ** 2 for r in annual_rets) / max(1, len(annual_rets))) or 15.0
         sharpe_raw = round((cagr_real - 3.5) / std_ann, 2)
+
+        wins = [x for x in swing_pnls if x > 0.0]
+        losses = [x for x in swing_pnls if x <= 0.0]
+        win_rate = round((len(wins) / len(swing_pnls)) * 100.0, 1) if swing_pnls else 0.0
+        avg_win = round((sum(wins) / len(wins)) * 100.0, 2) if wins else 0.0
+        avg_loss = round((sum(losses) / len(losses)) * 100.0, 2) if losses else 0.0
+        payoff = round(avg_win / abs(avg_loss), 2) if avg_loss < 0.0 else 0.0
+        gross_win = sum(wins)
+        gross_loss = abs(sum(losses))
+        profit_factor = round(gross_win / gross_loss, 2) if gross_loss > 0.0 else 0.0
 
         out: Dict[str, Any] = {
             "yrs": yrs,
@@ -1963,6 +2527,13 @@ class TooBusyEngine:
             "deflated_sharpe_ratio": round(max(0.1, sharpe_raw - 0.32), 2),
             "trades_per_year": round(trades / yrs, 1),
             "days_throttled_pct": round((throttled_days / max(1, len(day_records))) * 100.0, 2),
+            "swing_count": len(swing_pnls),
+            "win_rate_pct": win_rate,
+            "avg_win_pct": avg_win,
+            "avg_loss_pct": avg_loss,
+            "payoff_ratio": payoff,
+            "profit_factor": profit_factor,
+            "worst_5d_return_pct": round(worst_5d_ret, 2),
         }
         if include_curve:
             out["equity_curve"] = [
@@ -1991,6 +2562,7 @@ class TooBusyEngine:
         use_live: bool = True,
         force_refresh: bool = False,
         vol_throttle_mode: str = "OFF",
+        profit_lock_mode: str = "OFF",
     ) -> Dict[str, Any]:
         """
         Runs a realistic multi-decade leveraged ETF backtest on ^NDX using the exact same _score_sub_strategies
@@ -2010,6 +2582,7 @@ class TooBusyEngine:
 
         mode = cls._normalize_mode(strategy_mode)
         vol_mode = cls._normalize_vol_throttle_mode(vol_throttle_mode)
+        pl_mode = cls._normalize_profit_lock_mode(profit_lock_mode)
         hyst = max(0.0, float(hysteresis_pct)) / 100.0
 
         # Precompute exact Wilder RSI, 10D EMA, and 10D/20D RVol series in O(N) for shared 3-mode comparison
@@ -2089,7 +2662,8 @@ class TooBusyEngine:
         strategy_comparison: List[Dict[str, Any]] = []
         for m_code, lbl_en, lbl_zh, scope_en, scope_zh in track_meta:
             sim = cls._simulate_backtest_series(
-                day_records, m_code, hyst, initial_capital, include_curve=(m_code == mode), vol_throttle_mode=vol_mode
+                day_records, m_code, hyst, initial_capital, include_curve=(m_code == mode),
+                vol_throttle_mode=vol_mode, profit_lock_mode=pl_mode,
             )
             mode_results[m_code] = sim
             strategy_comparison.append({
@@ -2117,7 +2691,8 @@ class TooBusyEngine:
                 mode_results[mode]
                 if vm_code == vol_mode
                 else cls._simulate_backtest_series(
-                    day_records, mode, hyst, initial_capital, include_curve=False, vol_throttle_mode=vm_code
+                    day_records, mode, hyst, initial_capital, include_curve=False,
+                    vol_throttle_mode=vm_code, profit_lock_mode=pl_mode,
                 )
             )
             vol_throttle_comparison.append({
@@ -2131,6 +2706,36 @@ class TooBusyEngine:
                 "is_selected": (vm_code == vol_mode),
             })
 
+        pl_meta = (
+            ("OFF", "Profit-Lock OFF (Baseline)", "关闭分段锁利 (原生基准)"),
+            ("BALANCED", "Balanced T1 +20% / T2 +40% (BE)", "均衡锁利 T1+20% / T2+40% (保本)"),
+            ("CONSERVATIVE", "Conservative T1 +15% / T2 +30% (BE)", "稳健锁利 T1+15% / T2+30% (保本)"),
+        )
+        profit_lock_comparison: List[Dict[str, Any]] = []
+        for pm_code, pm_en, pm_zh in pl_meta:
+            p_sim = (
+                mode_results[mode]
+                if pm_code == pl_mode
+                else cls._simulate_backtest_series(
+                    day_records, mode, hyst, initial_capital, include_curve=False,
+                    vol_throttle_mode=vol_mode, profit_lock_mode=pm_code,
+                )
+            )
+            profit_lock_comparison.append({
+                "profit_lock_mode": pm_code,
+                "label_en": pm_en,
+                "label_zh": pm_zh,
+                "realistic_net_cagr_pct": p_sim["realistic_net_cagr_pct"],
+                "max_drawdown_pct": p_sim["max_drawdown_pct"],
+                "calmar_ratio": p_sim["calmar_ratio"],
+                "sharpe_ratio": p_sim["sharpe_ratio"],
+                "trades_per_year": p_sim["trades_per_year"],
+                "payoff_ratio": p_sim["payoff_ratio"],
+                "profit_factor": p_sim["profit_factor"],
+                "win_rate_pct": p_sim["win_rate_pct"],
+                "is_selected": (pm_code == pl_mode),
+            })
+
         primary = mode_results[mode]
         yearly_stats = primary["yearly_stats"]
         drag_diff = primary["annual_financing_drag_pct"]
@@ -2139,6 +2744,7 @@ class TooBusyEngine:
             "horizon": h_code,
             "strategy_mode": mode,
             "vol_throttle_mode": vol_mode,
+            "profit_lock_mode": pl_mode,
             "days_throttled_pct": primary["days_throttled_pct"],
             "start_year": str(start_year),
             "end_year": str(max(yearly_stats) if yearly_stats else 2026),
@@ -2159,8 +2765,16 @@ class TooBusyEngine:
             "sharpe_ratio": primary["sharpe_ratio"],
             "deflated_sharpe_ratio": primary["deflated_sharpe_ratio"],
             "trades_per_year": primary["trades_per_year"],
+            "swing_count": primary["swing_count"],
+            "win_rate_pct": primary["win_rate_pct"],
+            "avg_win_pct": primary["avg_win_pct"],
+            "avg_loss_pct": primary["avg_loss_pct"],
+            "payoff_ratio": primary["payoff_ratio"],
+            "profit_factor": primary["profit_factor"],
+            "worst_5d_return_pct": primary["worst_5d_return_pct"],
             "strategy_comparison": strategy_comparison,
             "vol_throttle_comparison": vol_throttle_comparison,
+            "profit_lock_comparison": profit_lock_comparison,
             "equity_curve": primary["equity_curve"],
             "audit_disclosure_en": (
                 f"Leveraged Strategy Backtest Audit: Simulates the exact S1–S7 rule sequence above after deducting "

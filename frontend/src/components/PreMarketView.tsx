@@ -264,6 +264,7 @@ export const PreMarketView: React.FC<PreMarketViewProps> = ({
       <PreMarketCatalystsAndThesis
         calendarEvents={data.calendar_events}
         calendarSource={data.calendar_source}
+        calendarVerified={data.calendar_verified}
         risks={data.risks}
         opportunities={data.opportunities}
         overnightNews={data.overnight_news}

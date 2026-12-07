@@ -33,6 +33,7 @@ import {
   TooBusyBacktestResponse,
   TooBusyStrategyMode,
   TooBusyVolThrottleMode,
+  TooBusyProfitLockMode,
   TooBusyRebalancePayload,
 } from '../types';
 
@@ -43,6 +44,7 @@ export const getStoredTooBusyState = (): TooBusyRebalancePayload => {
   const defaults: TooBusyRebalancePayload = {
     strategy_mode: 'TOO_BUSY_LONG_ONLY',
     vol_throttle_mode: 'OFF',
+    profit_lock_mode: 'OFF',
     event_guardrail_enabled: true,
     market: 'US',
     account_type: 'ROTH_IRA',
@@ -76,6 +78,7 @@ export const TooBusyView: React.FC = () => {
 
   const [strategyMode, setStrategyMode] = useState<TooBusyStrategyMode>(initialStored.strategy_mode);
   const [volThrottleMode, setVolThrottleMode] = useState<TooBusyVolThrottleMode>(initialStored.vol_throttle_mode || 'OFF');
+  const [profitLockMode, setProfitLockMode] = useState<TooBusyProfitLockMode>(initialStored.profit_lock_mode || 'OFF');
   const [eventGuardrailEnabled, setEventGuardrailEnabled] = useState<boolean>(initialStored.event_guardrail_enabled ?? true);
   const [market, setMarket] = useState<'US' | 'CA'>(initialStored.market);
   const [horizon, setHorizon] = useState<'16Y_POST_2010' | '40Y_FULL_1986' | '5Y_RECENT'>('16Y_POST_2010');
@@ -96,6 +99,7 @@ export const TooBusyView: React.FC = () => {
   const [shortShares, setShortShares] = useState<string>(String(initialStored.current_short_shares));
   const [cashEtfShares, setCashEtfShares] = useState<string>(String(initialStored.current_cash_etf_shares));
   const [hysteresisPct, setHysteresisPct] = useState<string>(String(initialStored.hysteresis_pct));
+  const [avgLongEntryPrice, setAvgLongEntryPrice] = useState<string>(initialStored.avg_long_entry_price ? String(initialStored.avg_long_entry_price) : '');
   const [openedIntradayToday] = useState<boolean>(initialStored.opened_intraday_today);
 
   const [selectedSubId, setSelectedSubId] = useState<string | null>(null);
@@ -105,7 +109,9 @@ export const TooBusyView: React.FC = () => {
     (forceRefresh = false): TooBusyRebalancePayload => ({
       strategy_mode: strategyMode,
       vol_throttle_mode: volThrottleMode,
+      profit_lock_mode: profitLockMode,
       event_guardrail_enabled: eventGuardrailEnabled,
+      avg_long_entry_price: parseFloat(avgLongEntryPrice) > 0 ? parseFloat(avgLongEntryPrice) : null,
       market,
       account_type: accountType,
       has_usd_subaccount: hasUsdSubaccount,
@@ -119,7 +125,7 @@ export const TooBusyView: React.FC = () => {
       use_live: true,
       force_refresh: forceRefresh,
     }),
-    [strategyMode, volThrottleMode, eventGuardrailEnabled, market, accountType, hasUsdSubaccount, cashBalance, longShares, shortShares, cashEtfShares, hysteresisPct, openedIntradayToday, language]
+    [strategyMode, volThrottleMode, profitLockMode, eventGuardrailEnabled, avgLongEntryPrice, market, accountType, hasUsdSubaccount, cashBalance, longShares, shortShares, cashEtfShares, hysteresisPct, openedIntradayToday, language]
   );
 
   useEffect(() => {
@@ -145,7 +151,7 @@ export const TooBusyView: React.FC = () => {
 
       try {
         // 1. Fetch /regime first and update top strategy + S1-S7 cards immediately
-        const reg = await fetchTooBusyRegimeApi(strategyMode, market, language, forceRefresh, undefined, volThrottleMode, eventGuardrailEnabled);
+        const reg = await fetchTooBusyRegimeApi(strategyMode, market, language, forceRefresh, undefined, volThrottleMode, eventGuardrailEnabled, profitLockMode);
         if (reqId !== requestSeqRef.current) return;
         setRegimeData(reg);
         setSimulatedSubId(null);
@@ -154,7 +160,7 @@ export const TooBusyView: React.FC = () => {
         const payload = buildPayload(false);
 
         const [btRes, tktRes] = await Promise.allSettled([
-          fetchTooBusyBacktestApi(horizon, strategyMode, payload.hysteresis_pct, language, false, undefined, volThrottleMode),
+          fetchTooBusyBacktestApi(horizon, strategyMode, payload.hysteresis_pct, language, false, undefined, volThrottleMode, profitLockMode),
           calculateTooBusyTicketApi(payload),
         ]);
         if (reqId !== requestSeqRef.current) return;
@@ -171,13 +177,13 @@ export const TooBusyView: React.FC = () => {
         }
       }
     },
-    [strategyMode, volThrottleMode, eventGuardrailEnabled, market, horizon, language, buildPayload]
+    [strategyMode, volThrottleMode, profitLockMode, eventGuardrailEnabled, market, horizon, language, buildPayload]
   );
 
   // Switch strategyMode / market / horizon / language using warm cache for instant (<50ms) UI response
   useEffect(() => {
     loadAll(false);
-  }, [strategyMode, volThrottleMode, eventGuardrailEnabled, market, horizon, language]);
+  }, [strategyMode, volThrottleMode, profitLockMode, eventGuardrailEnabled, market, horizon, language]);
 
   const handleSimulateSubStrategy = async (subId: string, simLongPct: number, simShortPct: number) => {
     setSelectedSubId(subId);
@@ -369,6 +375,31 @@ export const TooBusyView: React.FC = () => {
                   </button>
                 ))}
               </div>
+              <div className="flex items-center gap-1.5 bg-surface-subtle p-1 rounded-[4px] border border-border-subtle text-xs font-mono">
+                <BilingualHoverCard termKey="Profit_Lock_T1_T2">
+                  <span className="px-1.5 text-content-muted font-sans cursor-help">
+                    {isZh ? '分段锁利:' : 'Profit Lock:'}
+                  </span>
+                </BilingualHoverCard>
+                {([
+                  { id: 'OFF' as const, label: 'OFF' },
+                  { id: 'BALANCED' as const, label: isZh ? '均衡' : 'Balanced' },
+                  { id: 'CONSERVATIVE' as const, label: isZh ? '稳健' : 'Conserv.' },
+                ]).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setProfitLockMode(opt.id)}
+                    className={`px-2.5 py-1 rounded-[4px] font-medium cursor-pointer transition-colors ${
+                      profitLockMode === opt.id
+                        ? 'bg-brand text-white'
+                        : 'text-content-secondary hover:text-content-primary'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -431,6 +462,14 @@ export const TooBusyView: React.FC = () => {
                 <span>{isZh ? regimeData.risk_hardening.note_zh : regimeData.risk_hardening.note_en}</span>
               </div>
             )}
+            {regimeData.event_guardrail && (regimeData.event_guardrail.calendar_verified === false || regimeData.event_guardrail.status === 'UNVERIFIED_CALENDAR') && !regimeData.event_guardrail.is_triggered && (
+              <div className="w-full px-3.5 py-2.5 rounded-[4px] border border-warning-border bg-warning-bg/35 text-xs flex flex-wrap items-center gap-2 text-content-primary">
+                <span className="prism-badge-warning font-mono">
+                  {isZh ? '日历源未校验 · 静态兜底开启' : 'UNVERIFIED CALENDAR · STATIC FALLBACK'}
+                </span>
+                <span>{isZh ? regimeData.event_guardrail.note_zh : regimeData.event_guardrail.note_en}</span>
+              </div>
+            )}
             {regimeData.vol_throttle?.is_triggered && (
               <div className="w-full px-3.5 py-2.5 rounded-[4px] border border-brand-border bg-brand-bg/40 text-xs flex flex-wrap items-center gap-2 text-content-primary">
                 <span className="prism-badge-brand font-mono">
@@ -441,6 +480,33 @@ export const TooBusyView: React.FC = () => {
                   {regimeData.vol_throttle.pre_throttle_long_pct}% → {regimeData.vol_throttle.post_throttle_long_pct}%
                 </span>
                 <span>{isZh ? regimeData.vol_throttle.note_zh : regimeData.vol_throttle.note_en}</span>
+              </div>
+            )}
+            {regimeData.profit_lock && regimeData.profit_lock.mode !== 'OFF' && (
+              <div className={`w-full px-3.5 py-2.5 rounded-[4px] border text-xs flex flex-wrap items-center gap-2 text-content-primary ${
+                regimeData.profit_lock.is_triggered
+                  ? 'border-positive-border bg-positive-bg/35'
+                  : 'border-border-subtle bg-surface-subtle'
+              }`}>
+                <BilingualHoverCard termKey="Profit_Lock_T1_T2">
+                  <span className={`${regimeData.profit_lock.is_triggered ? 'prism-badge-positive' : 'prism-badge-neutral'} font-mono cursor-help`}>
+                    {regimeData.profit_lock.stage}
+                  </span>
+                </BilingualHoverCard>
+                {regimeData.profit_lock.is_triggered && (
+                  <span className="font-mono font-semibold">
+                    {regimeData.profit_lock.pre_lock_long_pct}% → {regimeData.profit_lock.post_lock_long_pct}%
+                  </span>
+                )}
+                <span>{isZh ? regimeData.profit_lock.note_zh : regimeData.profit_lock.note_en}</span>
+              </div>
+            )}
+            {regimeData.mental_reset?.is_triggered && (
+              <div className="w-full px-3.5 py-2.5 rounded-[4px] border border-brand-border bg-brand-bg/40 text-xs flex flex-wrap items-center gap-2 text-content-primary">
+                <span className="prism-badge-brand font-mono">
+                  {isZh ? '大跌后情绪冷却提示' : 'POST-LOSS MENTAL RESET'}
+                </span>
+                <span>{isZh ? regimeData.mental_reset.note_zh : regimeData.mental_reset.note_en}</span>
               </div>
             )}
             {regimeData.after_hours_futures &&
@@ -669,6 +735,9 @@ export const TooBusyView: React.FC = () => {
             onChangeCashEtfShares={setCashEtfShares}
             hysteresisPct={hysteresisPct}
             onChangeHysteresisPct={setHysteresisPct}
+            avgLongEntryPrice={avgLongEntryPrice}
+            onChangeAvgLongEntryPrice={setAvgLongEntryPrice}
+            profitLockActive={profitLockMode !== 'OFF'}
             onSubmitTicket={handleRecalculateTicket}
             calcLoading={calcLoading}
             ticketData={ticketData}
@@ -989,6 +1058,8 @@ export const TooBusyView: React.FC = () => {
         onSelectMode={setStrategyMode}
         volThrottleMode={volThrottleMode}
         onChangeVolThrottleMode={setVolThrottleMode}
+        profitLockMode={profitLockMode}
+        onChangeProfitLockMode={setProfitLockMode}
         horizon={horizon}
         onChangeHorizon={setHorizon}
         backtestData={backtestData}

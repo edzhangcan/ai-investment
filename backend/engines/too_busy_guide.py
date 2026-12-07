@@ -1101,6 +1101,8 @@ def build_proposal_rationale(
     rh_triggered = bool(risk_hard.get("is_triggered"))
     ev_guard = regime.get("event_guardrail") or {}
     ev_triggered = bool(ev_guard.get("is_triggered"))
+    prof_lock = regime.get("profit_lock") or {}
+    pl_triggered = bool(prof_lock.get("is_triggered"))
     if active_rules:
         active_ids = ", ".join(s["id"] for s in active_rules)
     elif shield_drivers:
@@ -1113,13 +1115,15 @@ def build_proposal_rationale(
         active_ids = f"{active_ids} + Vol Throttle ({vol_throttle.get('mode')})"
     if ev_triggered:
         active_ids = f"{active_ids} + Binary Macro Event Cap"
+    if pl_triggered:
+        active_ids = f"{active_ids} + Profit-Lock ({prof_lock.get('stage')})"
     alloc_str = (
         f"{int(long_pct)}% {long_sym} / {int(short_pct)}% {short_sym} / {int(cash_pct)}% {cash_sym}"
         if short_pct > 0
         else f"{int(long_pct)}% {long_sym} + {int(cash_pct)}% {cash_sym}"
     )
-    extra_en = [str(x.get("note_en") or "") for ok, x in ((rh_triggered, risk_hard), (vol_triggered, vol_throttle), (ev_triggered, ev_guard)) if ok and x.get("note_en")]
-    extra_zh = [str(x.get("note_zh") or "") for ok, x in ((rh_triggered, risk_hard), (vol_triggered, vol_throttle), (ev_triggered, ev_guard)) if ok and x.get("note_zh")]
+    extra_en = [str(x.get("note_en") or "") for ok, x in ((rh_triggered, risk_hard), (vol_triggered, vol_throttle), (ev_triggered, ev_guard), (pl_triggered, prof_lock)) if ok and x.get("note_en")]
+    extra_zh = [str(x.get("note_zh") or "") for ok, x in ((rh_triggered, risk_hard), (vol_triggered, vol_throttle), (ev_triggered, ev_guard), (pl_triggered, prof_lock)) if ok and x.get("note_zh")]
     vol_suffix_en = (" " + " ".join(extra_en)) if extra_en else ""
     vol_suffix_zh = (" " + " ".join(extra_zh)) if extra_zh else ""
 

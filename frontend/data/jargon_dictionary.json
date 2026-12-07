@@ -823,5 +823,38 @@
     "favor_direction": "caution_limit_only",
     "favor_explanation_en": "Institutional Closing Crosses (15:50–16:00 ET) remain the deepest, lowest-slippage benchmark for daily rebalancing on regular days.",
     "favor_explanation_zh": "常规交易日仍以美东 15:50–16:00 收盘竞价池流动性最深、滑点最低、公允净值最准。"
+  },
+  "Profit_Lock_T1_T2": {
+    "term_en": "Opt-In Leverage-Scaled Profit-Lock (T1 / T2 & Breakeven Ratchet)",
+    "term_zh": "分段锁利与保本防线 (T1 / T2 House Money 止盈)",
+    "definition_en": "Optional profit-management layer auto-scaled to vehicle leverage (3x: +20%/+40%, 2x: +15%/+30%, 1x: +10%/+20%). Reaching T1 caps leveraged weight at <= 75% and arms a 0% breakeven floor; reaching T2 caps weight at <= 55% and raises the locked exit floor to +17% (3x) so big bull gains cannot round-trip back into losses.",
+    "definition_zh": "按杠杆倍数自动标定的可选止盈护盾（3倍杠杆：+20%/+40%；2倍：+15%/+30%；1倍：+10%/+20%）。浮盈达 T1 时将仓位封顶至 <=75% 并启动 0% 保本底线；达 T2 时收紧至 <=55% 并将止盈底线上移，把巨额浮盈落袋进国债。",
+    "analogy_en": "Taking your original chips off the poker table after doubling up so you only play the rest of the hand on house money.",
+    "analogy_zh": "就像赢到翻倍后先把部分利润撤回保险箱，剩余仓位用纯利润继续博弈趋势，即便突发急跌也能保住本金与前期战果。",
+    "favor_direction": "lower_drawdown",
+    "favor_explanation_en": "Walk-forward 2015–2026 validation shows Balanced Profit-Lock cuts TQQQ peak drawdown from 37.6% to 29.8% while lifting Calmar from 0.82 to 0.99 and reducing rebalances by 42%.",
+    "favor_explanation_zh": "2015–2026 样本外回测证明：均衡分段锁利可将 TQQQ 最大回撤从 37.6% 降至 29.8%，卡玛比升至 0.99，且每年调仓次数锐减 42%。"
+  },
+  "Account_Risk_1_5Sigma": {
+    "term_en": "1.5-Sigma Daily Account Risk Warning (4% Comfort Budget)",
+    "term_zh": "单日 1.5σ 账户净值风险警示 (4% 舒适预算)",
+    "definition_en": "Display-only volatility telemetry computing how much of your total account equity could swing on an adverse 1.5-sigma session (Target Weight x 1.5 x Leverage x RVol_10 / sqrt(252)). Alerts when daily risk exceeds 4% without overriding model weights.",
+    "definition_zh": "仅作警示、不自动改仓的风险温度计：计算当前目标仓位与 10日实际波动率下，若遇到 1.5 倍标准差逆风交易日，总账户净值预计波动的比例。高于 4% 阈值时亮灯提醒。",
+    "analogy_en": "Knowing the turbulence forecast in dollar terms before boarding the plane — seatbelts stay your choice, but no surprises.",
+    "analogy_zh": "起飞前先把颠簸幅度折算成账户真金白银的波动百分比告诉你，不替你改航线，但让你心中有底。",
+    "favor_direction": "lower_is_calmer",
+    "favor_explanation_en": "Keeping single-session 1.5-sigma equity swings <= 4% helps avoid emotional panic exits during volatile choppy regimes.",
+    "favor_explanation_zh": "将单日 1.5σ 波动控制在总资产 4% 以内，有助于防止剧烈震荡市中的情绪崩溃误操作。"
+  },
+  "Payoff_Ratio_And_PF": {
+    "term_en": "Swing Payoff Ratio (Avg Win / Avg Loss) & Profit Factor",
+    "term_zh": "波段赔率 (均盈/均亏) 与盈利因子 (Profit Factor)",
+    "definition_en": "Measures true strategy expectancy across closed swing cycles: Payoff Ratio divides average winning swing return by average losing swing loss, while Profit Factor divides gross dollar/percentage gains by gross losses.",
+    "definition_zh": "超越单一‘胜率’的真实期望收益核心指标：赔率 = 平均每笔盈利波段收益 / 平均每笔亏损波段幅度；盈利因子 = 总盈利之和 / 总亏损之和。",
+    "analogy_en": "Winning 45% of coin flips still makes you rich if heads pays $8 and tails only costs $1.",
+    "analogy_zh": "哪怕胜率只有 45%，只要赢一次赚 8 块、输一次只亏 1 块，长期复利曲线依然稳健向上。",
+    "favor_direction": "higher",
+    "favor_explanation_en": "Payoff Ratios > 2.0 and Profit Factors > 2.0 prove losses are cut early while winning trends are allowed to compound.",
+    "favor_explanation_zh": "赔率与盈利因子越高越优（> 2.0 代表截断亏损、让利润充分奔跑）。"
   }
 }

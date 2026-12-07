@@ -575,6 +575,8 @@ class PriceAlertEngine:
         }
 
         if not is_trading_day:
+            if not config or not config.is_discord_enabled or not config.discord_webhook_url:
+                return {**result_meta, "status": "skipped", "reason": "Discord webhook not configured or disabled", "dispatched": dispatched}
             return result_meta
 
         # ------------------------------------------------------------------
