@@ -267,9 +267,9 @@ export const TooBusyView: React.FC = () => {
       {/* Section 1: Top Live Freshness Header, Plain-Talk Toggle & Risk Track Selector */}
       <div className="prism-card p-6">
         <div className="prism-section-head space-y-4">
-          {/* Top Control Strip: Identity, Live Sync & Settings Toggles */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
+          {/* Top Masthead Strip: Row 1 (Identity, Live Sync & Market Switch) + Row 2 (Quant Risk Guardrails) */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
               <span className="prism-badge-brand text-xs flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5" />
                 <span>{isZh ? '尾盘看板 · 每日10分钟助手' : 'EOD Kanban · 10-Min EOD Assistant'}</span>
@@ -299,11 +299,11 @@ export const TooBusyView: React.FC = () => {
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
               <button
                 type="button"
                 onClick={() => setPlainTalkOn((prev) => !prev)}
-                className={`px-3 py-1.5 rounded text-xs font-medium border flex items-center gap-1.5 cursor-pointer transition-colors ${
+                className={`px-3 py-1.5 rounded-[4px] text-xs font-medium border flex items-center gap-1.5 cursor-pointer transition-colors ${
                   plainTalkOn
                     ? 'bg-positive text-white border-positive'
                     : 'bg-surface-subtle text-content-secondary border-border-subtle hover:text-content-primary'
@@ -317,13 +317,13 @@ export const TooBusyView: React.FC = () => {
                 </span>
               </button>
 
-              <div className="flex items-center bg-surface-subtle p-1 rounded border border-border-subtle text-xs font-mono">
+              <div className="flex flex-wrap items-center bg-surface-subtle p-1 rounded-[4px] border border-border-subtle text-xs font-mono max-w-full">
                 {(['US', 'CA'] as const).map((mkt) => (
                   <button
                     key={mkt}
                     type="button"
                     onClick={() => setMarket(mkt)}
-                    className={`px-3 py-1.5 rounded font-medium cursor-pointer transition-colors ${
+                    className={`px-2.5 py-1 rounded-[4px] font-medium cursor-pointer transition-colors ${
                       market === mkt ? 'bg-brand text-white' : 'text-content-secondary hover:text-content-primary'
                     }`}
                   >
@@ -331,75 +331,79 @@ export const TooBusyView: React.FC = () => {
                   </button>
                 ))}
               </div>
+            </div>
+          </div>
 
-              <button
-                type="button"
-                onClick={() => setEventGuardrailEnabled((prev) => !prev)}
-                className={`px-2.5 py-1.5 rounded-[4px] text-xs font-medium border flex items-center gap-1.5 cursor-pointer transition-colors ${
-                  eventGuardrailEnabled
-                    ? 'bg-brand-bg/50 text-brand-text border-brand-border'
-                    : 'bg-surface-subtle text-content-secondary border-border-subtle hover:text-content-primary'
-                }`}
-              >
-                <BilingualHoverCard termKey="Macro_Binary_Event_Guard">
-                  <span className="cursor-help">
-                    {isZh
-                      ? `宏观事件护盾: ${eventGuardrailEnabled ? '开' : '关'}`
-                      : `Event Guard: ${eventGuardrailEnabled ? 'ON' : 'OFF'}`}
-                  </span>
-                </BilingualHoverCard>
-              </button>
+          {/* Row 2: Dedicated Quant Risk & Execution Guardrails Control Bar (1px hairline subdivided) */}
+          <div className="pt-3 border-t border-border-subtle flex flex-wrap items-center gap-2.5 min-w-0 max-w-full">
+            <button
+              type="button"
+              onClick={() => setEventGuardrailEnabled((prev) => !prev)}
+              className={`px-2.5 py-1.5 rounded-[4px] text-xs font-medium border flex items-center gap-1.5 cursor-pointer transition-colors ${
+                eventGuardrailEnabled
+                  ? 'bg-brand-bg/50 text-brand-text border-brand-border'
+                  : 'bg-surface-subtle text-content-secondary border-border-subtle hover:text-content-primary'
+              }`}
+            >
+              <BilingualHoverCard termKey="Macro_Binary_Event_Guard">
+                <span className="cursor-help">
+                  {isZh
+                    ? `宏观事件护盾: ${eventGuardrailEnabled ? '开' : '关'}`
+                    : `Event Guard: ${eventGuardrailEnabled ? 'ON' : 'OFF'}`}
+                </span>
+              </BilingualHoverCard>
+            </button>
 
-              <div className="flex items-center gap-1.5 bg-surface-subtle p-1 rounded-[4px] border border-border-subtle text-xs font-mono">
-                <BilingualHoverCard termKey="Vol_Regime_Throttle">
-                  <span className="px-1.5 text-content-muted font-sans cursor-help">
-                    {isZh ? '高波限仓:' : 'Vol Throttle:'}
-                  </span>
-                </BilingualHoverCard>
-                {([
-                  { id: 'OFF' as const, label: 'OFF' },
-                  { id: 'CAP_60' as const, label: '≤60%' },
-                  { id: 'CAP_50' as const, label: '≤50%' },
-                ]).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setVolThrottleMode(opt.id)}
-                    className={`px-2.5 py-1 rounded-[4px] font-medium cursor-pointer transition-colors ${
-                      volThrottleMode === opt.id
-                        ? 'bg-brand text-white'
-                        : 'text-content-secondary hover:text-content-primary'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-              <div className="flex items-center gap-1.5 bg-surface-subtle p-1 rounded-[4px] border border-border-subtle text-xs font-mono">
-                <BilingualHoverCard termKey="Profit_Lock_T1_T2">
-                  <span className="px-1.5 text-content-muted font-sans cursor-help">
-                    {isZh ? '分段锁利:' : 'Profit Lock:'}
-                  </span>
-                </BilingualHoverCard>
-                {([
-                  { id: 'OFF' as const, label: 'OFF' },
-                  { id: 'BALANCED' as const, label: isZh ? '均衡' : 'Balanced' },
-                  { id: 'CONSERVATIVE' as const, label: isZh ? '稳健' : 'Conserv.' },
-                ]).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setProfitLockMode(opt.id)}
-                    className={`px-2.5 py-1 rounded-[4px] font-medium cursor-pointer transition-colors ${
-                      profitLockMode === opt.id
-                        ? 'bg-brand text-white'
-                        : 'text-content-secondary hover:text-content-primary'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
+            <div className="flex flex-wrap items-center gap-1.5 bg-surface-subtle p-1 rounded-[4px] border border-border-subtle text-xs font-mono max-w-full">
+              <BilingualHoverCard termKey="Vol_Regime_Throttle">
+                <span className="px-1.5 text-content-muted font-sans cursor-help">
+                  {isZh ? '高波限仓:' : 'Vol Throttle:'}
+                </span>
+              </BilingualHoverCard>
+              {([
+                { id: 'OFF' as const, label: 'OFF' },
+                { id: 'CAP_60' as const, label: '≤60%' },
+                { id: 'CAP_50' as const, label: '≤50%' },
+              ]).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setVolThrottleMode(opt.id)}
+                  className={`px-2.5 py-1 rounded-[4px] font-medium cursor-pointer transition-colors ${
+                    volThrottleMode === opt.id
+                      ? 'bg-brand text-white'
+                      : 'text-content-secondary hover:text-content-primary'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 bg-surface-subtle p-1 rounded-[4px] border border-border-subtle text-xs font-mono max-w-full">
+              <BilingualHoverCard termKey="Profit_Lock_T1_T2">
+                <span className="px-1.5 text-content-muted font-sans cursor-help">
+                  {isZh ? '分段锁利:' : 'Profit Lock:'}
+                </span>
+              </BilingualHoverCard>
+              {([
+                { id: 'OFF' as const, label: 'OFF' },
+                { id: 'BALANCED' as const, label: isZh ? '均衡' : 'Balanced' },
+                { id: 'CONSERVATIVE' as const, label: isZh ? '稳健' : 'Conserv.' },
+              ]).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setProfitLockMode(opt.id)}
+                  className={`px-2.5 py-1 rounded-[4px] font-medium cursor-pointer transition-colors ${
+                    profitLockMode === opt.id
+                      ? 'bg-brand text-white'
+                      : 'text-content-secondary hover:text-content-primary'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
             </div>
           </div>
 

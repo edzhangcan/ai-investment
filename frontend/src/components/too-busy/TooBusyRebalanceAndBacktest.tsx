@@ -381,7 +381,7 @@ export const TooBusyBacktestAuditorCard: React.FC<BacktestAuditorCardProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 bg-surface-subtle p-1 rounded border border-border-subtle text-xs shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 bg-surface-subtle p-1 rounded-[4px] border border-border-subtle text-xs max-w-full lg:shrink-0">
           {HORIZON_OPTIONS.map((opt) => (
             <button
               key={opt.id}
