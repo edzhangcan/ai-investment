@@ -918,6 +918,66 @@ export interface PriceAlertHistoryItem {
 // PL-733 & PL-734: Standalone "Too Busy" 10-Min EOD Systematic Tool & Beginner Decision Clarity Types
 export type TooBusyStrategyMode = 'TOO_BUSY_LONG_ONLY' | 'CORE_1X' | 'TOO_BUSY_DUAL';
 export type TooBusyVolThrottleMode = 'OFF' | 'CAP_60' | 'CAP_50';
+export type TooBusyProfitLockMode = 'OFF' | 'BALANCED' | 'CONSERVATIVE';
+
+export interface TooBusyProfitLockInfo {
+  mode: TooBusyProfitLockMode;
+  leverage_tier: number;
+  t1_trigger_pct?: number | null;
+  t2_trigger_pct?: number | null;
+  t1_cap_pct?: number | null;
+  t2_cap_pct?: number | null;
+  stage: 'OFF' | 'STANDBY' | 'T1_ACTIVE' | 'T2_ACTIVE' | 'FLOOR_STOP_TRIGGERED' | string;
+  anchor_source: 'USER_AVG_ENTRY' | 'REGIME_ENTRY' | 'NONE' | string;
+  entry_date?: string | null;
+  current_gain_pct?: number | null;
+  peak_gain_pct?: number | null;
+  floor_stop_pct?: number | null;
+  is_triggered: boolean;
+  pre_lock_long_pct: number;
+  post_lock_long_pct: number;
+  note_en: string;
+  note_zh: string;
+}
+
+export interface TooBusyProfitLockComparisonRow {
+  profit_lock_mode: TooBusyProfitLockMode;
+  label_en: string;
+  label_zh: string;
+  realistic_net_cagr_pct: number;
+  max_drawdown_pct: number;
+  calmar_ratio: number;
+  sharpe_ratio: number;
+  trades_per_year: number;
+  payoff_ratio: number;
+  profit_factor: number;
+  win_rate_pct: number;
+  is_selected: boolean;
+}
+
+export interface TooBusyDailyRiskWarning {
+  level: 'NORMAL' | 'ELEVATED' | 'HIGH_RISK' | string;
+  is_triggered: boolean;
+  display_only: boolean;
+  projected_1_5sigma_account_risk_pct: number;
+  projected_1_5sigma_dollar_risk?: number | null;
+  risk_budget_pct: number;
+  rvol_10_pct: number;
+  leverage_tier: number;
+  implied_4pct_budget_weight_pct: number;
+  note_en: string;
+  note_zh: string;
+}
+
+export interface TooBusyMentalResetGuard {
+  is_triggered: boolean;
+  severity: 'CLEAR' | 'COOLDOWN' | string;
+  trigger_reason: string;
+  roc_1_pct: number;
+  roc_5_pct: number;
+  note_en: string;
+  note_zh: string;
+}
 
 export interface TooBusyVolThrottleInfo {
   mode: TooBusyVolThrottleMode;
@@ -947,8 +1007,10 @@ export interface TooBusyRiskHardeningInfo {
 
 export interface TooBusyEventGuardrailInfo {
   enabled: boolean;
-  status: 'CLEAR' | 'EVENT_WATCH_ADVISORY' | 'BINARY_EVENT_CAP_ACTIVE' | string;
+  status: 'CLEAR' | 'UNVERIFIED_CALENDAR' | 'EVENT_WATCH_ADVISORY' | 'BINARY_EVENT_CAP_ACTIVE' | string;
   is_triggered: boolean;
+  calendar_source?: string;
+  calendar_verified?: boolean;
   target_date_et?: string | null;
   events: Array<{
     title: string;
@@ -1244,6 +1306,9 @@ export interface TooBusyRegimeResponse {
   risk_hardening?: TooBusyRiskHardeningInfo;
   event_guardrail?: TooBusyEventGuardrailInfo;
   vol_throttle?: TooBusyVolThrottleInfo;
+  profit_lock?: TooBusyProfitLockInfo;
+  daily_risk_warning?: TooBusyDailyRiskWarning;
+  mental_reset?: TooBusyMentalResetGuard;
   vehicles: {
     long_etf: string;
     short_etf: string;
@@ -1327,7 +1392,9 @@ export interface TooBusyOrderStep {
 export interface TooBusyRebalancePayload {
   strategy_mode: TooBusyStrategyMode;
   vol_throttle_mode?: TooBusyVolThrottleMode;
+  profit_lock_mode?: TooBusyProfitLockMode;
   event_guardrail_enabled?: boolean;
+  avg_long_entry_price?: number | null;
   market: 'US' | 'CA';
   account_type: 'ROTH_IRA' | 'TFSA' | 'RRSP' | 'TAXABLE';
   has_usd_subaccount: boolean;
@@ -1356,6 +1423,9 @@ export interface TooBusyRebalanceResponse {
   risk_hardening?: TooBusyRiskHardeningInfo;
   event_guardrail?: TooBusyEventGuardrailInfo;
   vol_throttle?: TooBusyVolThrottleInfo;
+  profit_lock?: TooBusyProfitLockInfo;
+  daily_risk_warning?: TooBusyDailyRiskWarning;
+  mental_reset?: TooBusyMentalResetGuard;
   current_allocation: {
     long_etf: string;
     long_shares: number;
@@ -1396,6 +1466,9 @@ export interface TooBusyDailyAdviceResponse {
   risk_hardening?: TooBusyRiskHardeningInfo;
   event_guardrail?: TooBusyEventGuardrailInfo;
   vol_throttle?: TooBusyVolThrottleInfo;
+  profit_lock?: TooBusyProfitLockInfo;
+  daily_risk_warning?: TooBusyDailyRiskWarning;
+  mental_reset?: TooBusyMentalResetGuard;
   action_signal:
     | 'STRONG_BUY_RISK_ON'
     | 'ACCUMULATE_DIP_OR_PIVOT'
@@ -1456,7 +1529,15 @@ export interface TooBusyBacktestResponse {
   horizon: string;
   strategy_mode: TooBusyStrategyMode;
   vol_throttle_mode?: TooBusyVolThrottleMode;
+  profit_lock_mode?: TooBusyProfitLockMode;
   days_throttled_pct?: number;
+  swing_count?: number;
+  win_rate_pct?: number;
+  avg_win_pct?: number;
+  avg_loss_pct?: number;
+  payoff_ratio?: number;
+  profit_factor?: number;
+  worst_5d_return_pct?: number;
   start_year: string;
   end_year: string;
   years_tested: number;
@@ -1490,6 +1571,7 @@ export interface TooBusyBacktestResponse {
     is_selected: boolean;
   }>;
   vol_throttle_comparison?: TooBusyVolThrottleComparisonRow[];
+  profit_lock_comparison?: TooBusyProfitLockComparisonRow[];
   equity_curve: Array<{
     year: string;
     strategy_value: number;
@@ -1655,6 +1737,7 @@ export interface PreMarketBriefingResponse {
   primary_etf: string;
   data_source: string;
   calendar_source: string;
+  calendar_verified?: boolean;
   failed_symbols: string[];
   generated_at_et: string;
   session_clock: {

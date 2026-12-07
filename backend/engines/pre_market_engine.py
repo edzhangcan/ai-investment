@@ -164,6 +164,69 @@ def is_opex_day(target_date: datetime.date) -> Tuple[bool, bool]:
     return is_opex, is_triple
 
 
+# Static Tier-1 USD Macro Fallback Schedule (2026-2027) consulted only when
+# live ForexFactory fails/returns empty so FOMC/CPI/NFP never fail open silently.
+STATIC_TIER1_MACRO_EVENTS_2026_2027: Tuple[Tuple[str, str, str], ...] = (
+    ("2026-12-09", "14:00", "FOMC Rate Decision & SEP (Static Schedule)"),
+    ("2026-12-10", "08:30", "US CPI m/m (Static Schedule)"),
+    ("2026-12-18", "08:30", "Core PCE Price Index (Static Schedule)"),
+    ("2027-01-27", "14:00", "FOMC Statement (Static Schedule)"),
+    ("2027-03-17", "14:00", "FOMC Statement & SEP (Static Schedule)"),
+    ("2027-04-28", "14:00", "FOMC Statement (Static Schedule)"),
+    ("2027-06-09", "14:00", "FOMC Statement & SEP (Static Schedule)"),
+    ("2027-07-28", "14:00", "FOMC Statement (Static Schedule)"),
+    ("2027-09-15", "14:00", "FOMC Statement & SEP (Static Schedule)"),
+    ("2027-10-27", "14:00", "FOMC Statement (Static Schedule)"),
+    ("2027-11-17", "14:00", "FOMC Statement (Static Schedule)"),
+    ("2027-12-08", "14:00", "FOMC Statement & SEP (Static Schedule)"),
+    ("2027-01-08", "08:30", "Non-Farm Employment Change (Static Schedule)"),
+    ("2027-02-05", "08:30", "Non-Farm Employment Change (Static Schedule)"),
+    ("2027-03-05", "08:30", "Non-Farm Employment Change (Static Schedule)"),
+    ("2027-04-02", "08:30", "Non-Farm Employment Change (Static Schedule)"),
+    ("2027-05-07", "08:30", "Non-Farm Employment Change (Static Schedule)"),
+    ("2027-06-04", "08:30", "Non-Farm Employment Change (Static Schedule)"),
+    ("2027-07-02", "08:30", "Non-Farm Employment Change (Static Schedule)"),
+    ("2027-08-06", "08:30", "Non-Farm Employment Change (Static Schedule)"),
+    ("2027-09-03", "08:30", "Non-Farm Employment Change (Static Schedule)"),
+    ("2027-10-08", "08:30", "Non-Farm Employment Change (Static Schedule)"),
+    ("2027-11-05", "08:30", "Non-Farm Employment Change (Static Schedule)"),
+    ("2027-12-03", "08:30", "Non-Farm Employment Change (Static Schedule)"),
+    ("2027-01-13", "08:30", "US CPI m/m (Static Schedule)"),
+    ("2027-02-11", "08:30", "US CPI m/m (Static Schedule)"),
+    ("2027-03-10", "08:30", "US CPI m/m (Static Schedule)"),
+    ("2027-04-13", "08:30", "US CPI m/m (Static Schedule)"),
+    ("2027-05-12", "08:30", "US CPI m/m (Static Schedule)"),
+    ("2027-06-10", "08:30", "US CPI m/m (Static Schedule)"),
+    ("2027-07-14", "08:30", "US CPI m/m (Static Schedule)"),
+    ("2027-08-11", "08:30", "US CPI m/m (Static Schedule)"),
+    ("2027-09-14", "08:30", "US CPI m/m (Static Schedule)"),
+    ("2027-10-14", "08:30", "US CPI m/m (Static Schedule)"),
+    ("2027-11-10", "08:30", "US CPI m/m (Static Schedule)"),
+    ("2027-12-10", "08:30", "US CPI m/m (Static Schedule)"),
+)
+
+
+def get_static_tier1_macro_events(allowed_dates: set[str], today_str: str) -> List[Dict[str, Any]]:
+    """Returns fallback Tier-1 USD macro releases matching allowed_dates from static 2026-2027 schedule."""
+    matched: List[Dict[str, Any]] = []
+    for date_et, time_et, title in STATIC_TIER1_MACRO_EVENTS_2026_2027:
+        if date_et not in allowed_dates:
+            continue
+        matched.append({
+            "title": title,
+            "country": "USD",
+            "impact": "High",
+            "date_et": date_et,
+            "time_et": time_et,
+            "forecast": "",
+            "previous": "",
+            "is_today": date_et == today_str,
+            "is_high_risk_event": True,
+        })
+    matched.sort(key=lambda e: (e["date_et"], e["time_et"]))
+    return matched
+
+
 class PreMarketEngine:
     """Deterministic Pre-Market Kanban intelligence, temperature, range, and thesis engine."""
 
@@ -597,14 +660,17 @@ class PreMarketEngine:
                 any_success = True
                 raw_items.extend(payload)
 
-        if not any_success:
-            return [], "UNAVAILABLE"
-
         today_str = now_et.strftime("%Y-%m-%d")
         tomorrow_str = (now_et + datetime.timedelta(days=1)).strftime("%Y-%m-%d")
         day_after_str = (now_et + datetime.timedelta(days=2)).strftime("%Y-%m-%d")
         next_td_str = next_td.strftime("%Y-%m-%d")
         allowed_dates = {today_str, tomorrow_str, day_after_str, next_td_str}
+
+        if not any_success or not raw_items:
+            fallback_events = get_static_tier1_macro_events(allowed_dates, today_str)
+            if fallback_events:
+                return fallback_events, "STATIC_FALLBACK"
+            return [], "UNAVAILABLE"
 
         seen_keys = set()
         events: List[Dict[str, Any]] = []
@@ -683,6 +749,7 @@ class PreMarketEngine:
         return {
             "target_date_et": target_date_str,
             "calendar_source": cal_src,
+            "calendar_verified": cal_src == "FOREXFACTORY_LIVE",
             "high_risk_events": matching,
         }
 
@@ -1794,6 +1861,7 @@ class PreMarketEngine:
             "primary_etf": tqqq_sym,
             "data_source": data_source,
             "calendar_source": cal_status,
+            "calendar_verified": cal_status in ("FOREXFACTORY_LIVE", "DETERMINISTIC_OFFLINE"),
             "failed_symbols": failed_symbols,
             "generated_at_et": now_et.strftime("%Y-%m-%d %H:%M:%S ET"),
             "session_clock": cls.get_market_session_phase(now_et),

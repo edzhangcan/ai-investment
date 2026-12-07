@@ -31,6 +31,7 @@ import {
   TooBusyBacktestResponse,
   TooBusyStrategyMode,
   TooBusyVolThrottleMode,
+  TooBusyProfitLockMode,
   PreMarketBriefingResponse,
   PreMarketScorecardResponse,
 } from '../types';
@@ -438,9 +439,10 @@ export async function fetchTooBusyRegimeApi(
   forceRefresh: boolean = false,
   signal?: AbortSignal,
   volThrottleMode: TooBusyVolThrottleMode = 'OFF',
-  eventGuardrailEnabled: boolean = true
+  eventGuardrailEnabled: boolean = true,
+  profitLockMode: TooBusyProfitLockMode = 'OFF'
 ): Promise<TooBusyRegimeResponse> {
-  const url = `${getApiBaseUrl()}/api/too-busy/regime?strategy_mode=${strategyMode}&vol_throttle_mode=${volThrottleMode}&event_guardrail_enabled=${eventGuardrailEnabled}&market=${market}&lang=${lang}&force_refresh=${forceRefresh}`;
+  const url = `${getApiBaseUrl()}/api/too-busy/regime?strategy_mode=${strategyMode}&vol_throttle_mode=${volThrottleMode}&profit_lock_mode=${profitLockMode}&event_guardrail_enabled=${eventGuardrailEnabled}&market=${market}&lang=${lang}&force_refresh=${forceRefresh}`;
   return requestJson<TooBusyRegimeResponse>(url, { signal, cache: 'no-store' }, 'Fetch Too Busy regime failed');
 }
 
@@ -486,9 +488,10 @@ export async function fetchTooBusyBacktestApi(
   lang: string = 'en',
   forceRefresh: boolean = false,
   signal?: AbortSignal,
-  volThrottleMode: TooBusyVolThrottleMode = 'OFF'
+  volThrottleMode: TooBusyVolThrottleMode = 'OFF',
+  profitLockMode: TooBusyProfitLockMode = 'OFF'
 ): Promise<TooBusyBacktestResponse> {
-  const url = `${getApiBaseUrl()}/api/too-busy/backtest?horizon=${horizon}&strategy_mode=${strategyMode}&vol_throttle_mode=${volThrottleMode}&hysteresis_pct=${hysteresisPct}&lang=${lang}&force_refresh=${forceRefresh}`;
+  const url = `${getApiBaseUrl()}/api/too-busy/backtest?horizon=${horizon}&strategy_mode=${strategyMode}&vol_throttle_mode=${volThrottleMode}&profit_lock_mode=${profitLockMode}&hysteresis_pct=${hysteresisPct}&lang=${lang}&force_refresh=${forceRefresh}`;
   return requestJson<TooBusyBacktestResponse>(url, { signal, cache: 'no-store' }, 'Fetch Too Busy backtest failed');
 }
 

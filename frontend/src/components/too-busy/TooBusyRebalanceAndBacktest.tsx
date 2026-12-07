@@ -11,7 +11,7 @@ import {
   CartesianGrid,
 } from 'recharts';
 import { BilingualHoverCard } from '../BilingualHoverCard';
-import { TooBusyBacktestResponse, TooBusyRebalanceResponse, TooBusyStrategyMode, TooBusyVolThrottleMode } from '../../types';
+import { TooBusyBacktestResponse, TooBusyProfitLockMode, TooBusyRebalanceResponse, TooBusyStrategyMode, TooBusyVolThrottleMode } from '../../types';
 
 export interface RebalanceTicketCardProps {
   vehicles: { long_etf: string; short_etf: string; cash_etf: string };
@@ -27,6 +27,9 @@ export interface RebalanceTicketCardProps {
   onChangeCashEtfShares: (val: string) => void;
   hysteresisPct: string;
   onChangeHysteresisPct: (val: string) => void;
+  avgLongEntryPrice?: string;
+  onChangeAvgLongEntryPrice?: (val: string) => void;
+  profitLockActive?: boolean;
   onSubmitTicket: (e: React.FormEvent) => void;
   calcLoading: boolean;
   ticketData: TooBusyRebalanceResponse | null;
@@ -40,6 +43,8 @@ export interface BacktestAuditorCardProps {
   onSelectMode?: (mode: TooBusyStrategyMode) => void;
   volThrottleMode?: TooBusyVolThrottleMode;
   onChangeVolThrottleMode?: (mode: TooBusyVolThrottleMode) => void;
+  profitLockMode?: TooBusyProfitLockMode;
+  onChangeProfitLockMode?: (mode: TooBusyProfitLockMode) => void;
   horizon: '16Y_POST_2010' | '40Y_FULL_1986' | '5Y_RECENT';
   onChangeHorizon: (h: '16Y_POST_2010' | '40Y_FULL_1986' | '5Y_RECENT') => void;
   backtestData: TooBusyBacktestResponse | null;
@@ -69,6 +74,9 @@ export const TooBusyRebalanceTicketCard: React.FC<RebalanceTicketCardProps> = ({
   onChangeCashEtfShares,
   hysteresisPct,
   onChangeHysteresisPct,
+  avgLongEntryPrice = '',
+  onChangeAvgLongEntryPrice,
+  profitLockActive = false,
   onSubmitTicket,
   calcLoading,
   ticketData,
@@ -194,6 +202,31 @@ export const TooBusyRebalanceTicketCard: React.FC<RebalanceTicketCardProps> = ({
             </div>
           </div>
 
+          {onChangeAvgLongEntryPrice && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-[4px] bg-surface-subtle border border-border-subtle text-xs">
+              <label className="text-content-secondary font-medium flex items-center gap-1.5">
+                <BilingualHoverCard termKey="Profit_Lock_T1_T2">
+                  <span className="cursor-help">
+                    {isZh
+                      ? `${vehicles.long_etf} 持仓成本均价 (可选，用于分段锁利):`
+                      : `${vehicles.long_etf} Avg Entry Price (Optional Profit-Lock Anchor):`}
+                  </span>
+                </BilingualHoverCard>
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder={profitLockActive ? 'e.g. 42.50' : (isZh ? '可选' : 'Optional')}
+                  value={avgLongEntryPrice}
+                  onChange={(e) => onChangeAvgLongEntryPrice(e.target.value)}
+                  className="w-28 bg-surface border border-border-subtle rounded px-2 py-1 font-mono text-content-primary"
+                />
+              </div>
+            </div>
+          )}
+
           <button
             type="submit"
             disabled={calcLoading}
@@ -247,7 +280,41 @@ export const TooBusyRebalanceTicketCard: React.FC<RebalanceTicketCardProps> = ({
             </div>
           )}
 
-          {ticketData.friction_warnings.map((w, i) => (
+          {ticketData.daily_risk_warning && (
+            <div className={`p-3 rounded-[4px] border text-xs flex flex-wrap items-center justify-between gap-2 ${
+              ticketData.daily_risk_warning.level === 'HIGH_RISK'
+                ? 'bg-brand-bg/40 border-brand-border text-content-primary'
+                : ticketData.daily_risk_warning.level === 'ELEVATED'
+                ? 'bg-warning-bg/35 border-warning-border text-content-primary'
+                : 'bg-surface-subtle border-border-subtle text-content-secondary'
+            }`}>
+              <div className="flex items-center gap-2">
+                <BilingualHoverCard termKey="Account_Risk_1_5Sigma">
+                  <span className={`${ticketData.daily_risk_warning.is_triggered ? 'prism-badge-warning' : 'prism-badge-neutral'} font-mono cursor-help`}>
+                    1.5σ {ticketData.daily_risk_warning.projected_1_5sigma_account_risk_pct}%
+                    {ticketData.daily_risk_warning.projected_1_5sigma_dollar_risk != null
+                      ? ` ($${ticketData.daily_risk_warning.projected_1_5sigma_dollar_risk.toLocaleString()})`
+                      : ''}
+                  </span>
+                </BilingualHoverCard>
+                <span className="font-editorial">
+                  {isZh ? ticketData.daily_risk_warning.note_zh : ticketData.daily_risk_warning.note_en}
+                </span>
+              </div>
+              <span className="font-mono text-content-muted">
+                {isZh ? '仅风险提示 · 不改仓位' : 'Warning Only · Weight Unchanged'}
+              </span>
+            </div>
+          )}
+          {ticketData.mental_reset?.is_triggered && (
+            <div className="p-3 rounded-[4px] bg-brand-bg/40 border border-brand-border text-xs text-content-primary flex items-start gap-2">
+              <span className="prism-badge-brand font-mono shrink-0">
+                {isZh ? '冷却提示' : 'COOLDOWN'}
+              </span>
+              <span>{isZh ? ticketData.mental_reset.note_zh : ticketData.mental_reset.note_en}</span>
+            </div>
+          )}
+          {ticketData.friction_warnings.filter((w) => w.code !== 'DAILY_RISK_WARNING_1_5SIGMA').map((w, i) => (
             <div
               key={i}
               className="p-3 rounded bg-warning-bg border border-warning-border text-xs text-warning-text flex items-start gap-2"
@@ -270,6 +337,7 @@ export const TooBusyBacktestAuditorCard: React.FC<BacktestAuditorCardProps> = ({
   strategyMode,
   onSelectMode,
   onChangeVolThrottleMode,
+  onChangeProfitLockMode,
   horizon,
   onChangeHorizon,
   backtestData,
@@ -420,6 +488,87 @@ export const TooBusyBacktestAuditorCard: React.FC<BacktestAuditorCardProps> = ({
                     </td>
                     <td className="py-2 px-3 font-mono">0</td>
                   </tr>
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {backtestData.payoff_ratio != null && (
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+              <div className="p-2.5 rounded-[4px] bg-surface-subtle border border-border-subtle">
+                <div className="text-content-muted font-medium">
+                  <BilingualHoverCard termKey="Payoff_Ratio_And_PF">
+                    <span className="cursor-help">{isZh ? '波段胜率 (完成周期)' : 'Swing Win Rate'}</span>
+                  </BilingualHoverCard>
+                </div>
+                <div className="font-mono font-semibold text-content-primary text-sm">
+                  {backtestData.win_rate_pct ?? 0}% ({backtestData.swing_count ?? 0} {isZh ? '轮' : 'swings'})
+                </div>
+              </div>
+              <div className="p-2.5 rounded-[4px] bg-surface-subtle border border-border-subtle">
+                <div className="text-content-muted font-medium">{isZh ? '盈亏赔率 (均盈/均亏)' : 'Payoff Ratio (W/L)'}</div>
+                <div className="font-mono font-semibold text-positive-text text-sm">
+                  {backtestData.payoff_ratio}x (+{backtestData.avg_win_pct ?? 0}% / {backtestData.avg_loss_pct ?? 0}%)
+                </div>
+              </div>
+              <div className="p-2.5 rounded-[4px] bg-surface-subtle border border-border-subtle">
+                <div className="text-content-muted font-medium">{isZh ? '盈利因子 (Profit Factor)' : 'Profit Factor'}</div>
+                <div className="font-mono font-semibold text-brand text-sm">
+                  {backtestData.profit_factor ?? 0}
+                </div>
+              </div>
+              <div className="p-2.5 rounded-[4px] bg-surface-subtle border border-border-subtle">
+                <div className="text-content-muted font-medium">{isZh ? '历史最差 5日回撤' : 'Worst 5D Shock'}</div>
+                <div className="font-mono font-semibold text-negative text-sm">
+                  {backtestData.worst_5d_return_pct ?? 0}%
+                </div>
+              </div>
+            </div>
+          )}
+
+          {backtestData.profit_lock_comparison && backtestData.profit_lock_comparison.length > 0 && (
+            <div className="overflow-x-auto rounded-[4px] border border-border-subtle">
+              <div className="px-3 py-2 bg-surface-subtle border-b border-border-subtle flex flex-wrap items-center justify-between gap-2">
+                <BilingualHoverCard termKey="Profit_Lock_T1_T2">
+                  <span className="text-xs font-semibold text-content-primary font-editorial cursor-help">
+                    {isZh ? 'T1/T2 分段锁利与保本防线回测对比 (点击行切换)' : 'Opt-In T1/T2 Profit-Lock & Breakeven Ratchet Trade-Off (Click Row to Switch)'}
+                  </span>
+                </BilingualHoverCard>
+                <span className="text-xs font-mono text-content-muted">{modeLabel}</span>
+              </div>
+              <table className="min-w-full text-xs text-left">
+                <thead className="bg-surface-subtle/60 text-content-secondary border-b border-border-subtle font-medium">
+                  <tr>
+                    <th className="py-2 px-3">{isZh ? '分段锁利档位' : 'Profit-Lock Mode'}</th>
+                    <th className="py-2 px-3 font-mono">{isZh ? '净年化 CAGR' : 'Net CAGR'}</th>
+                    <th className="py-2 px-3 font-mono">{isZh ? '最大回撤' : 'Max DD'}</th>
+                    <th className="py-2 px-3 font-mono">{isZh ? '卡玛比' : 'Calmar'}</th>
+                    <th className="py-2 px-3 font-mono">{isZh ? '年换手' : 'Trades/Yr'}</th>
+                    <th className="py-2 px-3 font-mono">{isZh ? '盈利因子' : 'PF / Win%'}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border-subtle bg-surface font-mono tabular-nums">
+                  {backtestData.profit_lock_comparison.map((row) => (
+                    <tr
+                      key={row.profit_lock_mode}
+                      onClick={() => onChangeProfitLockMode && onChangeProfitLockMode(row.profit_lock_mode)}
+                      className={`transition-colors ${onChangeProfitLockMode ? 'cursor-pointer' : ''} ${
+                        row.is_selected ? 'bg-brand-bg/50 font-semibold' : 'hover:bg-surface-subtle'
+                      }`}
+                    >
+                      <td className="py-2 px-3 font-sans text-content-primary flex items-center gap-2 whitespace-nowrap">
+                        <span>{isZh ? row.label_zh : row.label_en}</span>
+                        {row.is_selected && (
+                          <span className="prism-badge-brand text-xs">{isZh ? '当前激活' : 'Active'}</span>
+                        )}
+                      </td>
+                      <td className="py-2 px-3 text-positive-text">+{row.realistic_net_cagr_pct}%</td>
+                      <td className="py-2 px-3 text-negative">-{row.max_drawdown_pct}%</td>
+                      <td className="py-2 px-3 text-content-primary">{row.calmar_ratio}</td>
+                      <td className="py-2 px-3 text-content-secondary">{row.trades_per_year}</td>
+                      <td className="py-2 px-3 text-content-secondary">{row.profit_factor} / {row.win_rate_pct}%</td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
