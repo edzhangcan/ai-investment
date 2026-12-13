@@ -46,7 +46,8 @@ import {
   deleteWatchlistApi,
   setStockBucketApi,
 } from './api/client';
-import { MacroDashboardResponse, StockAnalysisResponse, StockBucket, StockTrackingItem } from './types';
+import { MacroDashboardResponse, QuantStrategyProfile, StockAnalysisResponse, StockBucket, StockTrackingItem } from './types';
+import { QUANT_STRATEGY_STORAGE_KEY } from './components/QuantStrategySwitcher';
 
 // Code Splitting & Lazy-Loaded Modals / Viewers
 const NavigationDrawer = lazy(() => import('./components/NavigationDrawer').then(m => ({ default: m.NavigationDrawer })));
@@ -90,6 +91,24 @@ export const App: React.FC = () => {
       }
     }
     return 'macro';
+  });
+  const [activeQuantStrategy, setActiveQuantStrategy] = useState<QuantStrategyProfile>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const sParam = (params.get('strategy') || '').toUpperCase().trim();
+      if (sParam === 'PRISM_SHIELD_2X' || sParam === 'TOO_BUSY_3X_GROWTH' || sParam === 'CORE_1X_DEFENSIVE') {
+        return sParam;
+      }
+      try {
+        const saved = (window.localStorage.getItem(QUANT_STRATEGY_STORAGE_KEY) || '').toUpperCase().trim();
+        if (saved === 'PRISM_SHIELD_2X' || saved === 'TOO_BUSY_3X_GROWTH' || saved === 'CORE_1X_DEFENSIVE') {
+          return saved;
+        }
+      } catch {
+        // ignore storage restrictions
+      }
+    }
+    return 'PRISM_SHIELD_2X';
   });
   const lastResearchTabRef = useRef<ResearchTab>('macro');
   const [sizingTicker, setSizingTicker] = useState<string>(() => {
@@ -258,9 +277,15 @@ export const App: React.FC = () => {
       url.searchParams.set('tab', activeTab);
       if (activeTab === 'stock') url.searchParams.set('ticker', ticker);
       if (activeTab === 'sizing') url.searchParams.set('ticker', sizingTicker);
+      url.searchParams.set('strategy', activeQuantStrategy);
       window.history.replaceState({}, '', url.toString());
     }
-  }, [activeTab, language, ticker, sizingTicker]);
+    try {
+      window.localStorage.setItem(QUANT_STRATEGY_STORAGE_KEY, activeQuantStrategy);
+    } catch {
+      // ignore storage quota
+    }
+  }, [activeTab, language, ticker, sizingTicker, activeQuantStrategy]);
 
   const handleOpenSizingForTicker = (sym?: string) => {
     const clean = (sym || ticker || 'NVDA').toUpperCase();
@@ -922,6 +947,8 @@ export const App: React.FC = () => {
         {activeTab === 'premarket' && (
           <Suspense fallback={<div className="prism-card p-8 text-center text-sm text-content-muted">Loading Pre-Market Kanban...</div>}>
             <PreMarketView
+              activeStrategy={activeQuantStrategy}
+              onChangeStrategy={setActiveQuantStrategy}
               onSelectTicker={handleSelectRecommendedStock}
               onOpenWatchlist={() => setActiveTab('watchlist')}
               onOpenEodKanban={() => setActiveTab('toobusy')}
@@ -933,7 +960,10 @@ export const App: React.FC = () => {
         {/* TAB 6: EOD KANBAN — STANDALONE 10-MINUTE EOD SYSTEMATIC INDEX TOOL */}
         {activeTab === 'toobusy' && (
           <Suspense fallback={<div className="prism-card p-8 text-center text-sm text-content-muted">Loading EOD Kanban 10-Min Engine...</div>}>
-            <TooBusyView />
+            <TooBusyView
+              activeStrategy={activeQuantStrategy}
+              onChangeStrategy={setActiveQuantStrategy}
+            />
           </Suspense>
         )}
 
@@ -993,6 +1023,7 @@ export const App: React.FC = () => {
           <DiscordAlertSettingsModal
             isOpen={isDiscordModalOpen}
             onClose={() => setIsDiscordModalOpen(false)}
+            activeStrategy={activeQuantStrategy}
           />
 
           {/* Alert Sensitivity & Valuation Settings Modal */}

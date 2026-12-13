@@ -270,7 +270,12 @@ class PreMarketEngine:
         "BTC-USD": (96400.0, 95200.0),
         "TQQQ": (81.40, 80.20),
         "TQQQ.TO": (27.15, 26.78),
+        "QLD": (103.80, 102.50),
+        "QQU.TO": (32.15, 31.74),
         "QQQ": (516.80, 514.20),
+        "QQC.TO": (47.10, 46.71),
+        "GLD": (245.50, 244.00),
+        "CGL.TO": (28.60, 28.40),
     }
 
     @staticmethod
@@ -995,6 +1000,7 @@ class PreMarketEngine:
         use_live: bool = True,
         force_refresh: bool = False,
         now_override: Optional[datetime.datetime] = None,
+        index_leverage: float = 3.0,
     ) -> Dict[str, Any]:
         """
         Computes After-Hours / 23/5 Overnight / Pre-Market deltas, 1-sigma Implied + ATR-14 DPMR intraday range,
@@ -1187,8 +1193,9 @@ class PreMarketEngine:
             prior_close = round(default_prev, 2)
             pre_market_px = round(default_px, 2)
             after_hours_px = round((default_px + default_prev) / 2.0, 2)
-            atr_14 = round(prior_close * (0.045 if is_leveraged_index else 0.024), 2)
-            rvol_20 = 62.0 if is_leveraged_index else 28.0
+            eff_lev_fb = max(1.0, float(index_leverage or 3.0))
+            atr_14 = round(prior_close * (0.015 * eff_lev_fb if is_leveraged_index else 0.024), 2)
+            rvol_20 = round(21.0 * eff_lev_fb, 1) if is_leveraged_index else 28.0
             sma_50 = round(prior_close * 0.96, 2)
             sma_200 = round(prior_close * 0.89, 2)
             prior_day_high = round(prior_close * 1.015, 2)
@@ -1232,9 +1239,10 @@ class PreMarketEngine:
         # 1-sigma Daily Move %
         atr_pct = ((atr_14 / prior_close) * 100.0 * 0.85) if (atr_14 > 0 and prior_close > 0) else (4.2 if is_leveraged_index else 2.2)
         if is_leveraged_index:
+            eff_lev = max(1.0, float(index_leverage or 3.0))
             if vxn_price and vxn_price > 0:
-                vxn_3x_daily = 3.0 * (vxn_price / math.sqrt(252.0))
-                em_1sigma_pct = 0.60 * vxn_3x_daily + 0.40 * atr_pct
+                vxn_lev_daily = eff_lev * (vxn_price / math.sqrt(252.0))
+                em_1sigma_pct = 0.60 * vxn_lev_daily + 0.40 * atr_pct
             else:
                 em_1sigma_pct = atr_pct
         else:
@@ -1359,6 +1367,7 @@ class PreMarketEngine:
         calendar_events: List[Dict[str, Any]],
         holdings_ranges: List[Dict[str, Any]],
         today_date: datetime.date,
+        leverage: float = 3.0,
     ) -> Dict[str, Any]:
         """Implements Raghee's Abnormal-Volatility / Overlapping-Catalyst Stand-Down Guard."""
         nq_gap = abs(float(futures_quotes.get("NQ=F", {}).get("change_pct") or 0.0))
@@ -1370,8 +1379,12 @@ class PreMarketEngine:
         tnx_px = float(futures_quotes.get("^TNX", {}).get("price") or 0.0)
         dxy_px = float(futures_quotes.get("DX-Y.NYB", {}).get("price") or 0.0)
         hyg_chg = float(futures_quotes.get("HYG", {}).get("change_pct") or 0.0)
+        primary_sym = str(tqqq_range.get("symbol") or "TQQQ")
         tqqq_gap_sigma = float(tqqq_range.get("gap_sigma") or 0.0)
         tqqq_abs_gap = abs(float(tqqq_range.get("overnight_gap_pct") or 0.0))
+        eff_lev = float(leverage or 3.0)
+        abs_sd_thresh = 3.0 if eff_lev >= 2.5 else (2.0 if eff_lev >= 1.5 else 1.2)
+        abs_ec_thresh = 2.0 if eff_lev >= 2.5 else (1.35 if eff_lev >= 1.5 else 0.8)
 
         today_events = [e for e in calendar_events if e.get("is_today")]
         high_events = [e for e in today_events if e.get("impact") == "High"]
@@ -1388,13 +1401,13 @@ class PreMarketEngine:
             reasons_en.append(f"High-impact scheduled catalyst(s) today: {titles} — avoid blind entries before print.")
             reasons_zh.append(f"今日存在高冲击宏观数据发布 ({titles}) —— 数据落地前严禁盲目追单。")
 
-        if nq_gap >= 1.50 or tqqq_gap_sigma >= 0.85 or tqqq_abs_gap >= 3.0:
+        if nq_gap >= 1.50 or tqqq_gap_sigma >= 0.85 or tqqq_abs_gap >= abs_sd_thresh:
             level = "STAND_DOWN"
             reasons_en.append(
-                f"Abnormal overnight expansion (NQ=F {nq_gap:.2f}%, TQQQ {tqqq_abs_gap:.2f}% / {tqqq_gap_sigma:.2f}σ gap) — wait for 09:30–10:00 Clearing Range."
+                f"Abnormal overnight expansion (NQ=F {nq_gap:.2f}%, {primary_sym} {tqqq_abs_gap:.2f}% / {tqqq_gap_sigma:.2f}σ gap) — wait for 09:30–10:00 Clearing Range."
             )
             reasons_zh.append(
-                f"隔夜振幅异常扩大 (NQ=F {nq_gap:.2f}%, TQQQ 跳空 {tqqq_abs_gap:.2f}% / {tqqq_gap_sigma:.2f}σ) —— 必须等待 09:30–10:00 清理区间确认。"
+                f"隔夜振幅异常扩大 (NQ=F {nq_gap:.2f}%, {primary_sym} 跳空 {tqqq_abs_gap:.2f}% / {tqqq_gap_sigma:.2f}σ) —— 必须等待 09:30–10:00 清理区间确认。"
             )
 
         if vxn >= 32.0 or vix_chg >= 10.0 or (vix_term_ratio is not None and vix_term_ratio >= 1.05):
@@ -1407,7 +1420,7 @@ class PreMarketEngine:
         macro_squeeze = bool((tnx_px >= 4.90 and dxy_px >= 105.0) or hyg_chg <= -0.75 or (vix_term_ratio is not None and vix_term_ratio >= 1.0))
 
         if level == "NORMAL":
-            if len(high_events) == 1 or opex_flag or nq_gap >= 0.90 or tqqq_gap_sigma >= 0.65 or tqqq_abs_gap >= 2.0 or macro_squeeze:
+            if len(high_events) == 1 or opex_flag or nq_gap >= 0.90 or tqqq_gap_sigma >= 0.65 or tqqq_abs_gap >= abs_ec_thresh or macro_squeeze:
                 level = "ELEVATED_CAUTION"
                 if len(high_events) == 1:
                     e = high_events[0]
@@ -1417,7 +1430,7 @@ class PreMarketEngine:
                     opex_lbl = "Triple-Witching OPEX" if triple_witch else "Monthly OPEX"
                     reasons_en.append(f"{opex_lbl} Friday — expect pinned gamma & closing-hour swings.")
                     reasons_zh.append(f"今日为{'四巫日' if triple_witch else '月度期权到期日'} —— 留意早盘与尾盘 Gamma 波动。")
-                if nq_gap >= 0.90 or tqqq_gap_sigma >= 0.65 or tqqq_abs_gap >= 2.0:
+                if nq_gap >= 0.90 or tqqq_gap_sigma >= 0.65 or tqqq_abs_gap >= abs_ec_thresh:
                     reasons_en.append(f"Large overnight gap ({tqqq_abs_gap:.2f}% / {tqqq_gap_sigma:.2f}σ) — watch VWAP / POC pullback before adding.")
                     reasons_zh.append(f"盘前跳空幅度偏大 ({tqqq_abs_gap:.2f}% / {tqqq_gap_sigma:.2f}σ) —— 谨防开盘追高，优先观察 VWAP / POC 回踩。")
                 if macro_squeeze:
@@ -1809,10 +1822,22 @@ class PreMarketEngine:
         force_refresh: bool = False,
         session: Any = None,
         now_override: Optional[datetime.datetime] = None,
+        strategy_profile: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Main public entrypoint returning the complete deterministic Pre-Market Kanban payload."""
         mkt = "CA" if (market or "US").strip().upper() == "CA" else "US"
-        tqqq_sym = "TQQQ.TO" if mkt == "CA" else "TQQQ"
+        from backend.engines.too_busy_engine import TooBusyEngine
+
+        profile_cfg = TooBusyEngine.resolve_strategy_profile(strategy_profile)
+        profile_id = profile_cfg["id"] if profile_cfg is not None else None
+        if profile_cfg is not None:
+            v_map = TooBusyEngine.get_vehicle_map("TOO_BUSY_LONG_ONLY", mkt, strategy_profile=profile_id)
+            tqqq_sym = str(v_map["long_etf"])
+            primary_leverage = float(v_map["leverage"])
+        else:
+            tqqq_sym = "TQQQ.TO" if mkt == "CA" else "TQQQ"
+            primary_leverage = 3.0
+
         ny_tz = _get_ny_tz()
         now_et = now_override or datetime.datetime.now(ny_tz)
         if now_et.tzinfo is None:
@@ -1821,11 +1846,11 @@ class PreMarketEngine:
         holdings = cls._load_holding_positions(session=session)
         holding_syms = [h["symbol"] for h in holdings]
 
-        # Check 90s bounded briefing cache keyed by market + exact sorted holding signature
+        # Check 90s bounded briefing cache keyed by market + active strategy profile + sorted holdings
         holding_sig = ",".join(
             f"{h['symbol']}:{h.get('buy_in_price')}:{h.get('target_sell_price')}" for h in holdings
         )
-        cache_key = f"{mkt}|{holding_sig}"
+        cache_key = f"{mkt}|{profile_id or 'LEGACY_3X'}|{holding_sig}"
         if use_live and not force_refresh and now_override is None:
             cached = _BRIEFING_CACHE.get(cache_key)
             if cached is not None:
@@ -1877,7 +1902,7 @@ class PreMarketEngine:
             vxn_px = float(futures_map.get("^VXN", {}).get("price") or 20.0)
             with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
                 tqqq_fut = pool.submit(
-                    cls.predict_asset_range, tqqq_sym, True, vxn_px, None, True, force_refresh
+                    cls.predict_asset_range, tqqq_sym, True, vxn_px, None, True, force_refresh, None, primary_leverage
                 )
                 hold_futs = [
                     pool.submit(cls.predict_asset_range, h["symbol"], False, vxn_px, h, True, force_refresh)
@@ -1894,7 +1919,7 @@ class PreMarketEngine:
             nq_bars_15m = cls.generate_deterministic_nq_15m_bars(now_et)
             calendar_events, cal_status = cls.fetch_economic_calendar(False)
             vxn_px = float(futures_map.get("^VXN", {}).get("price") or 20.8)
-            tqqq_range = cls.predict_asset_range(tqqq_sym, True, vxn_px, None, False)
+            tqqq_range = cls.predict_asset_range(tqqq_sym, True, vxn_px, None, False, False, None, primary_leverage)
             holdings_ranges = [
                 cls.predict_asset_range(h["symbol"], False, vxn_px, h, False)
                 for h in holdings
@@ -1918,6 +1943,7 @@ class PreMarketEngine:
             calendar_events=calendar_events,
             holdings_ranges=holdings_ranges,
             today_date=now_et.date(),
+            leverage=primary_leverage,
         )
         thesis_bundle = cls.build_bilingual_thesis(
             market=mkt,
@@ -1944,18 +1970,31 @@ class PreMarketEngine:
         else:
             data_source = "FALLBACK_DETERMINISTIC"
 
-        # Current EOD Kanban Regime link (best-effort fast read)
+        # Current EOD Kanban Regime + Gold Trend Gate link (best-effort fast read)
         eod_regime_hint: Optional[Dict[str, Any]] = None
+        gold_trend_status: Optional[Dict[str, Any]] = None
         try:
-            from backend.engines.too_busy_engine import TooBusyEngine
             reg = TooBusyEngine.evaluate_live_regime(
-                strategy_mode="TOO_BUSY_LONG_ONLY", market=mkt, lang=lang, use_live=use_live, force_refresh=False
+                strategy_profile=profile_id,
+                strategy_mode="TOO_BUSY_LONG_ONLY",
+                market=mkt,
+                lang=lang,
+                use_live=use_live,
+                force_refresh=False,
+            )
+            gold_trend_status = reg.get("gold_sleeve") or TooBusyEngine.fetch_gold_trend_state(
+                market=mkt, use_live=use_live, force_refresh=False
             )
             eod_regime_hint = {
+                "strategy_profile": reg.get("strategy_profile"),
+                "primary_etf": (reg.get("vehicles") or {}).get("long_etf", tqqq_sym),
+                "gold_etf": (reg.get("vehicles") or {}).get("gold_etf"),
+                "cash_etf": (reg.get("vehicles") or {}).get("cash_etf"),
                 "regime_code": reg.get("regime_code"),
                 "regime_label_en": reg.get("regime_label_en"),
                 "regime_label_zh": reg.get("regime_label_zh"),
                 "target_long_pct": reg.get("target_long_pct", 0),
+                "target_gold_pct": reg.get("target_gold_pct", 0),
                 "target_cash_pct": reg.get("target_cash_pct", 100),
             }
         except Exception:
@@ -1965,7 +2004,10 @@ class PreMarketEngine:
         result = {
             "market": mkt,
             "lang": lang,
+            "strategy_profile": profile_id,
             "primary_etf": tqqq_sym,
+            "primary_leverage": primary_leverage,
+            "gold_trend_status": gold_trend_status,
             "data_source": data_source,
             "calendar_source": cal_status,
             "calendar_verified": cal_status in ("FOREXFACTORY_LIVE", "DETERMINISTIC_OFFLINE"),

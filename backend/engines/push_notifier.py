@@ -30,6 +30,7 @@ def _serialize_config_payload(config: Any) -> Dict[str, Any]:
         "premarket_mode": getattr(config, "premarket_mode", None) or "DAILY_0920",
         "premarket_market": getattr(config, "premarket_market", None) or "US",
         "last_premarket_dispatch_date": getattr(config, "last_premarket_dispatch_date", None),
+        "active_strategy_profile": getattr(config, "active_strategy_profile", None) or "PRISM_SHIELD_2X",
         "updated_at": config.updated_at.isoformat() if config.updated_at else None,
     }
 
@@ -466,6 +467,7 @@ class DiscordNotifier:
         market: str = "US",
         lang: str = "en",
         is_test: bool = False,
+        strategy_profile: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Channel 3: EOD Kanban 15:50 EST Systematic Signal Alert.
@@ -474,6 +476,7 @@ class DiscordNotifier:
         """
         from backend.engines.too_busy_engine import TooBusyEngine
 
+        eff_profile = (strategy_profile or "PRISM_SHIELD_2X").strip().upper()
         mkt_clean = (market or "US").strip().upper()
         target_markets = ["US", "CA"] if mkt_clean == "BOTH" else (["CA"] if mkt_clean == "CA" else ["US"])
 
@@ -481,6 +484,7 @@ class DiscordNotifier:
         for m in target_markets:
             regimes.append(
                 TooBusyEngine.evaluate_live_regime(
+                    strategy_profile=eff_profile,
                     strategy_mode="TOO_BUSY_LONG_ONLY",
                     market=m,
                     lang=lang,
@@ -501,23 +505,28 @@ class DiscordNotifier:
         preview_prefix_zh = "[测试预览] " if is_test else ""
 
         fields: List[Dict[str, Any]] = []
+        prof_lbl = (primary.get("strategy_profile_label_zh" if lang == "zh" else "strategy_profile_label_en") or eff_profile)
         for r in regimes:
             v = r.get("vehicles", {})
-            long_etf = v.get("long_etf", "TQQQ")
+            long_etf = v.get("long_etf", "QLD")
+            gold_etf = v.get("gold_etf", "GLD")
             cash_etf = v.get("cash_etf", "SGOV")
             short_etf = v.get("short_etf", "SQQQ")
+            gold_pct = float(r.get("target_gold_pct") or 0)
             mkt_tag = r.get("market", "US")
             dual_note = (
                 f" (Dual mode short signal: `{r.get('would_allocate_short_pct', 0)}% {short_etf}`)"
                 if r.get("would_allocate_short_pct", 0) > 0
                 else ""
             )
+            gold_part = f" · **`{gold_pct:g}%` {gold_etf}**" if gold_pct > 0 else f" · `0%` {gold_etf}"
             fields.append({
-                "name": f"{'美股 3x 组合' if lang == 'zh' else 'Target Weights'} [{mkt_tag}]",
+                "name": f"{'目标配置权重' if lang == 'zh' else 'Target Weights'} [{mkt_tag} · {prof_lbl}]",
                 "value": (
-                    f"**`{r.get('target_long_pct', 0)}%` {long_etf}** · "
-                    f"**`{r.get('target_cash_pct', 100)}%` {cash_etf}** · "
-                    f"`{r.get('target_short_pct', 0)}%` {short_etf}{dual_note}"
+                    f"**`{r.get('target_long_pct', 0)}%` {long_etf}**"
+                    f"{gold_part} · "
+                    f"**`{r.get('target_cash_pct', 100)}%` {cash_etf}**"
+                    f"{dual_note}"
                 ),
                 "inline": False,
             })
@@ -590,6 +599,7 @@ class DiscordNotifier:
         lang: str = "en",
         is_test: bool = False,
         briefing_override: Optional[Dict[str, Any]] = None,
+        strategy_profile: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Channel 4: Pre-Market Kanban 09:20 EST Briefing Alert.
@@ -601,6 +611,7 @@ class DiscordNotifier:
         mkt_clean = (market or "US").strip().upper()
         target_markets = ["US", "CA"] if mkt_clean == "BOTH" else (["CA"] if mkt_clean == "CA" else ["US"])
 
+        eff_profile = (strategy_profile or "PRISM_SHIELD_2X").strip().upper()
         if briefing_override is not None:
             briefings = [briefing_override]
         else:
@@ -609,6 +620,7 @@ class DiscordNotifier:
                     market=m,
                     lang=lang,
                     use_live=not is_test,
+                    strategy_profile=eff_profile,
                 )
                 for m in target_markets
             ]
@@ -654,8 +666,16 @@ class DiscordNotifier:
                     f"• **`{h['symbol']}`** `{h['ref_price']}` ({h['overnight_gap_pct']:+.2f}%) → "
                     f"`{h['expected_low']}–{h['expected_high']}`{floor_txt}{earn_txt}{flag_txt}"
                 )
+            gold_st = br.get("gold_trend_status") or {}
+            if gold_st:
+                g_txt = (
+                    f"Gold Gate (`{gold_st.get('symbol', 'GLD')}`): "
+                    f"`{'ON' if gold_st.get('trend_on') else 'OFF'}` "
+                    f"(Target `{gold_st.get('target_gold_pct', 0)}%`)"
+                )
+                lines.append(g_txt)
             fields.append({
-                "name": f"{'盘前波幅预测' if lang == 'zh' else 'Predicted Intraday Ranges'} [{br.get('market', 'US')}]",
+                "name": f"{'盘前波幅预测' if lang == 'zh' else 'Predicted Intraday Ranges'} [{br.get('market', 'US')} · {br.get('strategy_profile') or eff_profile}]",
                 "value": "\n".join(lines),
                 "inline": False,
             })

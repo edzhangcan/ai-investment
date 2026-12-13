@@ -11,10 +11,10 @@ import {
   CartesianGrid,
 } from 'recharts';
 import { BilingualHoverCard } from '../BilingualHoverCard';
-import { TooBusyBacktestResponse, TooBusyProfitLockMode, TooBusyRebalanceResponse, TooBusyStrategyMode, TooBusyVolThrottleMode } from '../../types';
+import { QuantStrategyProfile, TooBusyBacktestResponse, TooBusyProfitLockMode, TooBusyRebalanceResponse, TooBusyStrategyMode, TooBusyVolThrottleMode } from '../../types';
 
 export interface RebalanceTicketCardProps {
-  vehicles: { long_etf: string; short_etf: string; cash_etf: string };
+  vehicles: { long_etf: string; short_etf: string; gold_etf?: string; cash_etf: string };
   accountType: 'ROTH_IRA' | 'TFSA' | 'RRSP' | 'TAXABLE';
   onChangeAccountType: (val: 'ROTH_IRA' | 'TFSA' | 'RRSP' | 'TAXABLE') => void;
   cashBalance: string;
@@ -23,6 +23,8 @@ export interface RebalanceTicketCardProps {
   onChangeLongShares: (val: string) => void;
   shortShares: string;
   onChangeShortShares: (val: string) => void;
+  goldShares?: string;
+  onChangeGoldShares?: (val: string) => void;
   cashEtfShares: string;
   onChangeCashEtfShares: (val: string) => void;
   hysteresisPct: string;
@@ -39,6 +41,10 @@ export interface RebalanceTicketCardProps {
 }
 
 export interface BacktestAuditorCardProps {
+  activeStrategy?: QuantStrategyProfile;
+  onSelectStrategy?: (strategy: QuantStrategyProfile) => void;
+  cadUnhedged?: boolean;
+  onToggleCadUnhedged?: (val: boolean) => void;
   strategyMode: TooBusyStrategyMode;
   onSelectMode?: (mode: TooBusyStrategyMode) => void;
   volThrottleMode?: TooBusyVolThrottleMode;
@@ -70,6 +76,8 @@ export const TooBusyRebalanceTicketCard: React.FC<RebalanceTicketCardProps> = ({
   onChangeLongShares,
   shortShares,
   onChangeShortShares,
+  goldShares = '0',
+  onChangeGoldShares,
   cashEtfShares,
   onChangeCashEtfShares,
   hysteresisPct,
@@ -146,7 +154,7 @@ export const TooBusyRebalanceTicketCard: React.FC<RebalanceTicketCardProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
             <div>
               <label className="block text-xs font-medium text-content-secondary mb-1">
                 {isZh ? `当前 ${vehicles.long_etf}` : `Current ${vehicles.long_etf}`}
@@ -173,6 +181,21 @@ export const TooBusyRebalanceTicketCard: React.FC<RebalanceTicketCardProps> = ({
                 className="w-full bg-surface border border-border-subtle rounded px-2.5 py-2 font-mono font-medium text-content-primary"
               />
             </div>
+            {onChangeGoldShares && (
+              <div>
+                <label className="block text-xs font-medium text-content-secondary mb-1">
+                  {isZh ? `当前 ${vehicles.gold_etf || 'GLD'}` : `Current ${vehicles.gold_etf || 'GLD'}`}
+                </label>
+                <input
+                  type="number"
+                  step="1"
+                  min="0"
+                  value={goldShares}
+                  onChange={(e) => onChangeGoldShares(e.target.value)}
+                  className="w-full bg-surface border border-border-subtle rounded px-2.5 py-2 font-mono font-medium text-content-primary"
+                />
+              </div>
+            )}
             <div>
               <label className="block text-xs font-medium text-content-secondary mb-1">
                 {isZh ? `当前 ${vehicles.cash_etf}` : `Current ${vehicles.cash_etf}`}
@@ -334,6 +357,10 @@ export const TooBusyRebalanceTicketCard: React.FC<RebalanceTicketCardProps> = ({
  * displaying side-by-side performance impact across strategy choices without hardcoded account-size labels.
  */
 export const TooBusyBacktestAuditorCard: React.FC<BacktestAuditorCardProps> = ({
+  activeStrategy,
+  onSelectStrategy,
+  cadUnhedged = false,
+  onToggleCadUnhedged,
   strategyMode,
   onSelectMode,
   onChangeVolThrottleMode,
@@ -381,7 +408,21 @@ export const TooBusyBacktestAuditorCard: React.FC<BacktestAuditorCardProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 bg-surface-subtle p-1 rounded-[4px] border border-border-subtle text-xs max-w-full lg:shrink-0">
+        <div className="flex flex-wrap items-center gap-2 max-w-full lg:shrink-0">
+          {onToggleCadUnhedged && (
+            <button
+              type="button"
+              onClick={() => onToggleCadUnhedged(!cadUnhedged)}
+              className={`px-2.5 py-1.5 rounded-[4px] border text-xs font-mono cursor-pointer transition-colors ${
+                cadUnhedged
+                  ? 'bg-brand-bg border-brand text-brand-text font-semibold'
+                  : 'bg-surface-subtle border-border-subtle text-content-secondary hover:text-content-primary'
+              }`}
+            >
+              {isZh ? (cadUnhedged ? '加元未对冲: 开' : '加元未对冲: 关') : (cadUnhedged ? 'CAD Unhedged: ON' : 'CAD Unhedged: OFF')}
+            </button>
+          )}
+          <div className="flex flex-wrap items-center gap-1.5 bg-surface-subtle p-1 rounded-[4px] border border-border-subtle text-xs">
           {HORIZON_OPTIONS.map((opt) => (
             <button
               key={opt.id}
@@ -394,6 +435,7 @@ export const TooBusyBacktestAuditorCard: React.FC<BacktestAuditorCardProps> = ({
               {opt.label}
             </button>
           ))}
+          </div>
         </div>
       </div>
 
@@ -438,6 +480,59 @@ export const TooBusyBacktestAuditorCard: React.FC<BacktestAuditorCardProps> = ({
               <div className="text-xs font-mono text-content-muted">~{(backtestData.trades_per_year / 52).toFixed(1)} / wk</div>
             </div>
           </div>
+
+          {backtestData.strategy_profile_comparison && backtestData.strategy_profile_comparison.length > 0 && (
+            <div className="overflow-x-auto rounded-[4px] border border-border-subtle">
+              <div className="px-3 py-2 bg-surface-subtle border-b border-border-subtle flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-content-primary font-editorial">
+                  {isZh ? '三大量化策略档案实盘净值对比 (点击行同步切换顶部策略)' : 'Quant Strategy Profile Matrix (Click Row to Sync Active Strategy)'}
+                </span>
+                <span className="text-xs font-mono text-content-muted">
+                  {cadUnhedged ? 'CAD Unhedged (USD→CAD FX)' : 'USD Native'}
+                </span>
+              </div>
+              <table className="min-w-full text-xs text-left">
+                <thead className="bg-surface-subtle/60 text-content-secondary border-b border-border-subtle font-medium">
+                  <tr>
+                    <th className="py-2 px-3">{isZh ? '策略档案' : 'Strategy Profile'}</th>
+                    <th className="py-2 px-3 font-mono">{isZh ? '杠杆 / 黄金 / 持仓护盾' : 'Lev / Gold Cap / Min Hold'}</th>
+                    <th className="py-2 px-3 font-mono">{isZh ? '净年化 CAGR' : 'Net CAGR'}</th>
+                    <th className="py-2 px-3 font-mono">{isZh ? '最大回撤' : 'Max DD'}</th>
+                    <th className="py-2 px-3 font-mono">{isZh ? '卡玛 / 夏普' : 'Calmar / SR'}</th>
+                    <th className="py-2 px-3 font-mono">{isZh ? '年换手' : 'Trades/Yr'}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border-subtle bg-surface font-mono tabular-nums">
+                  {backtestData.strategy_profile_comparison.map((row) => {
+                    const isActive = row.is_selected || activeStrategy === row.strategy_profile;
+                    return (
+                      <tr
+                        key={row.strategy_profile}
+                        onClick={() => onSelectStrategy && onSelectStrategy(row.strategy_profile)}
+                        className={`transition-colors ${onSelectStrategy ? 'cursor-pointer' : ''} ${
+                          isActive ? 'bg-brand-bg/50 font-semibold' : 'hover:bg-surface-subtle'
+                        }`}
+                      >
+                        <td className="py-2 px-3 font-sans text-content-primary flex items-center gap-2 whitespace-nowrap">
+                          <span>{isZh ? row.label_zh : row.label_en}</span>
+                          {isActive && (
+                            <span className="prism-badge-brand text-xs">{isZh ? '当前激活' : 'Active'}</span>
+                          )}
+                        </td>
+                        <td className="py-2 px-3 text-content-secondary whitespace-nowrap">
+                          {row.leverage}x · {row.gold_idle_cap_pct}% Gold · {row.min_hold_days}d Hold
+                        </td>
+                        <td className="py-2 px-3 text-positive-text">+{row.realistic_net_cagr_pct}%</td>
+                        <td className="py-2 px-3 text-negative">-{row.max_drawdown_pct}%</td>
+                        <td className="py-2 px-3 text-content-primary">{row.calmar_ratio} / {row.sharpe_ratio}</td>
+                        <td className="py-2 px-3 text-content-secondary">{row.trades_per_year}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
 
           {backtestData.strategy_comparison && backtestData.strategy_comparison.length > 0 && (
             <div className="overflow-x-auto rounded border border-border-subtle">

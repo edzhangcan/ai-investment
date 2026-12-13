@@ -25,6 +25,7 @@ def get_pre_market_briefing(
     response: Response,
     market: str = Query(default="US"),
     lang: str = Query(default="en"),
+    strategy_profile: Optional[str] = Query(default=None),
     use_live: bool = Query(default=True),
     force_refresh: bool = Query(default=False),
     session: Session = Depends(get_session),
@@ -44,6 +45,7 @@ def get_pre_market_briefing(
         use_live=use_live,
         force_refresh=force_refresh,
         session=session,
+        strategy_profile=strategy_profile,
     )
     if use_live:
         try:

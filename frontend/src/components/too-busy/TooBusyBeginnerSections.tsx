@@ -152,9 +152,10 @@ interface VerdictAndTimelineProps {
   guide?: TooBusyBeginnerDecisionGuide;
   asOfDate: string;
   executionClock: TooBusyExecutionClock;
-  vehicles: { long_etf: string; short_etf: string; cash_etf: string };
+  vehicles: { long_etf: string; short_etf: string; gold_etf?: string; cash_etf: string };
   targetLongPct: number;
   targetShortPct: number;
+  targetGoldPct?: number;
   targetCashPct: number;
   plainTalkOn: boolean;
   isZh: boolean;
@@ -171,6 +172,7 @@ export const TooBusyVerdictAndTimeline: React.FC<VerdictAndTimelineProps> = ({
   vehicles,
   targetLongPct,
   targetShortPct,
+  targetGoldPct = 0,
   targetCashPct,
   plainTalkOn,
   isZh,
@@ -180,9 +182,12 @@ export const TooBusyVerdictAndTimeline: React.FC<VerdictAndTimelineProps> = ({
   const timeline = guide?.execution_timeline_explainer;
 
   const allocPills = [
-    { label: vehicles.long_etf, termKey: 'TQQQ_ETF', pct: targetLongPct },
-    { label: vehicles.short_etf, termKey: 'SQQQ_ETF', pct: targetShortPct },
-    { label: vehicles.cash_etf, termKey: 'SGOV_TBill', pct: targetCashPct },
+    { key: 'long', label: vehicles.long_etf, termKey: 'TQQQ_ETF', pct: targetLongPct },
+    ...(vehicles.gold_etf
+      ? [{ key: 'gold', label: vehicles.gold_etf, termKey: 'SGOV_TBill', pct: targetGoldPct }]
+      : []),
+    { key: 'short', label: vehicles.short_etf, termKey: 'SQQQ_ETF', pct: targetShortPct },
+    { key: 'cash', label: vehicles.cash_etf, termKey: 'SGOV_TBill', pct: targetCashPct },
   ];
 
   return (
@@ -221,7 +226,7 @@ export const TooBusyVerdictAndTimeline: React.FC<VerdictAndTimelineProps> = ({
               {allocPills.map((pill) => {
                 const isDominant = pill.pct >= 50;
                 return (
-                  <div key={pill.termKey} className="py-2.5 first:pt-0 last:pb-0 flex items-baseline justify-between gap-3">
+                  <div key={pill.key} className="py-2.5 first:pt-0 last:pb-0 flex items-baseline justify-between gap-3">
                     <div className="text-xs text-content-secondary">
                       <BilingualHoverCard termKey={pill.termKey}>{pill.label}</BilingualHoverCard>
                     </div>

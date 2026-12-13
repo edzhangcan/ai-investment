@@ -103,6 +103,7 @@ class PushAlertConfigDB(SQLModel, table=True):
     premarket_mode: str = Field(default="DAILY_0920")       # "DAILY_0920" | "HIGH_RISK_ONLY"
     premarket_market: str = Field(default="US")             # "US" | "CA" | "BOTH"
     last_premarket_dispatch_date: Optional[str] = Field(default=None)
+    active_strategy_profile: str = Field(default="PRISM_SHIELD_2X")
     updated_at: datetime = Field(default_factory=get_utc_now)
 
 class RecommendationSnapshotDB(SQLModel, table=True):

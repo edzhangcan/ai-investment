@@ -12,6 +12,8 @@ import {
   Sunrise,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
+import { QuantStrategyProfile } from '../types';
+import { QUANT_STRATEGY_OPTIONS } from './QuantStrategySwitcher';
 import {
   fetchPushAlertConfig,
   savePushAlertConfig,
@@ -26,12 +28,14 @@ interface DiscordAlertSettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   onConfigSaved?: () => void;
+  activeStrategy?: QuantStrategyProfile;
 }
 
 export const DiscordAlertSettingsModal: React.FC<DiscordAlertSettingsModalProps> = ({
   isOpen,
   onClose,
   onConfigSaved,
+  activeStrategy,
 }) => {
   const { language, t } = useLanguage();
   const isZh = language === 'zh';
@@ -46,6 +50,7 @@ export const DiscordAlertSettingsModal: React.FC<DiscordAlertSettingsModalProps>
   const [enablePreMarketAlerts, setEnablePreMarketAlerts] = useState(true);
   const [preMarketMode, setPreMarketMode] = useState<'DAILY_0920' | 'HIGH_RISK_ONLY'>('DAILY_0920');
   const [preMarketMarket, setPreMarketMarket] = useState<'US' | 'CA' | 'BOTH'>('US');
+  const [activeStrategyProfile, setActiveStrategyProfile] = useState<QuantStrategyProfile>(activeStrategy || 'PRISM_SHIELD_2X');
 
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -87,6 +92,15 @@ export const DiscordAlertSettingsModal: React.FC<DiscordAlertSettingsModalProps>
           ? data.premarket_market
           : 'US'
       );
+      if (
+        data.active_strategy_profile === 'PRISM_SHIELD_2X' ||
+        data.active_strategy_profile === 'TOO_BUSY_3X_GROWTH' ||
+        data.active_strategy_profile === 'CORE_1X_DEFENSIVE'
+      ) {
+        setActiveStrategyProfile(data.active_strategy_profile);
+      } else if (activeStrategy) {
+        setActiveStrategyProfile(activeStrategy);
+      }
     } catch (e) {
       console.warn('Failed to load Discord push alert config:', e);
     } finally {
@@ -109,6 +123,7 @@ export const DiscordAlertSettingsModal: React.FC<DiscordAlertSettingsModalProps>
         enable_premarket_alerts: enablePreMarketAlerts,
         premarket_mode: preMarketMode,
         premarket_market: preMarketMarket,
+        active_strategy_profile: activeStrategyProfile,
       });
       setToastMessage({ type: 'success', text: t.discordSavedSuccess });
       if (onConfigSaved) onConfigSaved();
@@ -140,9 +155,9 @@ export const DiscordAlertSettingsModal: React.FC<DiscordAlertSettingsModalProps>
       } else if (testType === 'sell') {
         res = await testSellDangerAlert(webhookUrl, activeLang);
       } else if (testType === 'eod') {
-        res = await testEodKanbanAlert(webhookUrl, eodKanbanMarket, activeLang);
+        res = await testEodKanbanAlert(webhookUrl, eodKanbanMarket, activeLang, undefined, activeStrategyProfile);
       } else {
-        res = await testPreMarketAlert(webhookUrl, preMarketMarket, activeLang);
+        res = await testPreMarketAlert(webhookUrl, preMarketMarket, activeLang, undefined, activeStrategyProfile);
       }
 
       const isSuccess = Boolean(res && (res.status === 'ok' || res.success === true || res.details?.success));
@@ -374,6 +389,28 @@ export const DiscordAlertSettingsModal: React.FC<DiscordAlertSettingsModalProps>
                     {activeTest === 'sell' ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
                     <span>{isZh ? '测试预览' : 'Preview'}</span>
                   </button>
+                </div>
+              </div>
+
+              <div className="prism-card p-3.5 space-y-2">
+                <span className="text-xs font-semibold text-content-primary block">
+                  {isZh ? '盘前 & 尾盘推送绑定主策略档案 (Channel 3 & 4)' : 'Quant Strategy Profile for Scheduled Pre-Market & EOD Alerts'}
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 bg-surface-subtle p-1 rounded-[4px] border border-border-subtle text-xs">
+                  {QUANT_STRATEGY_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setActiveStrategyProfile(opt.id)}
+                      className={`py-1.5 px-2 rounded-[4px] font-medium cursor-pointer transition-colors ${
+                        activeStrategyProfile === opt.id
+                          ? 'bg-brand text-white'
+                          : 'text-content-secondary hover:text-content-primary'
+                      }`}
+                    >
+                      {isZh ? opt.titleZh : opt.titleEn}
+                    </button>
+                  ))}
                 </div>
               </div>
 
