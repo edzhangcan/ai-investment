@@ -29,12 +29,14 @@ import {
   deleteAlertHistoryItemApi,
   clearAllAlertHistoryApi,
   triggerPriceAlertCheckApi,
+  fetchPortfolioNewsAnalysis,
 } from '../api/client';
 import {
   StockTrackingItem,
   StockBucket,
   ValuationAlertSettings,
   PriceAlertHistoryItem,
+  PortfolioNewsAnalysisResponse,
 } from '../types';
 import { BuyInHoldingModal } from './BuyInHoldingModal';
 import { SellOffHoldingModal } from './SellOffHoldingModal';
@@ -84,6 +86,9 @@ export const WatchlistAlertsView: React.FC<WatchlistAlertsViewProps> = ({
   const [isFetchingOpps, setIsFetchingOpps] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [isScanningAlerts, setIsScanningAlerts] = useState(false);
+  const [showCatalystStrip, setShowCatalystStrip] = useState(false);
+  const [loadingCatalysts, setLoadingCatalysts] = useState(false);
+  const [catalystData, setCatalystData] = useState<PortfolioNewsAnalysisResponse | null>(null);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Inline single-row Add form state
@@ -253,6 +258,22 @@ export const WatchlistAlertsView: React.FC<WatchlistAlertsViewProps> = ({
       setTimeout(() => setSavedSymbolFeedback(null), 2500);
     } catch (e) {
       setNotice({ type: 'error', text: isZh ? `保存 ${sym} 预警阈值失败` : `Failed to save thresholds for ${sym}` });
+    }
+  };
+
+  const handleToggleCatalystStrip = async () => {
+    const nextOpen = !showCatalystStrip;
+    setShowCatalystStrip(nextOpen);
+    if (nextOpen && !catalystData && holdings.length > 0 && !loadingCatalysts) {
+      setLoadingCatalysts(true);
+      try {
+        const res = await fetchPortfolioNewsAnalysis('ALL', false);
+        setCatalystData(res);
+      } catch (e) {
+        console.warn('Lazy catalyst strip load failed:', e);
+      } finally {
+        setLoadingCatalysts(false);
+      }
     }
   };
 
@@ -646,6 +667,65 @@ export const WatchlistAlertsView: React.FC<WatchlistAlertsViewProps> = ({
                 : 'No active holdings recorded. Log a position above or click Buy In from your Watchlist.'}
             </div>
           ) : (
+            <div className="space-y-4">
+              {/* Compact Lazy Collapsible Holdings 5-Day Catalyst & Risk Strip */}
+              <div className="rounded-[4px] border border-border-subtle bg-surface-subtle overflow-hidden">
+                <button
+                  type="button"
+                  onClick={handleToggleCatalystStrip}
+                  className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-medium text-content-primary hover:bg-surface-hover cursor-pointer transition-colors"
+                >
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-3.5 h-3.5 text-brand" />
+                    <span>{isZh ? '持仓近 5 日催化与风险摘要 (按需加载)' : 'Holdings 5-Day Catalyst & Risk Strip'}</span>
+                    <span className="prism-badge-neutral font-mono">{holdings.length} {isZh ? '只持仓' : 'Holdings'}</span>
+                  </div>
+                  <span className="font-mono text-content-muted">
+                    {showCatalystStrip ? (isZh ? '收起 ▲' : 'Hide ▲') : (isZh ? '展开 ▼' : 'Expand ▼')}
+                  </span>
+                </button>
+                {showCatalystStrip && (
+                  <div className="px-3.5 py-3 border-t border-border-subtle bg-surface space-y-2.5 text-xs">
+                    {loadingCatalysts ? (
+                      <div className="flex items-center gap-2 text-content-muted font-mono">
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin text-brand" />
+                        <span>{isZh ? '正在汇总持仓催化与新闻风险...' : 'Loading holdings catalysts & risks...'}</span>
+                      </div>
+                    ) : catalystData ? (
+                      <div className="space-y-2">
+                        {[...(catalystData.briefing?.risks || []), ...(catalystData.briefing?.opportunities || [])]
+                          .slice(0, 4)
+                          .map((adv, idx) => (
+                            <div key={idx} className="flex flex-wrap items-center justify-between gap-2 py-1 border-b border-border-subtle last:border-b-0">
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectStock(adv.symbol)}
+                                  className="font-mono font-semibold text-brand hover:underline cursor-pointer"
+                                >
+                                  {adv.symbol}
+                                </button>
+                                <span className="text-content-secondary">{adv.headline}</span>
+                              </div>
+                              <span className={adv.category === 'RISK' ? 'prism-badge-brand font-mono' : 'prism-badge-positive font-mono'}>
+                                {adv.category}
+                              </span>
+                            </div>
+                          ))}
+                        {(catalystData.news_feed || []).slice(0, 3).map((item, idx) => (
+                          <div key={idx} className="flex items-start justify-between gap-2 text-xs text-content-secondary">
+                            <span className="font-editorial">• {item.title}</span>
+                            <span className="font-mono text-content-muted shrink-0">{item.symbol || item.source}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-content-muted">{isZh ? '暂无最新持仓催化摘要。' : 'No recent catalysts found for active holdings.'}</p>
+                    )}
+                  </div>
+                )}
+              </div>
+
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
@@ -767,6 +847,7 @@ export const WatchlistAlertsView: React.FC<WatchlistAlertsViewProps> = ({
                   })}
                 </tbody>
               </table>
+            </div>
             </div>
           )
         )}

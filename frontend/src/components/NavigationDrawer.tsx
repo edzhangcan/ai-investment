@@ -13,7 +13,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { PrismLoopLogo } from './PrismLoopLogo';
 import { fetchPushAlertConfig, fetchValuationAlertSettings } from '../api/client';
 
-export type NavigationTab = 'macro' | 'news' | 'picks' | 'stock' | 'premarket' | 'toobusy' | 'watchlist' | 'sizing';
+export type NavigationTab = 'premarket' | 'toobusy' | 'portfolio' | 'equity' | 'macro' | 'sizing' | 'watchlist' | 'news' | 'picks' | 'stock';
 
 interface NavigationDrawerProps {
   isOpen: boolean;
@@ -127,7 +127,7 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
                 onOpenWatchlist();
               }}
               className={`w-full group flex items-center justify-between p-3.5 rounded-[6px] border text-left transition-colors cursor-pointer ${
-                activeTab === 'watchlist'
+                (activeTab === 'portfolio' || activeTab === 'watchlist')
                   ? 'bg-brand-bg border-brand'
                   : 'border-border-subtle bg-surface hover:bg-surface-subtle hover:border-border-ink'
               }`}

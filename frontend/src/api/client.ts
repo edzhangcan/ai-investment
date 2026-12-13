@@ -2,6 +2,7 @@ import {
   StockAnalysisResponse,
   MacroData,
   MacroDashboardResponse,
+  MacroQuantRegimeResponse,
   RefreshRecommendationsResponse,
   SecFilingsResponse,
   DebateData,
@@ -81,6 +82,16 @@ export async function fetchMacroAnalysis(
 ): Promise<MacroData> {
   const url = `${getApiBaseUrl()}/api/macro?lang=${lang}&country=${country.toUpperCase()}`;
   return requestJson<MacroData>(url, { signal }, 'Macro API failed');
+}
+
+export async function fetchMacroQuantRegimeApi(
+  useLive: boolean = true,
+  forceRefresh: boolean = false,
+  lang: string = 'en',
+  signal?: AbortSignal
+): Promise<MacroQuantRegimeResponse> {
+  const url = `${getApiBaseUrl()}/api/macro/quant-regime?use_live=${useLive}&force_refresh=${forceRefresh}&lang=${lang}`;
+  return requestJson<MacroQuantRegimeResponse>(url, { signal, cache: 'no-store' }, 'Quant Macro Regime API failed');
 }
 
 export async function fetchMacroDashboard(

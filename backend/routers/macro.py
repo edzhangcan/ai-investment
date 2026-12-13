@@ -3,7 +3,7 @@ Macro Economy & Dashboard Router with multi-language support (en, zh, hybrid)
 and multi-jurisdiction US & CA separation (PL-708)
 """
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, HTTPException, Query
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect, HTTPException, Query, Response
 from fastapi.responses import StreamingResponse
 from backend.engines.macro_engine import MacroEngine
 from backend.engines.recommendation_engine import RecommendationEngine
@@ -26,6 +26,18 @@ class RefreshRecommendationsRequest(BaseModel):
 def get_macro_analysis(force_refresh: bool = False, lang: str = "en", country: str = "US"):
     """Returns current US & Canada economic cycle status and sector rotation weights."""
     return MacroEngine.analyze_macro_environment(force_refresh=force_refresh, lang=lang, country=country)
+
+@router.get("/quant-regime")
+def get_macro_quant_regime(
+    response: Response,
+    use_live: bool = Query(default=True),
+    force_refresh: bool = Query(default=False),
+    lang: str = Query(default="en"),
+):
+    """Lightweight Cross-Asset Quant Regime, Vol Term Structure, and 1x/2x/3x Financing+Vol Drag endpoint (180s TTL)."""
+    response.headers["Cache-Control"] = "no-store"
+    return MacroEngine.get_quant_regime(use_live=use_live, force_refresh=force_refresh, lang=lang)
+
 
 @router.get("/dashboard")
 def get_macro_dashboard(force_refresh: bool = False, lang: str = "en", country: str = "US"):

@@ -13,6 +13,9 @@ export interface Translations {
   tabStock: string;
   tabPreMarket: string;
   tabTooBusy: string;
+  tabPortfolioLedger: string;
+  tabEquityLab: string;
+  tabMacroRegime: string;
   plainTalkOn: string;
   plainTalkOff: string;
   watchlistDrawerTitle: string;
@@ -913,8 +916,11 @@ export const TRANSLATIONS: Record<LanguageMode, Translations> = {
     sellOffBtn: "Sell Off",
     buyInBtn: "Buy In",
     daysUnit: "days",
-    tabPreMarket: "Pre-Market Kanban",
+    tabPreMarket: "Pre-Market",
     tabTooBusy: "EOD Kanban",
+    tabPortfolioLedger: "Portfolio & Ledger",
+    tabEquityLab: "Equity Lab",
+    tabMacroRegime: "Macro Regime",
   },
 
   zh: {
@@ -929,6 +935,9 @@ export const TRANSLATIONS: Record<LanguageMode, Translations> = {
     tabStock: "个股深度研报",
     tabPreMarket: "盘前汇总",
     tabTooBusy: "尾盘看板",
+    tabPortfolioLedger: "实盘与持仓",
+    tabEquityLab: "个股研究",
+    tabMacroRegime: "宏观水温",
     plainTalkOn: "通俗白话模式: 开",
     plainTalkOff: "专业机构模式",
     watchlistDrawerTitle: "自选股与价格提醒",
@@ -1379,7 +1388,10 @@ export const TRANSLATIONS: Record<LanguageMode, Translations> = {
     tabWatchlist: "自选与预警 (Watchlist)",
     tabStock: "个股深度研报 (Stock Deep-Dive)",
     tabPreMarket: "盘前汇总 (Pre-Market)",
-    tabTooBusy: "EOD Kanban (尾盘看板)",
+    tabTooBusy: "尾盘看板 (EOD Kanban)",
+    tabPortfolioLedger: "实盘与持仓 (Portfolio)",
+    tabEquityLab: "个股研究 (Equity Lab)",
+    tabMacroRegime: "宏观水温 (Macro Regime)",
     plainTalkOn: "通俗白话模式: 开",
     plainTalkOff: "专业机构模式 (Pro)",
     watchlistDrawerTitle: "自选股与价格提醒 (Watchlist & Price Alerts)",

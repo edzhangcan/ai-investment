@@ -104,6 +104,68 @@ export interface BigPictureMacro {
   gold_board: GoldBoardData;
 }
 
+export interface MacroCrossAssetRow {
+  symbol: string;
+  name_en: string;
+  name_zh: string;
+  role_en: string;
+  role_zh: string;
+  price: number;
+  change_pct: number;
+  vs_50d_pct: number;
+  vs_100d_pct: number;
+  vs_250d_pct: number;
+  rvol_10_pct: number;
+  regime_signal: 'ON' | 'CAUTION' | 'OFF' | string;
+  is_live: boolean;
+}
+
+export interface MacroVolCreditStress {
+  vxn: number;
+  vix: number;
+  vix3m: number;
+  vix_term_ratio: number;
+  term_state: 'CONTANGO' | 'BACKWARDATION' | string;
+  hyg_change_pct: number;
+  stress_level: 'CALM' | 'ELEVATED' | 'HIGH_STRESS' | string;
+}
+
+export interface LeverageDragTier {
+  leverage: number;
+  label: string;
+  vol_drag_pct: number;
+  financing_drag_pct: number;
+  expense_ratio_pct: number;
+  total_annual_drag_pct: number;
+  is_excess_drag: boolean;
+}
+
+export interface MacroRatesAndDrag {
+  fed_funds_pct: number;
+  boc_rate_pct: number;
+  us_10y_pct: number;
+  yield_spread_10y_2y: number;
+  dxy_price: number;
+  usdcad_rate: number;
+  leverage_drag_estimate: {
+    sigma_pct_used: number;
+    rf_pct_used: number;
+    drag_3x_pct: number;
+    drag_2x_pct: number;
+    drag_1x_pct: number;
+    excess_drag_warning: boolean;
+    tiers: LeverageDragTier[];
+  };
+}
+
+export interface MacroQuantRegimeResponse {
+  generated_at_utc: string;
+  source: string;
+  cross_asset_matrix: MacroCrossAssetRow[];
+  vol_credit_stress: MacroVolCreditStress;
+  rates_and_drag: MacroRatesAndDrag;
+}
+
 export interface MacroData {
   country?: string;
   country_name?: string;

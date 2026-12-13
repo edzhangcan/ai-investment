@@ -6,10 +6,96 @@ Enforces zero-hallucination source citations for all macroeconomic conclusions.
 Multi-language support for 'en', 'zh', and 'hybrid' modes.
 """
 
-from typing import Dict, Any, List
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+import math
 import re
+from typing import Dict, Any, List, Optional, Tuple
+from backend.core.resilience import BoundedTTLCache, create_ttl_cache
 from backend.data_sources.fred_client import MacroDataClient
 from backend.data_sources.news_client import NewsClient
+
+_QUANT_REGIME_CACHE: BoundedTTLCache[str, Dict[str, Any]] = create_ttl_cache(
+    "macro_quant_regime", max_size=8, default_ttl=180.0
+)
+
+_QUANT_ASSET_SPECS: Tuple[Dict[str, Any], ...] = (
+    {
+        "symbol": "^NDX",
+        "yahoo_symbol": "^NDX",
+        "name_en": "Nasdaq-100 Index",
+        "name_zh": "纳斯达克100指数",
+        "role_en": "Primary Growth Engine (QLD / TQQQ / QQQ)",
+        "role_zh": "主进攻成长引擎 (QLD / TQQQ / QQQ)",
+        "fallback_price": 20850.0,
+        "fallback_change_pct": 0.65,
+        "fallback_vs_50d": 3.2,
+        "fallback_vs_100d": 6.4,
+        "fallback_vs_250d": 12.1,
+        "fallback_rvol10": 18.4,
+        "fallback_signal": "ON",
+    },
+    {
+        "symbol": "GLD",
+        "yahoo_symbol": "GLD",
+        "name_en": "SPDR Gold Trust (Trend Hedge)",
+        "name_zh": "黄金趋势对冲 (GLD / CGL.TO)",
+        "role_en": "Idle-Cash Trend Hedge (20D & 100D Gate)",
+        "role_zh": "闲置现金趋势对冲 (20日/100日门控)",
+        "fallback_price": 244.0,
+        "fallback_change_pct": 0.42,
+        "fallback_vs_50d": 2.4,
+        "fallback_vs_100d": 6.5,
+        "fallback_vs_250d": 16.8,
+        "fallback_rvol10": 14.2,
+        "fallback_signal": "ON",
+    },
+    {
+        "symbol": "CBIL.TO / SGOV",
+        "yahoo_symbol": "SGOV",
+        "name_en": "T-Bill Safe Harbor Anchor",
+        "name_zh": "短期国债现金底座",
+        "role_en": "Dry Powder & Risk-Off Carry (~4.5% Yield)",
+        "role_zh": "空仓备战弹药与防回撤生息 (~4.5%)",
+        "fallback_price": 100.25,
+        "fallback_change_pct": 0.02,
+        "fallback_vs_50d": 0.1,
+        "fallback_vs_100d": 0.2,
+        "fallback_vs_250d": 0.4,
+        "fallback_rvol10": 0.4,
+        "fallback_signal": "ON",
+    },
+    {
+        "symbol": "TLT",
+        "yahoo_symbol": "TLT",
+        "name_en": "20+ Yr US Treasury ETF",
+        "name_zh": "20年期以上美债 ETF",
+        "role_en": "Long-Duration Rate & Deflation Barometer",
+        "role_zh": "长久期美债与利率周期风向标",
+        "fallback_price": 91.40,
+        "fallback_change_pct": -0.25,
+        "fallback_vs_50d": -1.4,
+        "fallback_vs_100d": -2.8,
+        "fallback_vs_250d": -3.9,
+        "fallback_rvol10": 15.6,
+        "fallback_signal": "CAUTION",
+    },
+    {
+        "symbol": "CAD=X",
+        "yahoo_symbol": "CAD=X",
+        "name_en": "USD / CAD Spot FX",
+        "name_zh": "美元兑加元汇率 (USD/CAD)",
+        "role_en": "Unhedged CAD Translation Tailwind/Headwind",
+        "role_zh": "加元未对冲敞口汇率顺逆风标尺",
+        "fallback_price": 1.368,
+        "fallback_change_pct": 0.08,
+        "fallback_vs_50d": 0.9,
+        "fallback_vs_100d": 1.5,
+        "fallback_vs_250d": 2.2,
+        "fallback_rvol10": 5.4,
+        "fallback_signal": "ON",
+    },
+)
 
 class MacroEngine:
     """Macroeconomic scanning and assessment engine for North American markets."""
@@ -414,3 +500,220 @@ class MacroEngine:
             "hawkish_signals_detected": hawkish_count,
             "dovish_signals_detected": dovish_count
         }
+
+    @staticmethod
+    def _compute_drag_tiers(eff_vol_pct: float, fed_funds_pct: float) -> Dict[str, Any]:
+        """
+        Deterministic annualized volatility decay + leverage swap financing + ER estimator
+        across 1x, 2x, and 3x exposure:
+          total_drag = 0.5 * L * (L - 1) * sigma^2 + (L - 1) * (rf + 0.005) + ER
+        """
+        sigma = max(0.08, float(eff_vol_pct) / 100.0)
+        rf = max(0.0, float(fed_funds_pct) / 100.0)
+        tiers: List[Dict[str, Any]] = []
+        for lev in (1, 2, 3):
+            er_pct = 0.20 if lev == 1 else 0.95
+            vol_drag_pct = round(0.5 * lev * (lev - 1) * (sigma ** 2) * 100.0, 2)
+            fin_drag_pct = round((lev - 1) * (rf + 0.005) * 100.0, 2)
+            total_drag_pct = round(vol_drag_pct + fin_drag_pct + er_pct, 2)
+            tiers.append({
+                "leverage": lev,
+                "label": f"{lev}x",
+                "vol_drag_pct": vol_drag_pct,
+                "financing_drag_pct": fin_drag_pct,
+                "expense_ratio_pct": er_pct,
+                "total_annual_drag_pct": total_drag_pct,
+                "is_excess_drag": bool(total_drag_pct > 25.0),
+            })
+        return {
+            "sigma_pct_used": round(sigma * 100.0, 2),
+            "rf_pct_used": round(rf * 100.0, 2),
+            "drag_3x_pct": tiers[2]["total_annual_drag_pct"],
+            "drag_2x_pct": tiers[1]["total_annual_drag_pct"],
+            "drag_1x_pct": tiers[0]["total_annual_drag_pct"],
+            "excess_drag_warning": bool(tiers[2]["total_annual_drag_pct"] > 25.0),
+            "tiers": tiers,
+        }
+
+    @staticmethod
+    def _fetch_series_snapshot(
+        spec: Dict[str, Any],
+        use_live: bool = True,
+        force_refresh: bool = False,
+    ) -> Dict[str, Any]:
+        """Computes spot, 1D %, vs-50D/100D/250D %, RVol_10, and ON/CAUTION/OFF signal for one asset."""
+        sym = spec["symbol"]
+        px = float(spec["fallback_price"])
+        chg = float(spec["fallback_change_pct"])
+        vs_50 = float(spec["fallback_vs_50d"])
+        vs_100 = float(spec["fallback_vs_100d"])
+        vs_250 = float(spec["fallback_vs_250d"])
+        rvol_10 = float(spec["fallback_rvol10"])
+        is_live = False
+
+        if use_live:
+            from backend.engines.too_busy_engine import TooBusyEngine
+
+            chart = TooBusyEngine._fetch_yahoo_chart_json(
+                spec["yahoo_symbol"], "range=2y&interval=1d", timeout=4.0, force_refresh=force_refresh
+            )
+            if chart:
+                raw_closes = chart.get("indicators", {}).get("quote", [{}])[0].get("close", [])
+                closes = [float(x) for x in raw_closes if x is not None and float(x) > 0]
+                if len(closes) >= 2:
+                    is_live = True
+                    px = closes[-1]
+                    prev = closes[-2]
+                    chg = ((px / prev) - 1.0) * 100.0 if prev > 0 else 0.0
+                    sma50 = sum(closes[-min(50, len(closes)):]) / float(min(50, len(closes)))
+                    sma100 = sum(closes[-min(100, len(closes)):]) / float(min(100, len(closes)))
+                    sma250 = sum(closes[-min(250, len(closes)):]) / float(min(250, len(closes)))
+                    vs_50 = ((px / sma50) - 1.0) * 100.0 if sma50 > 0 else 0.0
+                    vs_100 = ((px / sma100) - 1.0) * 100.0 if sma100 > 0 else 0.0
+                    vs_250 = ((px / sma250) - 1.0) * 100.0 if sma250 > 0 else 0.0
+                    if len(closes) >= 11:
+                        rets = [
+                            (closes[k] / closes[k - 1]) - 1.0
+                            for k in range(len(closes) - 10, len(closes))
+                            if closes[k - 1] > 0
+                        ]
+                        if rets:
+                            mu = sum(rets) / len(rets)
+                            var = sum((r - mu) ** 2 for r in rets) / len(rets)
+                            rvol_10 = math.sqrt(max(0.0, var)) * math.sqrt(252.0) * 100.0
+
+        if sym.startswith("CBIL.TO"):
+            sig = "ON"
+        elif sym == "^NDX":
+            sig = "ON" if (vs_50 > 0 and vs_250 > 0) else ("OFF" if (vs_50 < 0 and vs_250 < 0) else "CAUTION")
+        elif is_live:
+            sig = "ON" if (vs_50 > 0 and vs_100 > 0) else ("OFF" if (vs_50 < 0 and vs_100 < 0) else "CAUTION")
+        else:
+            sig = spec["fallback_signal"]
+
+        return {
+            "symbol": sym,
+            "name_en": spec["name_en"],
+            "name_zh": spec["name_zh"],
+            "role_en": spec["role_en"],
+            "role_zh": spec["role_zh"],
+            "price": round(px, 3 if sym == "CAD=X" else 2),
+            "change_pct": round(chg, 2),
+            "vs_50d_pct": round(vs_50, 2),
+            "vs_100d_pct": round(vs_100, 2),
+            "vs_250d_pct": round(vs_250, 2),
+            "rvol_10_pct": round(rvol_10, 2),
+            "regime_signal": sig,
+            "is_live": is_live,
+        }
+
+    @classmethod
+    def get_quant_regime(
+        cls,
+        use_live: bool = True,
+        force_refresh: bool = False,
+        lang: str = "en",
+        vol_credit_overrides: Optional[Dict[str, float]] = None,
+    ) -> Dict[str, Any]:
+        """
+        Lightweight Quant-First Cross-Asset Regime & Leverage Drag API (180s TTL).
+        Serves:
+          1. cross_asset_matrix (5 assets: ^NDX, GLD, CBIL.TO/SGOV, TLT, CAD=X)
+          2. vol_credit_stress (^VXN, ^VIX, ^VIX3M, vix_term_ratio, HYG)
+          3. rates_and_drag (Fed/BoC/10Y/Spread/DXY/CAD + 1x/2x/3x drag table)
+        """
+        cache_key = f"quant|{lang}|{use_live}"
+
+        def _build() -> Dict[str, Any]:
+            macro_raw = MacroDataClient.get_latest_macro_data()
+            us_m = macro_raw.get("us_macro", {})
+            ca_m = macro_raw.get("ca_macro", {})
+
+            if use_live:
+                from backend.engines.too_busy_engine import TooBusyEngine
+
+                def _quote_with_chg(ys: str, fb_px: float) -> Tuple[float, float]:
+                    chart = TooBusyEngine._fetch_yahoo_chart_json(ys, "range=5d&interval=1d", timeout=3.5, force_refresh=force_refresh)
+                    if chart:
+                        raw_c = chart.get("indicators", {}).get("quote", [{}])[0].get("close", [])
+                        vals = [float(x) for x in raw_c if x is not None and float(x) > 0]
+                        meta_p = chart.get("meta", {}).get("regularMarketPrice")
+                        p_now = float(meta_p) if (meta_p and float(meta_p) > 0) else (vals[-1] if vals else fb_px)
+                        prev = vals[-2] if len(vals) >= 2 else p_now
+                        chg_p = ((p_now / prev) - 1.0) * 100.0 if prev > 0 else 0.0
+                        return round(p_now, 2), round(chg_p, 2)
+                    return fb_px, 0.0
+
+                with ThreadPoolExecutor(max_workers=10) as pool:
+                    asset_futs = [pool.submit(cls._fetch_series_snapshot, sp, True, force_refresh) for sp in _QUANT_ASSET_SPECS]
+                    vxn_f = pool.submit(_quote_with_chg, "^VXN", 20.8)
+                    vix_f = pool.submit(_quote_with_chg, "^VIX", 15.2)
+                    vix3m_f = pool.submit(_quote_with_chg, "^VIX3M", 17.6)
+                    hyg_f = pool.submit(_quote_with_chg, "HYG", 79.4)
+                    tnx_f = pool.submit(_quote_with_chg, "^TNX", float(us_m.get("dgs10_10y_yield_pct", 4.25)))
+                    dxy_f = pool.submit(_quote_with_chg, "DX-Y.NYB", 103.2)
+
+                    matrix = [f.result() for f in asset_futs]
+                    vxn_px, _ = vxn_f.result()
+                    vix_px, _ = vix_f.result()
+                    vix3m_px, _ = vix3m_f.result()
+                    _, hyg_chg = hyg_f.result()
+                    us_10y_px, _ = tnx_f.result()
+                    dxy_px, _ = dxy_f.result()
+            else:
+                matrix = [cls._fetch_series_snapshot(sp, False, False) for sp in _QUANT_ASSET_SPECS]
+                vxn_px, vix_px, vix3m_px = 20.8, 15.2, 17.6
+                hyg_chg = 0.12
+                us_10y_px = float(us_m.get("dgs10_10y_yield_pct", 4.25))
+                dxy_px = 103.2
+
+            if vol_credit_overrides:
+                vxn_px = float(vol_credit_overrides.get("vxn", vxn_px))
+                vix_px = float(vol_credit_overrides.get("vix", vix_px))
+                vix3m_px = float(vol_credit_overrides.get("vix3m", vix3m_px))
+                hyg_chg = float(vol_credit_overrides.get("hyg_change_pct", hyg_chg))
+
+            vix_term_ratio = round(vix_px / max(0.1, vix3m_px), 3)
+            term_state = "BACKWARDATION" if vix_term_ratio >= 1.0 else "CONTANGO"
+            if term_state == "BACKWARDATION" or vxn_px >= 30.0 or hyg_chg <= -0.75:
+                stress_level = "HIGH_STRESS"
+            elif vxn_px >= 24.0 or vix_px >= 20.0:
+                stress_level = "ELEVATED"
+            else:
+                stress_level = "CALM"
+
+            fed_funds = float(us_m.get("fed_funds_rate", 5.25))
+            boc_rate = float(ca_m.get("boc_overnight_rate", 4.50))
+            spread_10_2 = float(us_m.get("ten_two_yield_spread", 0.15))
+            usdcad_rate = float(next((r["price"] for r in matrix if r["symbol"] == "CAD=X"), ca_m.get("usdcad_exchange_rate", 1.368)))
+            ndx_rvol = float(next((r["rvol_10_pct"] for r in matrix if r["symbol"] == "^NDX"), 18.4))
+            eff_vol = max(ndx_rvol, vxn_px)
+            drag_est = cls._compute_drag_tiers(eff_vol, fed_funds)
+
+            return {
+                "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+                "source": "YAHOO_FINANCE_LIVE" if (use_live and any(r["is_live"] for r in matrix)) else "DETERMINISTIC_OFFLINE",
+                "cross_asset_matrix": matrix,
+                "vol_credit_stress": {
+                    "vxn": round(vxn_px, 2),
+                    "vix": round(vix_px, 2),
+                    "vix3m": round(vix3m_px, 2),
+                    "vix_term_ratio": vix_term_ratio,
+                    "term_state": term_state,
+                    "hyg_change_pct": round(hyg_chg, 2),
+                    "stress_level": stress_level,
+                },
+                "rates_and_drag": {
+                    "fed_funds_pct": fed_funds,
+                    "boc_rate_pct": boc_rate,
+                    "us_10y_pct": round(us_10y_px, 2),
+                    "yield_spread_10y_2y": spread_10_2,
+                    "dxy_price": round(dxy_px, 2),
+                    "usdcad_rate": round(usdcad_rate, 3),
+                    "leverage_drag_estimate": drag_est,
+                },
+            }
+
+        if not use_live or vol_credit_overrides:
+            return _build()
+        return _QUANT_REGIME_CACHE.get_or_load(cache_key, _build, ttl=180.0, force_refresh=force_refresh)
