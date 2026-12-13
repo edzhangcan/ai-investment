@@ -66,12 +66,14 @@ class PushAlertConfigRequest(BaseModel):
     enable_premarket_alerts: Optional[bool] = None
     premarket_mode: Optional[str] = None
     premarket_market: Optional[str] = None
+    active_strategy_profile: Optional[str] = None
 
 
 class PushAlertTestRequest(BaseModel):
     discord_webhook_url: str
     lang: str = "en"
     market: str = "US"
+    strategy_profile: Optional[str] = None
 
 
 class PushAlertDispatchRequest(BaseModel):
@@ -79,6 +81,7 @@ class PushAlertDispatchRequest(BaseModel):
     alert_type: str
     lang: str = "en"
     market: str = "US"
+    strategy_profile: Optional[str] = None
     is_test: bool = False
 
 
@@ -130,6 +133,11 @@ def save_push_alert_config(req: PushAlertConfigRequest, session: Session = Depen
     if req.premarket_market is not None:
         pm_mkt = req.premarket_market.strip().upper()
         config.premarket_market = pm_mkt if pm_mkt in ("US", "CA", "BOTH") else "US"
+    if req.active_strategy_profile is not None:
+        prof = req.active_strategy_profile.strip().upper()
+        config.active_strategy_profile = (
+            prof if prof in ("PRISM_SHIELD_2X", "TOO_BUSY_3X_GROWTH", "CORE_1X_DEFENSIVE") else "PRISM_SHIELD_2X"
+        )
 
     config.updated_at = get_utc_now()
 
@@ -185,11 +193,13 @@ def test_sell_danger_alert(req: PushAlertTestRequest):
 
 
 @router.post("/test/eod-kanban")
-def test_eod_kanban_alert(req: PushAlertTestRequest):
+def test_eod_kanban_alert(req: PushAlertTestRequest, session: Session = Depends(get_session)):
     """Channel 3 Test: EOD Kanban 15:50 EST Signal Preview Embed."""
     url = validate_webhook_url(req.discord_webhook_url)
+    config = session.exec(select(PushAlertConfigDB)).first()
+    prof = req.strategy_profile or (getattr(config, "active_strategy_profile", None) if config else None) or "PRISM_SHIELD_2X"
 
-    res = PushNotifier.send_eod_kanban_alert(url, market=req.market, lang=req.lang, is_test=True)
+    res = PushNotifier.send_eod_kanban_alert(url, market=req.market, lang=req.lang, is_test=True, strategy_profile=prof)
     if not res.get("success"):
         raise HTTPException(status_code=400, detail=res.get("error", "EOD Kanban dispatch failed"))
 
@@ -197,11 +207,13 @@ def test_eod_kanban_alert(req: PushAlertTestRequest):
 
 
 @router.post("/test/premarket")
-def test_premarket_briefing_alert(req: PushAlertTestRequest):
+def test_premarket_briefing_alert(req: PushAlertTestRequest, session: Session = Depends(get_session)):
     """Channel 4 Test: Pre-Market Kanban 09:20 EST Briefing Preview Embed."""
     url = validate_webhook_url(req.discord_webhook_url)
+    config = session.exec(select(PushAlertConfigDB)).first()
+    prof = req.strategy_profile or (getattr(config, "active_strategy_profile", None) if config else None) or "PRISM_SHIELD_2X"
 
-    res = PushNotifier.send_premarket_briefing_alert(url, market=req.market, lang=req.lang, is_test=True)
+    res = PushNotifier.send_premarket_briefing_alert(url, market=req.market, lang=req.lang, is_test=True, strategy_profile=prof)
     if not res.get("success"):
         raise HTTPException(status_code=400, detail=res.get("error", "Pre-Market Kanban dispatch failed"))
 
@@ -228,10 +240,12 @@ def dispatch_push_alert(req: PushAlertDispatchRequest, session: Session = Depend
         res = PushNotifier.send_sell_danger_alert(url, lang=req.lang, is_test=req.is_test)
     elif alert_type == "eod_kanban":
         mkt = req.market or (config.eod_kanban_market if config else "US")
-        res = PushNotifier.send_eod_kanban_alert(url, market=mkt, lang=req.lang, is_test=req.is_test)
+        prof = req.strategy_profile or (getattr(config, "active_strategy_profile", None) if config else None) or "PRISM_SHIELD_2X"
+        res = PushNotifier.send_eod_kanban_alert(url, market=mkt, lang=req.lang, is_test=req.is_test, strategy_profile=prof)
     elif alert_type in ("premarket_briefing", "premarket_kanban"):
         mkt = req.market or (config.premarket_market if config else "US")
-        res = PushNotifier.send_premarket_briefing_alert(url, market=mkt, lang=req.lang, is_test=req.is_test)
+        prof = req.strategy_profile or (getattr(config, "active_strategy_profile", None) if config else None) or "PRISM_SHIELD_2X"
+        res = PushNotifier.send_premarket_briefing_alert(url, market=mkt, lang=req.lang, is_test=req.is_test, strategy_profile=prof)
     else:
         raise HTTPException(status_code=400, detail=f"Unsupported alert type: {req.alert_type}")
 

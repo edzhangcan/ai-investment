@@ -256,6 +256,7 @@ export interface SavePushAlertConfigPayload {
   enable_premarket_alerts?: boolean;
   premarket_mode?: string;
   premarket_market?: string;
+  active_strategy_profile?: string;
 }
 
 export async function savePushAlertConfig(
@@ -337,12 +338,13 @@ export async function testEodKanbanAlert(
   discordWebhookUrl: string,
   market: string = 'US',
   lang: string = 'en',
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  strategyProfile?: string
 ): Promise<DiscordAlertDispatchResponse> {
   const url = `${getApiBaseUrl()}/api/push-alerts/test/eod-kanban`;
   return requestJson<DiscordAlertDispatchResponse>(
     url,
-    jsonPostInit({ discord_webhook_url: discordWebhookUrl, market, lang }, signal),
+    jsonPostInit({ discord_webhook_url: discordWebhookUrl, market, lang, strategy_profile: strategyProfile }, signal),
     'EOD Kanban preview dispatch failed'
   );
 }
@@ -440,9 +442,11 @@ export async function fetchTooBusyRegimeApi(
   signal?: AbortSignal,
   volThrottleMode: TooBusyVolThrottleMode = 'OFF',
   eventGuardrailEnabled: boolean = true,
-  profitLockMode: TooBusyProfitLockMode = 'OFF'
+  profitLockMode: TooBusyProfitLockMode = 'OFF',
+  strategyProfile?: string
 ): Promise<TooBusyRegimeResponse> {
-  const url = `${getApiBaseUrl()}/api/too-busy/regime?strategy_mode=${strategyMode}&vol_throttle_mode=${volThrottleMode}&profit_lock_mode=${profitLockMode}&event_guardrail_enabled=${eventGuardrailEnabled}&market=${market}&lang=${lang}&force_refresh=${forceRefresh}`;
+  const profParam = strategyProfile ? `&strategy_profile=${encodeURIComponent(strategyProfile)}` : '';
+  const url = `${getApiBaseUrl()}/api/too-busy/regime?strategy_mode=${strategyMode}&vol_throttle_mode=${volThrottleMode}&profit_lock_mode=${profitLockMode}&event_guardrail_enabled=${eventGuardrailEnabled}&market=${market}&lang=${lang}&force_refresh=${forceRefresh}${profParam}`;
   return requestJson<TooBusyRegimeResponse>(url, { signal, cache: 'no-store' }, 'Fetch Too Busy regime failed');
 }
 
@@ -489,9 +493,12 @@ export async function fetchTooBusyBacktestApi(
   forceRefresh: boolean = false,
   signal?: AbortSignal,
   volThrottleMode: TooBusyVolThrottleMode = 'OFF',
-  profitLockMode: TooBusyProfitLockMode = 'OFF'
+  profitLockMode: TooBusyProfitLockMode = 'OFF',
+  strategyProfile?: string,
+  cadUnhedged: boolean = false
 ): Promise<TooBusyBacktestResponse> {
-  const url = `${getApiBaseUrl()}/api/too-busy/backtest?horizon=${horizon}&strategy_mode=${strategyMode}&vol_throttle_mode=${volThrottleMode}&profit_lock_mode=${profitLockMode}&hysteresis_pct=${hysteresisPct}&lang=${lang}&force_refresh=${forceRefresh}`;
+  const profParam = strategyProfile ? `&strategy_profile=${encodeURIComponent(strategyProfile)}` : '';
+  const url = `${getApiBaseUrl()}/api/too-busy/backtest?horizon=${horizon}&strategy_mode=${strategyMode}&vol_throttle_mode=${volThrottleMode}&profit_lock_mode=${profitLockMode}&hysteresis_pct=${hysteresisPct}&cad_unhedged=${cadUnhedged}&lang=${lang}&force_refresh=${forceRefresh}${profParam}`;
   return requestJson<TooBusyBacktestResponse>(url, { signal, cache: 'no-store' }, 'Fetch Too Busy backtest failed');
 }
 
@@ -499,12 +506,13 @@ export async function testPreMarketAlert(
   discordWebhookUrl: string,
   market: string = 'US',
   lang: string = 'en',
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  strategyProfile?: string
 ): Promise<DiscordAlertDispatchResponse> {
   const url = `${getApiBaseUrl()}/api/push-alerts/test/premarket`;
   return requestJson<DiscordAlertDispatchResponse>(
     url,
-    jsonPostInit({ discord_webhook_url: discordWebhookUrl, market, lang }, signal),
+    jsonPostInit({ discord_webhook_url: discordWebhookUrl, market, lang, strategy_profile: strategyProfile }, signal),
     'Pre-Market Kanban preview dispatch failed'
   );
 }
@@ -513,9 +521,11 @@ export async function fetchPreMarketBriefing(
   market: 'US' | 'CA' = 'US',
   lang: string = 'en',
   forceRefresh: boolean = false,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  strategyProfile?: string
 ): Promise<PreMarketBriefingResponse> {
-  const url = `${getApiBaseUrl()}/api/pre-market/briefing?market=${market}&lang=${lang}&use_live=true&force_refresh=${forceRefresh}`;
+  const profParam = strategyProfile ? `&strategy_profile=${encodeURIComponent(strategyProfile)}` : '';
+  const url = `${getApiBaseUrl()}/api/pre-market/briefing?market=${market}&lang=${lang}&use_live=true&force_refresh=${forceRefresh}${profParam}`;
   return requestJson<PreMarketBriefingResponse>(url, { signal, cache: 'no-store' }, 'Fetch Pre-Market Kanban briefing failed');
 }
 

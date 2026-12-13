@@ -6,10 +6,15 @@ import { BilingualHoverCard } from '../BilingualHoverCard';
 interface PreMarketRangeTableProps {
   assetRanges: PreMarketAssetRange[];
   eodRegimeHint: {
+    strategy_profile?: string | null;
+    primary_etf?: string;
+    gold_etf?: string;
+    cash_etf?: string;
     regime_code?: string;
     regime_label_en?: string;
     regime_label_zh?: string;
     target_long_pct?: number;
+    target_gold_pct?: number;
     target_cash_pct?: number;
   } | null;
   onSelectTicker: (symbol: string) => void;
@@ -135,7 +140,11 @@ export const PreMarketRangeTable: React.FC<PreMarketRangeTableProps> = ({
               </span>
               {isPinnedPrimary && (
                 <span className="prism-badge-brand font-mono">
-                  {isZh ? '3x 核心杠杆' : '3x PRIMARY'}
+                  {eodRegimeHint?.strategy_profile === 'PRISM_SHIELD_2X'
+                    ? isZh ? '2x 棱镜护盾' : '2x SHIELD'
+                    : eodRegimeHint?.strategy_profile === 'CORE_1X_DEFENSIVE'
+                      ? isZh ? '1x 核心基石' : '1x CORE'
+                      : isZh ? '3x 核心杠杆' : '3x GROWTH'}
                 </span>
               )}
               {item.days_to_earnings !== null && item.days_to_earnings >= 0 && item.days_to_earnings <= 14 && (
@@ -343,7 +352,12 @@ export const PreMarketRangeTable: React.FC<PreMarketRangeTableProps> = ({
           >
             {isZh ? '尾盘策略当前配比: ' : 'EOD Regime: '}
             <span className="font-semibold text-brand">
-              {eodRegimeHint.target_long_pct ?? 0}% {primaryEtf?.symbol ?? 'TQQQ'} / {eodRegimeHint.target_cash_pct ?? 100}% Cash
+              {eodRegimeHint.target_long_pct ?? 0}% {eodRegimeHint.primary_etf ?? primaryEtf?.symbol ?? 'QLD'}
+              {(eodRegimeHint.target_gold_pct ?? 0) > 0
+                ? ` / ${eodRegimeHint.target_gold_pct}% ${eodRegimeHint.gold_etf ?? 'GLD'}`
+                : ''}
+              {' / '}
+              {eodRegimeHint.target_cash_pct ?? 100}% {eodRegimeHint.cash_etf ?? 'Cash'}
             </span>
           </button>
         )}

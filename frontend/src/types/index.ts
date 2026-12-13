@@ -875,6 +875,7 @@ export interface PushAlertConfigResponse {
   premarket_mode?: 'DAILY_0920' | 'HIGH_RISK_ONLY' | string;
   premarket_market?: 'US' | 'CA' | 'BOTH' | string;
   last_premarket_dispatch_date?: string | null;
+  active_strategy_profile?: QuantStrategyProfile | string;
   status?: string;
 }
 
@@ -916,6 +917,7 @@ export interface PriceAlertHistoryItem {
 }
 
 // PL-733 & PL-734: Standalone "Too Busy" 10-Min EOD Systematic Tool & Beginner Decision Clarity Types
+export type QuantStrategyProfile = 'PRISM_SHIELD_2X' | 'TOO_BUSY_3X_GROWTH' | 'CORE_1X_DEFENSIVE';
 export type TooBusyStrategyMode = 'TOO_BUSY_LONG_ONLY' | 'CORE_1X' | 'TOO_BUSY_DUAL';
 export type TooBusyVolThrottleMode = 'OFF' | 'CAP_60' | 'CAP_50';
 export type TooBusyProfitLockMode = 'OFF' | 'BALANCED' | 'CONSERVATIVE';
@@ -1293,7 +1295,24 @@ export interface TooBusySubStrategyItem {
   sequence_badge_zh?: string;
 }
 
+export interface TooBusyGoldSleeveInfo {
+  symbol: string;
+  reference_symbol?: string;
+  trend_on: boolean;
+  target_gold_pct: number;
+  idle_cap_pct: number;
+  price?: number | null;
+  sma_20?: number | null;
+  sma_100?: number | null;
+  source?: string;
+  note_en: string;
+  note_zh: string;
+}
+
 export interface TooBusyRegimeResponse {
+  strategy_profile?: QuantStrategyProfile | null;
+  strategy_profile_label_en?: string | null;
+  strategy_profile_label_zh?: string | null;
   strategy_mode: TooBusyStrategyMode;
   market: 'US' | 'CA' | string;
   regime_code: string;
@@ -1302,7 +1321,9 @@ export interface TooBusyRegimeResponse {
   regime_label_zh: string;
   target_long_pct: number;
   target_short_pct: number;
+  target_gold_pct?: number;
   target_cash_pct: number;
+  gold_sleeve?: TooBusyGoldSleeveInfo | null;
   would_allocate_short_pct?: number;
   risk_hardening?: TooBusyRiskHardeningInfo;
   event_guardrail?: TooBusyEventGuardrailInfo;
@@ -1313,6 +1334,7 @@ export interface TooBusyRegimeResponse {
   vehicles: {
     long_etf: string;
     short_etf: string;
+    gold_etf?: string;
     cash_etf: string;
     leverage: number;
     currency: string;
@@ -1398,6 +1420,7 @@ export interface TooBusyOrderStep {
 }
 
 export interface TooBusyRebalancePayload {
+  strategy_profile?: QuantStrategyProfile;
   strategy_mode: TooBusyStrategyMode;
   vol_throttle_mode?: TooBusyVolThrottleMode;
   profit_lock_mode?: TooBusyProfitLockMode;
@@ -1409,6 +1432,7 @@ export interface TooBusyRebalancePayload {
   cash_balance: number;
   current_long_shares: number;
   current_short_shares: number;
+  current_gold_shares?: number;
   current_cash_etf_shares: number;
   hysteresis_pct: number;
   opened_intraday_today: boolean;
@@ -1420,6 +1444,7 @@ export interface TooBusyRebalancePayload {
 }
 
 export interface TooBusyRebalanceResponse {
+  strategy_profile?: QuantStrategyProfile | null;
   strategy_mode: TooBusyStrategyMode;
   market: string;
   account_type: string;
@@ -1443,6 +1468,10 @@ export interface TooBusyRebalanceResponse {
     short_shares: number;
     short_value: number;
     short_pct: number;
+    gold_etf?: string;
+    gold_shares?: number;
+    gold_value?: number;
+    gold_pct?: number;
     cash_etf: string;
     cash_etf_shares: number;
     uninvested_cash: number;
@@ -1451,11 +1480,14 @@ export interface TooBusyRebalanceResponse {
   target_allocation: {
     target_long_pct: number;
     target_short_pct: number;
+    target_gold_pct?: number;
     target_cash_pct: number;
     target_long_shares: number;
     target_short_shares: number;
+    target_gold_shares?: number;
     target_cash_etf_shares: number;
   };
+  gold_sleeve?: TooBusyGoldSleeveInfo | null;
   order_steps: TooBusyOrderStep[];
   friction_warnings: Array<{
     code: string;
@@ -1469,6 +1501,7 @@ export interface TooBusyRebalanceResponse {
 
 export interface TooBusyDailyAdviceResponse {
   as_of_date: string;
+  strategy_profile?: QuantStrategyProfile | null;
   strategy_mode: TooBusyStrategyMode;
   market: string;
   risk_hardening?: TooBusyRiskHardeningInfo;
@@ -1535,6 +1568,8 @@ export interface TooBusyDailyAdviceResponse {
 
 export interface TooBusyBacktestResponse {
   horizon: string;
+  strategy_profile?: QuantStrategyProfile | null;
+  cad_unhedged?: boolean;
   strategy_mode: TooBusyStrategyMode;
   vol_throttle_mode?: TooBusyVolThrottleMode;
   profit_lock_mode?: TooBusyProfitLockMode;
@@ -1574,6 +1609,22 @@ export interface TooBusyBacktestResponse {
     realistic_net_cagr_pct: number;
     max_drawdown_pct: number;
     calmar_ratio: number;
+    deflated_sharpe_ratio: number;
+    trades_per_year: number;
+    is_selected: boolean;
+  }>;
+  strategy_profile_comparison?: Array<{
+    strategy_profile: QuantStrategyProfile;
+    label_en: string;
+    label_zh: string;
+    leverage: number;
+    gold_idle_cap_pct: number;
+    min_hold_days: number;
+    hysteresis_pct: number;
+    realistic_net_cagr_pct: number;
+    max_drawdown_pct: number;
+    calmar_ratio: number;
+    sharpe_ratio: number;
     deflated_sharpe_ratio: number;
     trades_per_year: number;
     is_selected: boolean;
@@ -1743,7 +1794,10 @@ export interface PreMarketCalendarEvent {
 export interface PreMarketBriefingResponse {
   market: 'US' | 'CA' | string;
   lang: string;
+  strategy_profile?: QuantStrategyProfile | null;
   primary_etf: string;
+  primary_leverage?: number;
+  gold_trend_status?: TooBusyGoldSleeveInfo | null;
   data_source: string;
   calendar_source: string;
   calendar_verified?: boolean;
@@ -1795,10 +1849,15 @@ export interface PreMarketBriefingResponse {
     sentiment: string;
   }>;
   eod_regime_hint: {
+    strategy_profile?: QuantStrategyProfile | null;
+    primary_etf?: string;
+    gold_etf?: string;
+    cash_etf?: string;
     regime_code?: string;
     regime_label_en?: string;
     regime_label_zh?: string;
     target_long_pct?: number;
+    target_gold_pct?: number;
     target_cash_pct?: number;
   } | null;
 }

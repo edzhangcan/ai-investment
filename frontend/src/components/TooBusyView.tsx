@@ -28,6 +28,7 @@ import {
   fetchTooBusyBacktestApi,
 } from '../api/client';
 import {
+  QuantStrategyProfile,
   TooBusyRegimeResponse,
   TooBusyRebalanceResponse,
   TooBusyBacktestResponse,
@@ -36,15 +37,17 @@ import {
   TooBusyProfitLockMode,
   TooBusyRebalancePayload,
 } from '../types';
+import { QuantStrategySwitcher, getQuantProfileTickers } from './QuantStrategySwitcher';
 
 export const TOO_BUSY_STORAGE_KEY = 'too_busy_portfolio_state_v1';
 const AUTO_POLL_MS = 60_000;
 
 export const getStoredTooBusyState = (): TooBusyRebalancePayload => {
   const defaults: TooBusyRebalancePayload = {
+    strategy_profile: 'PRISM_SHIELD_2X',
     strategy_mode: 'TOO_BUSY_LONG_ONLY',
     vol_throttle_mode: 'OFF',
-    profit_lock_mode: 'OFF',
+    profit_lock_mode: 'BALANCED',
     event_guardrail_enabled: true,
     market: 'US',
     account_type: 'ROTH_IRA',
@@ -52,8 +55,9 @@ export const getStoredTooBusyState = (): TooBusyRebalancePayload => {
     cash_balance: 1500,
     current_long_shares: 60,
     current_short_shares: 0,
+    current_gold_shares: 0,
     current_cash_etf_shares: 20,
-    hysteresis_pct: 10,
+    hysteresis_pct: 25,
     opened_intraday_today: false,
   };
   if (typeof window === 'undefined') return defaults;
@@ -71,10 +75,24 @@ export const getStoredTooBusyState = (): TooBusyRebalancePayload => {
  * Manages live market polling, on-demand cache-busted refresh, beginner Plain-Talk state,
  * and composes modular beginner, metrics glossary, rebalance, backtest, and ETF matrix cards.
  */
-export const TooBusyView: React.FC = () => {
+interface TooBusyViewProps {
+  activeStrategy?: QuantStrategyProfile;
+  onChangeStrategy?: (strategy: QuantStrategyProfile) => void;
+}
+
+export const TooBusyView: React.FC<TooBusyViewProps> = ({
+  activeStrategy: controlledStrategy,
+  onChangeStrategy,
+}) => {
   const { language } = useLanguage();
   const isZh = language === 'zh';
   const initialStored = getStoredTooBusyState();
+
+  const [internalStrategy, setInternalStrategy] = useState<QuantStrategyProfile>(
+    initialStored.strategy_profile || 'PRISM_SHIELD_2X'
+  );
+  const activeStrategy = controlledStrategy ?? internalStrategy;
+  const [cadUnhedged, setCadUnhedged] = useState<boolean>(false);
 
   const [strategyMode, setStrategyMode] = useState<TooBusyStrategyMode>(initialStored.strategy_mode);
   const [volThrottleMode, setVolThrottleMode] = useState<TooBusyVolThrottleMode>(initialStored.vol_throttle_mode || 'OFF');
@@ -97,6 +115,7 @@ export const TooBusyView: React.FC = () => {
   const [cashBalance, setCashBalance] = useState<string>(String(initialStored.cash_balance));
   const [longShares, setLongShares] = useState<string>(String(initialStored.current_long_shares));
   const [shortShares, setShortShares] = useState<string>(String(initialStored.current_short_shares));
+  const [goldShares, setGoldShares] = useState<string>(String(initialStored.current_gold_shares ?? 0));
   const [cashEtfShares, setCashEtfShares] = useState<string>(String(initialStored.current_cash_etf_shares));
   const [hysteresisPct, setHysteresisPct] = useState<string>(String(initialStored.hysteresis_pct));
   const [avgLongEntryPrice, setAvgLongEntryPrice] = useState<string>(initialStored.avg_long_entry_price ? String(initialStored.avg_long_entry_price) : '');
@@ -105,8 +124,30 @@ export const TooBusyView: React.FC = () => {
   const [selectedSubId, setSelectedSubId] = useState<string | null>(null);
   const [simulatedSubId, setSimulatedSubId] = useState<string | null>(null);
 
+  const handleSelectQuantStrategy = useCallback(
+    (next: QuantStrategyProfile) => {
+      if (onChangeStrategy) onChangeStrategy(next);
+      else setInternalStrategy(next);
+      if (next === 'PRISM_SHIELD_2X') {
+        setStrategyMode('TOO_BUSY_LONG_ONLY');
+        setHysteresisPct('25');
+        setProfitLockMode('BALANCED');
+      } else if (next === 'TOO_BUSY_3X_GROWTH') {
+        setStrategyMode('TOO_BUSY_LONG_ONLY');
+        setHysteresisPct('15');
+        setProfitLockMode('BALANCED');
+      } else {
+        setStrategyMode('CORE_1X');
+        setHysteresisPct('20');
+        setProfitLockMode('BALANCED');
+      }
+    },
+    [onChangeStrategy]
+  );
+
   const buildPayload = useCallback(
     (forceRefresh = false): TooBusyRebalancePayload => ({
+      strategy_profile: activeStrategy,
       strategy_mode: strategyMode,
       vol_throttle_mode: volThrottleMode,
       profit_lock_mode: profitLockMode,
@@ -118,6 +159,7 @@ export const TooBusyView: React.FC = () => {
       cash_balance: Math.max(0, parseFloat(cashBalance) || 0),
       current_long_shares: Math.max(0, parseInt(longShares, 10) || 0),
       current_short_shares: Math.max(0, parseInt(shortShares, 10) || 0),
+      current_gold_shares: Math.max(0, parseInt(goldShares, 10) || 0),
       current_cash_etf_shares: Math.max(0, parseInt(cashEtfShares, 10) || 0),
       hysteresis_pct: Math.max(0, parseFloat(hysteresisPct) || 10),
       opened_intraday_today: openedIntradayToday,
@@ -125,7 +167,7 @@ export const TooBusyView: React.FC = () => {
       use_live: true,
       force_refresh: forceRefresh,
     }),
-    [strategyMode, volThrottleMode, profitLockMode, eventGuardrailEnabled, avgLongEntryPrice, market, accountType, hasUsdSubaccount, cashBalance, longShares, shortShares, cashEtfShares, hysteresisPct, openedIntradayToday, language]
+    [activeStrategy, strategyMode, volThrottleMode, profitLockMode, eventGuardrailEnabled, avgLongEntryPrice, market, accountType, hasUsdSubaccount, cashBalance, longShares, shortShares, goldShares, cashEtfShares, hysteresisPct, openedIntradayToday, language]
   );
 
   useEffect(() => {
@@ -151,7 +193,7 @@ export const TooBusyView: React.FC = () => {
 
       try {
         // 1. Fetch /regime first and update top strategy + S1-S7 cards immediately
-        const reg = await fetchTooBusyRegimeApi(strategyMode, market, language, forceRefresh, undefined, volThrottleMode, eventGuardrailEnabled, profitLockMode);
+        const reg = await fetchTooBusyRegimeApi(strategyMode, market, language, forceRefresh, undefined, volThrottleMode, eventGuardrailEnabled, profitLockMode, activeStrategy);
         if (reqId !== requestSeqRef.current) return;
         setRegimeData(reg);
         setSimulatedSubId(null);
@@ -160,7 +202,7 @@ export const TooBusyView: React.FC = () => {
         const payload = buildPayload(false);
 
         const [btRes, tktRes] = await Promise.allSettled([
-          fetchTooBusyBacktestApi(horizon, strategyMode, payload.hysteresis_pct, language, false, undefined, volThrottleMode, profitLockMode),
+          fetchTooBusyBacktestApi(horizon, strategyMode, payload.hysteresis_pct, language, false, undefined, volThrottleMode, profitLockMode, activeStrategy, cadUnhedged),
           calculateTooBusyTicketApi(payload),
         ]);
         if (reqId !== requestSeqRef.current) return;
@@ -177,13 +219,13 @@ export const TooBusyView: React.FC = () => {
         }
       }
     },
-    [strategyMode, volThrottleMode, profitLockMode, eventGuardrailEnabled, market, horizon, language, buildPayload]
+    [activeStrategy, cadUnhedged, strategyMode, volThrottleMode, profitLockMode, eventGuardrailEnabled, market, horizon, language, buildPayload]
   );
 
   // Switch strategyMode / market / horizon / language using warm cache for instant (<50ms) UI response
   useEffect(() => {
     loadAll(false);
-  }, [strategyMode, volThrottleMode, profitLockMode, eventGuardrailEnabled, market, horizon, language]);
+  }, [activeStrategy, cadUnhedged, strategyMode, volThrottleMode, profitLockMode, eventGuardrailEnabled, market, horizon, language]);
 
   const handleSimulateSubStrategy = async (subId: string, simLongPct: number, simShortPct: number) => {
     setSelectedSubId(subId);
@@ -327,12 +369,19 @@ export const TooBusyView: React.FC = () => {
                       market === mkt ? 'bg-brand text-white' : 'text-content-secondary hover:text-content-primary'
                     }`}
                   >
-                    {mkt === 'US' ? 'US (TQQQ / SQQQ / SGOV)' : 'CA (TQQQ.TO / SQQQ.TO / CASH.TO)'}
+                    {(() => { const tk = getQuantProfileTickers(activeStrategy, mkt); return `${mkt} (${tk.longEtf} / ${tk.goldEtf} / ${tk.cashEtf})`; })()}
                   </button>
                 ))}
               </div>
             </div>
           </div>
+
+          <QuantStrategySwitcher
+            activeStrategy={activeStrategy}
+            onChangeStrategy={handleSelectQuantStrategy}
+            market={market}
+            isZh={isZh}
+          />
 
           {/* Row 2: Dedicated Quant Risk & Execution Guardrails Control Bar (1px hairline subdivided) */}
           <div className="pt-3 border-t border-border-subtle flex flex-wrap items-center gap-2.5 min-w-0 max-w-full">
@@ -607,6 +656,7 @@ export const TooBusyView: React.FC = () => {
         vehicles={vehicles}
         targetLongPct={regimeData.target_long_pct}
         targetShortPct={regimeData.target_short_pct}
+        targetGoldPct={regimeData.target_gold_pct || 0}
         targetCashPct={regimeData.target_cash_pct}
         plainTalkOn={plainTalkOn}
         isZh={isZh}
@@ -631,7 +681,7 @@ export const TooBusyView: React.FC = () => {
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 my-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 my-4">
               <div className="p-4 rounded bg-positive-bg border border-positive-border">
                 <div className="text-xs font-medium text-positive-text mb-1">
                   <BilingualHoverCard termKey="TQQQ_ETF">
@@ -643,6 +693,24 @@ export const TooBusyView: React.FC = () => {
                 </div>
                 <div className="text-xs text-content-secondary mt-1 font-mono">
                   {vehicles.long_etf}: ${regimeData.live_etf_prices[vehicles.long_etf]?.toFixed(2)} ({vehicles.leverage}x)
+                </div>
+              </div>
+
+              <div className={`p-4 rounded border ${
+                (regimeData.target_gold_pct || 0) > 0
+                  ? 'bg-warning-bg/35 border-warning-border'
+                  : 'bg-surface-subtle border-border-subtle'
+              }`}>
+                <div className="text-xs font-medium text-content-primary mb-1">
+                  <span>{isZh ? `黄金趋势保护 (${vehicles.gold_etf || 'GLD'})` : `Trend-Gated Gold (${vehicles.gold_etf || 'GLD'})`}</span>
+                </div>
+                <div className="text-3xl font-semibold text-content-primary font-mono">
+                  {regimeData.target_gold_pct ?? 0}%
+                </div>
+                <div className="text-xs text-content-muted mt-1 font-mono">
+                  {regimeData.gold_sleeve
+                    ? `${regimeData.gold_sleeve.trend_on ? (isZh ? '20D/100D金叉开' : '20D>100D ON') : (isZh ? '趋势关闭' : 'TREND OFF')}`
+                    : `${vehicles.gold_etf || 'GLD'}`}
                 </div>
               </div>
 
@@ -771,6 +839,8 @@ export const TooBusyView: React.FC = () => {
             onChangeLongShares={setLongShares}
             shortShares={shortShares}
             onChangeShortShares={setShortShares}
+            goldShares={goldShares}
+            onChangeGoldShares={setGoldShares}
             cashEtfShares={cashEtfShares}
             onChangeCashEtfShares={setCashEtfShares}
             hysteresisPct={hysteresisPct}
@@ -1094,6 +1164,10 @@ export const TooBusyView: React.FC = () => {
 
       {/* Section 6: Leveraged Strategy Backtest & Mode Comparison (Directly paired with S1-S7 Engine) */}
       <TooBusyBacktestAuditorCard
+        activeStrategy={activeStrategy}
+        onSelectStrategy={handleSelectQuantStrategy}
+        cadUnhedged={cadUnhedged}
+        onToggleCadUnhedged={setCadUnhedged}
         strategyMode={strategyMode}
         onSelectMode={setStrategyMode}
         volThrottleMode={volThrottleMode}

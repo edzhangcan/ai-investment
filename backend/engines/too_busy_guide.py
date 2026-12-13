@@ -1109,8 +1109,10 @@ def build_proposal_rationale(
 
     long_pct = float(regime["target_long_pct"])
     short_pct = float(regime["target_short_pct"])
+    gold_pct = float(regime.get("target_gold_pct") or 0.0)
     cash_pct = float(regime["target_cash_pct"])
     long_sym, short_sym, cash_sym = v["long_etf"], v["short_etf"], v["cash_etf"]
+    gold_sym = str(v.get("gold_etf") or ("CGL.TO" if str(regime.get("market") or "US").upper() == "CA" else "GLD"))
     as_of = str(regime.get("as_of_date") or "Latest Session")
     fut = regime.get("after_hours_futures") or {}
     fut_price = float(fut.get("futures_price") or c)
@@ -1143,11 +1145,14 @@ def build_proposal_rationale(
         active_ids = f"{active_ids} + Binary Macro Event Cap"
     if pl_triggered:
         active_ids = f"{active_ids} + Profit-Lock ({prof_lock.get('stage')})"
-    alloc_str = (
-        f"{int(long_pct)}% {long_sym} / {int(short_pct)}% {short_sym} / {int(cash_pct)}% {cash_sym}"
-        if short_pct > 0
-        else f"{int(long_pct)}% {long_sym} + {int(cash_pct)}% {cash_sym}"
-    )
+    if short_pct > 0 and gold_pct > 0:
+        alloc_str = f"{int(long_pct)}% {long_sym} / {int(short_pct)}% {short_sym} / {int(gold_pct)}% {gold_sym} / {int(cash_pct)}% {cash_sym}"
+    elif short_pct > 0:
+        alloc_str = f"{int(long_pct)}% {long_sym} / {int(short_pct)}% {short_sym} / {int(cash_pct)}% {cash_sym}"
+    elif gold_pct > 0:
+        alloc_str = f"{int(long_pct)}% {long_sym} + {int(gold_pct)}% {gold_sym} + {int(cash_pct)}% {cash_sym}"
+    else:
+        alloc_str = f"{int(long_pct)}% {long_sym} + {int(cash_pct)}% {cash_sym}"
     extra_en = [str(x.get("note_en") or "") for ok, x in ((rh_triggered, risk_hard), (vol_triggered, vol_throttle), (ev_triggered, ev_guard), (pl_triggered, prof_lock)) if ok and x.get("note_en")]
     extra_zh = [str(x.get("note_zh") or "") for ok, x in ((rh_triggered, risk_hard), (vol_triggered, vol_throttle), (ev_triggered, ev_guard), (pl_triggered, prof_lock)) if ok and x.get("note_zh")]
     vol_suffix_en = (" " + " ".join(extra_en)) if extra_en else ""
@@ -1367,7 +1372,13 @@ def build_beginner_decision_guide(
         if (long_pct == 0.0 and would_short > 0)
         else f"{int(long_pct)}% {v['long_etf']} + {int(cash_pct)}% {v['cash_etf']}"
     )
-    long_only_today_en = f"{int(long_pct)}% {v['long_etf']} + {int(cash_pct)}% {v['cash_etf']}"
+    gold_pct = float(regime.get("target_gold_pct") or 0.0)
+    gold_sym = str(v.get("gold_etf") or ("CGL.TO" if mkt == "CA" else "GLD"))
+    long_only_today_en = (
+        f"{int(long_pct)}% {v['long_etf']} + {int(gold_pct)}% {gold_sym} + {int(cash_pct)}% {v['cash_etf']}"
+        if gold_pct > 0
+        else f"{int(long_pct)}% {v['long_etf']} + {int(cash_pct)}% {v['cash_etf']}"
+    )
     core_1x_today_en = f"{int(long_pct)}% {etf_1x} + {int(cash_pct)}% {cash_1x}"
 
     return {

@@ -597,6 +597,7 @@ class PriceAlertEngine:
                 pm_mkt_pref = (getattr(config, "premarket_market", None) or "US").upper() if config else "US"
                 base_pm_mkt = "CA" if pm_mkt_pref == "CA" else "US"
                 pm_mode = (getattr(config, "premarket_mode", None) or "DAILY_0920").upper() if config else "DAILY_0920"
+                active_prof = (getattr(config, "active_strategy_profile", None) or "PRISM_SHIELD_2X").upper() if config else "PRISM_SHIELD_2X"
 
                 briefing = PreMarketEngine.generate_pre_market_briefing(
                     market=base_pm_mkt,
@@ -604,6 +605,7 @@ class PriceAlertEngine:
                     use_live=use_live,
                     session=session,
                     now_override=now_et,
+                    strategy_profile=active_prof,
                 )
                 try:
                     from backend.services.pre_market_scorecard import capture_premarket_snapshots
@@ -641,6 +643,7 @@ class PriceAlertEngine:
                         lang="en",
                         is_test=False,
                         briefing_override=briefing if pm_mkt_pref != "BOTH" else None,
+                        strategy_profile=active_prof,
                     )
                     discord_sent = bool(res.get("success"))
                     if discord_sent:
@@ -717,13 +720,15 @@ class PriceAlertEngine:
 
         mkt_pref = (getattr(config, "eod_kanban_market", None) or "US").upper()
         base_mkt = "CA" if mkt_pref == "CA" else "US"
+        active_prof = (getattr(config, "active_strategy_profile", None) or "PRISM_SHIELD_2X").upper()
         regime = TooBusyEngine.evaluate_live_regime(
+            strategy_profile=active_prof,
             strategy_mode="TOO_BUSY_LONG_ONLY",
             market=base_mkt,
             lang="en",
             use_live=use_live,
         )
-        regime_hash = f"{regime.get('regime_code')}:{regime.get('target_long_pct')}:{regime.get('target_short_pct')}"
+        regime_hash = f"{active_prof}:{regime.get('regime_code')}:{regime.get('target_long_pct')}:{regime.get('target_gold_pct', 0)}:{regime.get('target_short_pct')}" if ("target_gold_pct" in regime or regime.get("strategy_profile")) else f"{regime.get('regime_code')}:{regime.get('target_long_pct')}:{regime.get('target_short_pct')}"
         mode = (getattr(config, "eod_kanban_mode", None) or "DAILY_1550").upper()
 
         if mode == "CHANGE_ONLY" and config.last_eod_regime_hash == regime_hash:
@@ -740,6 +745,7 @@ class PriceAlertEngine:
             market=mkt_pref,
             lang="en",
             is_test=False,
+            strategy_profile=active_prof,
         )
         if res.get("success"):
             self._last_scheduled_dispatch["eod_kanban"] = today_et

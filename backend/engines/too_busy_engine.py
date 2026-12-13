@@ -40,7 +40,8 @@ from backend.core.resilience import BoundedTTLCache, create_ttl_cache, fetch_jso
 
 _ETF_PRICE_CACHE: BoundedTTLCache[str, float] = create_ttl_cache("toobusy_etf_prices", max_size=64, default_ttl=30.0)
 _FUTURES_GAP_CACHE: BoundedTTLCache[str, Dict[str, Any]] = create_ttl_cache("toobusy_futures_gap", max_size=16, default_ttl=30.0)
-_VOL_HISTORY_CACHE: BoundedTTLCache[str, Dict[str, float]] = create_ttl_cache("toobusy_vol_history", max_size=4, default_ttl=3600.0)
+_VOL_HISTORY_CACHE: BoundedTTLCache[str, Dict[str, float]] = create_ttl_cache("toobusy_vol_history", max_size=8, default_ttl=3600.0)
+_GOLD_TREND_CACHE: BoundedTTLCache[str, Dict[str, Any]] = create_ttl_cache("toobusy_gold_trend", max_size=8, default_ttl=300.0)
 _MARKET_NEWS_CACHE: Dict[str, Any] = {"timestamp": 0.0, "items": []}
 
 _LIVE_PRICE_TTL_SECONDS = 30.0
@@ -61,6 +62,71 @@ class TooBusyEngine:
     """Standalone 10-Minute End-of-Day (15:50 EST) Systematic Index Engine for Busy & Small-Account (<$10K) Traders."""
 
     STRATEGY_MODES = ("TOO_BUSY_LONG_ONLY", "CORE_1X", "TOO_BUSY_DUAL")
+    STRATEGY_PROFILES: Dict[str, Dict[str, Any]] = {
+        "PRISM_SHIELD_2X": {
+            "id": "PRISM_SHIELD_2X",
+            "label_en": "Prism Shield 2x (TFSA Low-Churn)",
+            "label_zh": "棱镜护盾 2x (TFSA 低频高夏普)",
+            "leverage": 2.0,
+            "default_strategy_mode": "TOO_BUSY_LONG_ONLY",
+            "allow_dual_override": False,
+            "long_etf_us": "QLD",
+            "long_etf_ca": "QQU.TO",
+            "short_etf_us": "SQQQ",
+            "short_etf_ca": "QQD.TO",
+            "gold_etf_us": "GLD",
+            "gold_etf_ca": "CGL.TO",
+            "cash_etf_us": "SGOV",
+            "cash_etf_ca": "CBIL.TO",
+            "vol_scale_target": 18.0,
+            "gold_idle_cap_pct": 45.0,
+            "default_profit_lock_mode": "BALANCED",
+            "default_hysteresis_pct": 25.0,
+            "min_hold_days": 5,
+        },
+        "TOO_BUSY_3X_GROWTH": {
+            "id": "TOO_BUSY_3X_GROWTH",
+            "label_en": "3x Growth Attack (RRSP / High-Beta)",
+            "label_zh": "3x 进攻成长 (RRSP / 高弹性)",
+            "leverage": 3.0,
+            "default_strategy_mode": "TOO_BUSY_LONG_ONLY",
+            "allow_dual_override": True,
+            "long_etf_us": "TQQQ",
+            "long_etf_ca": "TQQQ.TO",
+            "short_etf_us": "SQQQ",
+            "short_etf_ca": "SQQQ.TO",
+            "gold_etf_us": "GLD",
+            "gold_etf_ca": "CGL.TO",
+            "cash_etf_us": "SGOV",
+            "cash_etf_ca": "CBIL.TO",
+            "vol_scale_target": 18.0,
+            "gold_idle_cap_pct": 35.0,
+            "default_profit_lock_mode": "BALANCED",
+            "default_hysteresis_pct": 15.0,
+            "min_hold_days": 0,
+        },
+        "CORE_1X_DEFENSIVE": {
+            "id": "CORE_1X_DEFENSIVE",
+            "label_en": "1x Defensive Core (Ultra-Low DD)",
+            "label_zh": "1x 稳健基石 (极低回撤)",
+            "leverage": 1.0,
+            "default_strategy_mode": "CORE_1X",
+            "allow_dual_override": False,
+            "long_etf_us": "QQQ",
+            "long_etf_ca": "QQC.TO",
+            "short_etf_us": "SGOV",
+            "short_etf_ca": "CBIL.TO",
+            "gold_etf_us": "GLD",
+            "gold_etf_ca": "CGL.TO",
+            "cash_etf_us": "SGOV",
+            "cash_etf_ca": "CBIL.TO",
+            "vol_scale_target": None,
+            "gold_idle_cap_pct": 45.0,
+            "default_profit_lock_mode": "BALANCED",
+            "default_hysteresis_pct": 20.0,
+            "min_hold_days": 5,
+        },
+    }
     VOL_THROTTLE_MODES = ("OFF", "CAP_60", "CAP_50")
     PROFIT_LOCK_MODES = ("OFF", "BALANCED", "CONSERVATIVE")
     DAILY_RISK_BUDGET_PCT = 4.0
@@ -78,6 +144,9 @@ class TooBusyEngine:
         "^NDX": 20850.0,
         "^VIX": 18.0,
         "^VXN": 21.5,
+        "QLD": 102.50,
+        "GLD": 244.00,
+        "CGL.TO": 28.40,
         "TQQQ": 78.50,
         "SQQQ": 28.40,
         "QQQ": 505.00,
@@ -116,10 +185,40 @@ class TooBusyEngine:
         return 0.045
 
     @classmethod
-    def get_vehicle_map(cls, strategy_mode: str = "TOO_BUSY_LONG_ONLY", market: str = "US") -> Dict[str, Any]:
-        """Maps strategy mode + country (US USD vs CA CAD) to native ETF tickers and leverage factor."""
+    def resolve_strategy_profile(cls, strategy_profile: Optional[str]) -> Optional[Dict[str, Any]]:
+        """Resolves optional strategy profile key; returns None when omitted for legacy backward compatibility."""
+        if strategy_profile is None:
+            return None
+        key = str(strategy_profile).upper().strip()
+        if not key:
+            return None
+        return dict(cls.STRATEGY_PROFILES.get(key) or cls.STRATEGY_PROFILES["PRISM_SHIELD_2X"])
+
+    @classmethod
+    def get_vehicle_map(
+        cls,
+        strategy_mode: str = "TOO_BUSY_LONG_ONLY",
+        market: str = "US",
+        strategy_profile: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Maps strategy profile/mode + country (US USD vs CA CAD) to native ETF tickers and leverage factor."""
         mode = cls._normalize_mode(strategy_mode)
         mkt = (market or "US").upper().strip()
+        profile = cls.resolve_strategy_profile(strategy_profile)
+        if profile is not None:
+            eff_mode = mode if (profile.get("allow_dual_override") and mode == "TOO_BUSY_DUAL") else profile["default_strategy_mode"]
+            suffix = "ca" if mkt == "CA" else "us"
+            return {
+                "strategy_profile": profile["id"],
+                "effective_strategy_mode": eff_mode,
+                "long_etf": profile[f"long_etf_{suffix}"],
+                "short_etf": profile[f"short_etf_{suffix}"],
+                "gold_etf": profile[f"gold_etf_{suffix}"],
+                "cash_etf": profile[f"cash_etf_{suffix}"],
+                "leverage": float(profile["leverage"]),
+                "currency": "CAD" if mkt == "CA" else "USD",
+            }
+
         if mkt == "CA":
             # Global X BetaPro TQQQ.TO / SQQQ.TO provide native CAD 3x Alternative ETF exposure on TSX/Cboe Canada
             if mode == "CORE_1X":
@@ -129,6 +228,60 @@ class TooBusyEngine:
         if mode == "CORE_1X":
             return {"long_etf": "QQQ", "short_etf": "SGOV", "cash_etf": "SGOV", "leverage": 1.0, "currency": "USD"}
         return {"long_etf": "TQQQ", "short_etf": "SQQQ", "cash_etf": "SGOV", "leverage": 3.0, "currency": "USD"}
+
+    @classmethod
+    def fetch_gold_trend_state(
+        cls,
+        market: str = "US",
+        use_live: bool = True,
+        force_refresh: bool = False,
+    ) -> Dict[str, Any]:
+        """Checks GLD 20D/100D SMA trend gate (Close > 100D & 20D > 100D) for idle-cash Gold sleeve."""
+        mkt = (market or "US").upper().strip()
+        gold_etf = "CGL.TO" if mkt == "CA" else "GLD"
+        offline_state = {
+            "symbol": gold_etf,
+            "reference_symbol": "GLD",
+            "price": float(cls.DEFAULT_ETF_PRICES.get(gold_etf, 244.0)),
+            "gld_price": float(cls.DEFAULT_ETF_PRICES.get("GLD", 244.0)),
+            "sma_20": 238.5,
+            "sma_100": 229.0,
+            "trend_on": True,
+            "source": "OFFLINE_DETERMINISTIC",
+        }
+        if not use_live:
+            return offline_state
+
+        cache_key = f"GLD|{gold_etf}"
+
+        def _load() -> Optional[Dict[str, Any]]:
+            chart = cls._fetch_yahoo_chart_json(
+                "GLD", "range=1y&interval=1d", timeout=4.0, force_refresh=force_refresh
+            )
+            if not chart:
+                return None
+            raw_closes = chart.get("indicators", {}).get("quote", [{}])[0].get("close", [])
+            closes = [float(x) for x in raw_closes if x is not None and float(x) > 0]
+            if len(closes) < 100:
+                return None
+            gld_close = closes[-1]
+            sma_20 = sum(closes[-20:]) / 20.0
+            sma_100 = sum(closes[-100:]) / 100.0
+            trend_on = bool(gld_close > sma_100 and sma_20 > sma_100)
+            native_px = gld_close if gold_etf == "GLD" else cls.fetch_live_price(gold_etf, use_live=True, force_refresh=force_refresh)
+            return {
+                "symbol": gold_etf,
+                "reference_symbol": "GLD",
+                "price": round(float(native_px), 2),
+                "gld_price": round(gld_close, 2),
+                "sma_20": round(sma_20, 2),
+                "sma_100": round(sma_100, 2),
+                "trend_on": trend_on,
+                "source": "YAHOO_FINANCE_LIVE",
+            }
+
+        loaded = _GOLD_TREND_CACHE.get_or_load(cache_key, _load, ttl=300.0, force_refresh=force_refresh)
+        return dict(loaded) if loaded else {**offline_state, "source": "OFFLINE_FALLBACK"}
 
     @classmethod
     def _normalize_mode(cls, strategy_mode: Optional[str]) -> str:
@@ -410,6 +563,7 @@ class TooBusyEngine:
         vol_throttle_mode: str = "OFF",
         profit_lock_mode: str = "OFF",
         leverage: float = 3.0,
+        vol_scale_target: Optional[float] = None,
     ) -> Dict[str, Any]:
         """Replays trailing bars with zero look-ahead to anchor active 0%->long regime entry."""
         pl_mode = cls._normalize_profit_lock_mode(profit_lock_mode)
@@ -468,7 +622,7 @@ class TooBusyEngine:
                 "z_bb_20": (c - sma_20) / std_20,
                 "rsi_5": rsi5_s[idx], "rsi_10": rsi10_s[idx], "rvol_10_pct": rvol10_s[idx],
             }
-            sc = cls._score_sub_strategies(feat, mode, vol_throttle_mode=vol_mode)
+            sc = cls._score_sub_strategies(feat, mode, vol_throttle_mode=vol_mode, vol_scale_target=vol_scale_target)
             w = sc["target_long_pct"]
             if in_pos:
                 cur_gain = ((cur_px / entry_px) - 1.0) * 100.0
@@ -968,6 +1122,7 @@ class TooBusyEngine:
         mode: str,
         vol_throttle_mode: str = "OFF",
         event_guardrail_enabled: bool = True,
+        vol_scale_target: Optional[float] = None,
     ) -> Dict[str, Any]:
         """
         Single source of truth for S1-S7 sub-strategy scoring and 10%-step weight quantization.
@@ -1129,6 +1284,21 @@ class TooBusyEngine:
             target_cash_pct = max(0.0, round(100.0 - target_long_pct - target_short_pct, 1))
         post_hardening_long_pct = float(target_long_pct)
 
+        # Continuous Inverse-Vol Sizing (Vol18 target for active strategy profiles; exempts CORE_1X & panic flush)
+        vol_scale_factor = 1.0
+        vol_scale_triggered = False
+        if vol_scale_target is not None and float(vol_scale_target) > 0 and mode != "CORE_1X" and not is_panic_flush:
+            rv_eff = rv10_explicit if rv10_explicit is not None else 15.0
+            vxn_eff = float(vxn_level) if vxn_level is not None else rv_eff
+            eff_vol = max(vxn_eff, float(rv_eff), 12.0)
+            vol_scale_factor = min(1.0, float(vol_scale_target) / eff_vol)
+            if vol_scale_factor < 1.0 and target_long_pct > 0.0:
+                scaled_long = round((target_long_pct * vol_scale_factor) / 10.0) * 10.0
+                if scaled_long < target_long_pct:
+                    target_long_pct = max(0.0, scaled_long)
+                    target_cash_pct = max(0.0, round(100.0 - target_long_pct - target_short_pct, 1))
+                    vol_scale_triggered = True
+
         # Opt-in ^VXN / ^VIX Volatility-Regime Sizing Throttle (strictly OFF by default; leveraged tracks only)
         vol_mode = TooBusyEngine._normalize_vol_throttle_mode(vol_throttle_mode)
         cap_pct: Optional[float] = 60.0 if vol_mode == "CAP_60" else (50.0 if vol_mode == "CAP_50" else None)
@@ -1196,6 +1366,9 @@ class TooBusyEngine:
             "vol_throttle_cap_pct": cap_pct,
             "vol_throttle_triggered": vol_throttle_triggered,
             "pre_throttle_long_pct": pre_throttle_long_pct,
+            "vol_scale_target": float(vol_scale_target) if vol_scale_target is not None else None,
+            "vol_scale_factor": round(vol_scale_factor, 4),
+            "vol_scale_triggered": vol_scale_triggered,
             "event_guardrail_enabled": bool(event_guardrail_enabled),
             "event_status": event_status,
             "event_triggered": event_triggered,
@@ -1243,6 +1416,9 @@ class TooBusyEngine:
         event_guardrail_enabled: bool = True,
         profit_lock_mode: str = "OFF",
         profit_lock_state: Optional[Dict[str, Any]] = None,
+        strategy_profile: Optional[str] = None,
+        gold_trend_state: Optional[Dict[str, Any]] = None,
+        vol_scale_target: Optional[float] = None,
     ) -> Dict[str, Any]:
         """Evaluates S1-S7 rules + risk hardening, macro guardrails, profit-lock & risk telemetry."""
         if "trend_cross_state" not in features:
@@ -1252,12 +1428,19 @@ class TooBusyEngine:
             features["trend_cross_state"] = cross_info["state"]
             features["trend_cross_label_en"] = cross_info["label_en"]
             features["trend_cross_label_zh"] = cross_info["label_zh"]
+        profile_cfg = cls.resolve_strategy_profile(strategy_profile)
         mode = cls._normalize_mode(strategy_mode)
         vol_mode = cls._normalize_vol_throttle_mode(vol_throttle_mode)
         pl_mode = cls._normalize_profit_lock_mode(profit_lock_mode)
-        vehicles = cls.get_vehicle_map(mode, market)
+        vehicles = cls.get_vehicle_map(mode, market, strategy_profile=strategy_profile)
+        mode = str(vehicles.get("effective_strategy_mode") or mode)
+        eff_vol_scale = profile_cfg.get("vol_scale_target") if (vol_scale_target is None and profile_cfg is not None) else vol_scale_target
         scores = cls._score_sub_strategies(
-            features, mode, vol_throttle_mode=vol_mode, event_guardrail_enabled=event_guardrail_enabled
+            features,
+            mode,
+            vol_throttle_mode=vol_mode,
+            event_guardrail_enabled=event_guardrail_enabled,
+            vol_scale_target=eff_vol_scale,
         )
         pl_st = profit_lock_state or {}
         eff_lev = float(pl_st.get("leverage") or vehicles.get("leverage", 3.0))
@@ -1277,6 +1460,41 @@ class TooBusyEngine:
         if pl_mode != "OFF" and post_pl_long != scores["target_long_pct"]:
             scores["target_long_pct"] = post_pl_long
             scores["target_cash_pct"] = max(0.0, round(100.0 - post_pl_long - scores["target_short_pct"], 1))
+
+        target_gold_pct = 0.0
+        gold_sleeve: Optional[Dict[str, Any]] = None
+        if profile_cfg is not None:
+            gold_cap = float(profile_cfg.get("gold_idle_cap_pct") or 0.0)
+            g_state = gold_trend_state or cls.fetch_gold_trend_state(market=market, use_live=False)
+            gold_on = bool(g_state.get("trend_on", True))
+            idle_cash = max(0.0, 100.0 - float(scores["target_long_pct"]) - float(scores["target_short_pct"]))
+            target_gold_pct = round(min(idle_cash, gold_cap) if (gold_on and gold_cap > 0.0) else 0.0, 1)
+            scores["target_cash_pct"] = max(
+                0.0,
+                round(100.0 - float(scores["target_long_pct"]) - float(scores["target_short_pct"]) - target_gold_pct, 1),
+            )
+            gold_sym = str(vehicles.get("gold_etf") or g_state.get("symbol") or "GLD")
+            gold_sleeve = {
+                "symbol": gold_sym,
+                "reference_symbol": g_state.get("reference_symbol", "GLD"),
+                "trend_on": gold_on,
+                "target_gold_pct": target_gold_pct,
+                "idle_cap_pct": gold_cap,
+                "price": g_state.get("price"),
+                "sma_20": g_state.get("sma_20"),
+                "sma_100": g_state.get("sma_100"),
+                "source": g_state.get("source", "OFFLINE_DETERMINISTIC"),
+                "note_en": (
+                    f"Trend-Gated Gold ON (GLD Close > 100D SMA & 20D > 100D): allocating {target_gold_pct:.0f}% idle cash into {gold_sym} (cap {gold_cap:.0f}%)."
+                    if gold_on
+                    else f"Trend-Gated Gold OFF (GLD below 100D SMA): 0% {gold_sym}; parking idle reserves in {vehicles['cash_etf']}."
+                ),
+                "note_zh": (
+                    f"黄金趋势门控开启（GLD 站稳100日均线且20日>100日）：闲置现金配置 {target_gold_pct:.0f}% {gold_sym}（上限 {gold_cap:.0f}%）。"
+                    if gold_on
+                    else f"黄金趋势门控关闭（GLD 跌破100日均线）：{gold_sym} 清零，全部退回 {vehicles['cash_etf']} 收息。"
+                ),
+            }
         regime_code, label_en, label_zh = cls._classify_market_regime(features, scores)
 
         vxn_lvl = scores["vol_throttle_vxn_level"]
@@ -1439,6 +1657,9 @@ class TooBusyEngine:
         mental_reset_info = cls._compute_mental_reset_guard(features)
 
         return {
+            "strategy_profile": profile_cfg["id"] if profile_cfg is not None else None,
+            "strategy_profile_label_en": profile_cfg["label_en"] if profile_cfg is not None else None,
+            "strategy_profile_label_zh": profile_cfg["label_zh"] if profile_cfg is not None else None,
             "strategy_mode": mode,
             "market": market.upper(),
             "regime_code": regime_code,
@@ -1447,7 +1668,9 @@ class TooBusyEngine:
             "regime_label_zh": label_zh,
             "target_long_pct": scores["target_long_pct"],
             "target_short_pct": scores["target_short_pct"],
+            "target_gold_pct": target_gold_pct,
             "target_cash_pct": scores["target_cash_pct"],
+            "gold_sleeve": gold_sleeve,
             "would_allocate_short_pct": scores["would_allocate_short_pct"],
             "risk_hardening": risk_hardening_info,
             "event_guardrail": event_guardrail_info,
@@ -1875,6 +2098,7 @@ class TooBusyEngine:
         vol_throttle_mode: str = "OFF",
         event_guardrail_enabled: bool = True,
         profit_lock_mode: str = "OFF",
+        strategy_profile: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Evaluates today's live market state, ETF quotes, freshness provenance, and beginner guide."""
         bars = cls.get_ndx_daily_bars(use_live=use_live, force_refresh=force_refresh)
@@ -1913,18 +2137,29 @@ class TooBusyEngine:
             features.setdefault("next_session_high_risk_events", [])
             features.setdefault("calendar_source", "DETERMINISTIC_OFFLINE")
             features.setdefault("calendar_verified", True)
+        profile_cfg = cls.resolve_strategy_profile(strategy_profile)
+        gold_trend_state = (
+            cls.fetch_gold_trend_state(market=market, use_live=use_live, force_refresh=force_refresh)
+            if profile_cfg is not None
+            else None
+        )
+        v_map = cls.get_vehicle_map(strategy_mode, market, strategy_profile=strategy_profile)
+        eff_mode = str(v_map.get("effective_strategy_mode") or strategy_mode)
         pl_mode = cls._normalize_profit_lock_mode(profit_lock_mode)
         pl_state = None
         if pl_mode != "OFF":
-            v_map = cls.get_vehicle_map(strategy_mode, market)
             pl_bars = list(bars)
             if len(closes) > len(bars) and latest_bar_date:
                 pl_bars.append((latest_bar_date, float(live_ndx)))
             elif pl_bars:
                 pl_bars[-1] = (pl_bars[-1][0], float(live_ndx))
             pl_state = cls._compute_synthetic_swing_state(
-                pl_bars, strategy_mode=strategy_mode, vol_throttle_mode=vol_throttle_mode,
-                profit_lock_mode=pl_mode, leverage=float(v_map.get("leverage", 3.0)),
+                pl_bars,
+                strategy_mode=eff_mode,
+                vol_throttle_mode=vol_throttle_mode,
+                profit_lock_mode=pl_mode,
+                leverage=float(v_map.get("leverage", 3.0)),
+                vol_scale_target=profile_cfg.get("vol_scale_target") if profile_cfg is not None else None,
             )
         res = cls.evaluate_from_features(
             features,
@@ -1935,14 +2170,24 @@ class TooBusyEngine:
             event_guardrail_enabled=event_guardrail_enabled,
             profit_lock_mode=pl_mode,
             profit_lock_state=pl_state,
+            strategy_profile=strategy_profile,
+            gold_trend_state=gold_trend_state,
         )
 
         v = res["vehicles"]
-        res["live_etf_prices"] = {
+        live_prices = {
             v["long_etf"]: cls.fetch_live_price(v["long_etf"], use_live=use_live, force_refresh=force_refresh),
             v["cash_etf"]: cls.fetch_live_price(v["cash_etf"], use_live=use_live, force_refresh=force_refresh),
             v["short_etf"]: cls.fetch_live_price(v["short_etf"], use_live=use_live, force_refresh=force_refresh),
         }
+        if v.get("gold_etf"):
+            gold_px = (gold_trend_state or {}).get("price")
+            live_prices[v["gold_etf"]] = (
+                float(gold_px)
+                if (gold_px and float(gold_px) > 0)
+                else cls.fetch_live_price(v["gold_etf"], use_live=use_live, force_refresh=force_refresh)
+            )
+        res["live_etf_prices"] = live_prices
         res["as_of_date"] = latest_bar_date
         res["execution_clock"] = cls.get_execution_clock_status(now_est=ny_now)
         res["after_hours_futures"] = cls.fetch_live_futures_gap(
@@ -2119,7 +2364,7 @@ class TooBusyEngine:
                 "message_zh": "应税账户摩擦提示：频繁调仓会产生短期资本利得税及 IRS 30天洗售规则 (Wash-Sale) 限制，强烈建议在 Roth IRA、TFSA 或 RRSP 中运行。",
             })
 
-        if market.upper() == "CA" and not has_usd_subaccount and long_sym in ("TQQQ", "QQQ"):
+        if market.upper() == "CA" and not has_usd_subaccount and long_sym in ("TQQQ", "QLD", "QQQ"):
             warnings.append({
                 "code": "CAD_USD_FX_FEE_TRAP",
                 "severity": "HIGH",
@@ -2153,9 +2398,13 @@ class TooBusyEngine:
         event_guardrail_enabled: bool = True,
         profit_lock_mode: str = "OFF",
         avg_long_entry_price: Optional[float] = None,
+        strategy_profile: Optional[str] = None,
+        current_gold_shares: int = 0,
+        custom_gold_price: Optional[float] = None,
     ) -> Dict[str, Any]:
         """Calculates exact whole-share <$10K EOD orders with 10% hysteresis and SELL-before-BUY sequencing."""
         pl_mode = cls._normalize_profit_lock_mode(profit_lock_mode)
+        profile_cfg = cls.resolve_strategy_profile(strategy_profile)
         regime = cls.evaluate_live_regime(
             strategy_mode=strategy_mode,
             market=market,
@@ -2165,25 +2414,35 @@ class TooBusyEngine:
             vol_throttle_mode=vol_throttle_mode,
             event_guardrail_enabled=event_guardrail_enabled,
             profit_lock_mode=pl_mode,
+            strategy_profile=strategy_profile,
         )
         v = regime["vehicles"]
         long_sym, short_sym, cash_sym = v["long_etf"], v["short_etf"], v["cash_etf"]
+        gold_sym = v.get("gold_etf") or ("CGL.TO" if market.upper() == "CA" else "GLD")
 
         p_long = float(custom_long_price) if (custom_long_price and custom_long_price > 0) else float(regime["live_etf_prices"][long_sym])
         p_short = float(custom_short_price) if (custom_short_price and custom_short_price > 0) else float(regime["live_etf_prices"][short_sym])
         p_cash = float(custom_cash_etf_price) if (custom_cash_etf_price and custom_cash_etf_price > 0) else float(regime["live_etf_prices"][cash_sym])
+        p_gold = (
+            float(custom_gold_price)
+            if (custom_gold_price and custom_gold_price > 0)
+            else float(regime["live_etf_prices"].get(gold_sym) or cls.DEFAULT_ETF_PRICES.get(gold_sym, 244.0))
+        )
 
         n_long, n_short, n_cash = max(0, int(current_long_shares)), max(0, int(current_short_shares)), max(0, int(current_cash_etf_shares))
+        n_gold = max(0, int(current_gold_shares))
         raw_cash = max(0.0, float(cash_balance))
 
         val_long = n_long * p_long
         val_short = n_short * p_short if short_sym != cash_sym else 0.0
+        val_gold = n_gold * p_gold
         val_cash_etf = n_cash * p_cash
-        total_equity = round(raw_cash + val_long + val_short + val_cash_etf, 2) or 1000.0
+        total_equity = round(raw_cash + val_long + val_short + val_gold + val_cash_etf, 2) or 1000.0
 
         curr_long_pct = round((val_long / total_equity) * 100.0, 2)
         curr_short_pct = round((val_short / total_equity) * 100.0, 2)
-        curr_cash_pct = round(100.0 - curr_long_pct - curr_short_pct, 2)
+        curr_gold_pct = round((val_gold / total_equity) * 100.0, 2)
+        curr_cash_pct = max(0.0, round(100.0 - curr_long_pct - curr_short_pct - curr_gold_pct, 2))
 
         target_long_pct = float(override_target_long_pct) if override_target_long_pct is not None else float(regime["target_long_pct"])
         target_short_pct = float(override_target_short_pct) if override_target_short_pct is not None else float(regime["target_short_pct"])
@@ -2204,17 +2463,30 @@ class TooBusyEngine:
             )
             target_long_pct = post_user_pl
             regime["profit_lock"] = updated_pl
-        target_cash_pct = max(0.0, round(100.0 - target_long_pct - target_short_pct, 2))
+
+        target_gold_pct = 0.0
+        if profile_cfg is not None:
+            g_sleeve = regime.get("gold_sleeve") or {}
+            g_on = bool(g_sleeve.get("trend_on", True))
+            g_cap = float(profile_cfg.get("gold_idle_cap_pct") or 0.0)
+            idle_cash = max(0.0, 100.0 - target_long_pct - target_short_pct)
+            target_gold_pct = round(min(idle_cash, g_cap) if (g_on and g_cap > 0.0) else 0.0, 2)
+        target_cash_pct = max(0.0, round(100.0 - target_long_pct - target_short_pct - target_gold_pct, 2))
 
         hyst = max(0.0, min(30.0, float(hysteresis_pct)))
-        rebalance_required = bool(abs(target_long_pct - curr_long_pct) >= hyst or abs(target_short_pct - curr_short_pct) >= hyst)
+        rebalance_required = bool(
+            abs(target_long_pct - curr_long_pct) >= hyst
+            or abs(target_short_pct - curr_short_pct) >= hyst
+            or abs(target_gold_pct - curr_gold_pct) >= hyst
+        )
 
         if not rebalance_required:
-            target_long_shares, target_short_shares, target_cash_shares = n_long, n_short, n_cash
+            target_long_shares, target_short_shares, target_gold_shares, target_cash_shares = n_long, n_short, n_gold, n_cash
         else:
             target_long_shares = int(math.floor((total_equity * (target_long_pct / 100.0)) / p_long))
             target_short_shares = int(math.floor((total_equity * (target_short_pct / 100.0)) / p_short)) if (target_short_pct > 0 and short_sym != cash_sym) else 0
-            rem_equity = max(0.0, total_equity - (target_long_shares * p_long) - (target_short_shares * p_short))
+            target_gold_shares = int(math.floor((total_equity * (target_gold_pct / 100.0)) / p_gold)) if (target_gold_pct > 0 and p_gold > 0) else 0
+            rem_equity = max(0.0, total_equity - (target_long_shares * p_long) - (target_short_shares * p_short) - (target_gold_shares * p_gold))
             target_cash_shares = int(math.floor(rem_equity / p_cash))
 
         sell_orders: List[Dict[str, Any]] = []
@@ -2224,6 +2496,7 @@ class TooBusyEngine:
             order_specs = [
                 (long_sym, target_long_shares - n_long, p_long, "GROWTH_ETF"),
                 (short_sym, (target_short_shares - n_short) if short_sym != cash_sym else 0, p_short, "INVERSE_ETF"),
+                (gold_sym, target_gold_shares - n_gold, p_gold, "GOLD_HEDGE_ETF"),
                 (cash_sym, target_cash_shares - n_cash, p_cash, "TBILL_CASH_ETF"),
             ]
             for sym, diff, price, role in order_specs:
@@ -2284,7 +2557,10 @@ class TooBusyEngine:
             })
         mental_reset = regime.get("mental_reset") or cls._compute_mental_reset_guard(regime.get("features") or {})
 
+        gold_frag_en = f", {target_gold_pct:.0f}% {gold_sym}" if target_gold_pct > 0 else ""
+        gold_frag_zh = f"、{gold_sym} 至 {target_gold_pct:.0f}%" if target_gold_pct > 0 else ""
         return {
+            "strategy_profile": regime.get("strategy_profile"),
             "strategy_mode": regime["strategy_mode"],
             "market": market.upper(),
             "account_type": acct_upper,
@@ -2302,6 +2578,10 @@ class TooBusyEngine:
                 "short_shares": n_short,
                 "short_value": round(val_short, 2),
                 "short_pct": curr_short_pct,
+                "gold_etf": gold_sym,
+                "gold_shares": n_gold,
+                "gold_value": round(val_gold, 2),
+                "gold_pct": curr_gold_pct,
                 "cash_etf": cash_sym,
                 "cash_etf_shares": n_cash,
                 "uninvested_cash": round(raw_cash, 2),
@@ -2310,11 +2590,14 @@ class TooBusyEngine:
             "target_allocation": {
                 "target_long_pct": target_long_pct,
                 "target_short_pct": target_short_pct,
+                "target_gold_pct": target_gold_pct,
                 "target_cash_pct": target_cash_pct,
                 "target_long_shares": target_long_shares,
                 "target_short_shares": target_short_shares,
+                "target_gold_shares": target_gold_shares,
                 "target_cash_etf_shares": target_cash_shares,
             },
+            "gold_sleeve": regime.get("gold_sleeve"),
             "order_steps": ordered_steps,
             "risk_hardening": regime.get("risk_hardening"),
             "event_guardrail": regime.get("event_guardrail"),
@@ -2324,12 +2607,12 @@ class TooBusyEngine:
             "mental_reset": mental_reset,
             "friction_warnings": friction_warnings,
             "action_summary_en": (
-                f"Execute {len(ordered_steps)} EOD order(s) at 15:50 EST to align {long_sym} to {target_long_pct:.0f}% and {cash_sym} to {target_cash_pct:.0f}%."
+                f"Execute {len(ordered_steps)} EOD order(s) at 15:50 EST to align {long_sym} to {target_long_pct:.0f}%{gold_frag_en} and {cash_sym} to {target_cash_pct:.0f}%."
                 if rebalance_required
                 else f"HOLD — Current allocation ({curr_long_pct:.1f}% {long_sym}) is within the {hyst:.0f}% hysteresis band of target ({target_long_pct:.0f}%)."
             ),
             "action_summary_zh": (
-                f"请在 15:50 EST 尾盘执行 {len(ordered_steps)} 笔整数股调仓指令：将 {long_sym} 调整至 {target_long_pct:.0f}%，{cash_sym} 国债现金调整至 {target_cash_pct:.0f}%。"
+                f"请在 15:50 EST 尾盘执行 {len(ordered_steps)} 笔整数股调仓指令：将 {long_sym} 调整至 {target_long_pct:.0f}%{gold_frag_zh}，{cash_sym} 国债现金调整至 {target_cash_pct:.0f}%。"
                 if rebalance_required
                 else f"按兵不动 (HOLD) — 当前仓位 ({curr_long_pct:.1f}% {long_sym}) 与目标仓位 ({target_long_pct:.0f}%) 的偏差小于 {hyst:.0f}% 迟滞过滤阈值，无需交易。"
             ),
@@ -2358,6 +2641,8 @@ class TooBusyEngine:
         event_guardrail_enabled: bool = True,
         profit_lock_mode: str = "OFF",
         avg_long_entry_price: Optional[float] = None,
+        strategy_profile: Optional[str] = None,
+        current_gold_shares: int = 0,
     ) -> Dict[str, Any]:
         """Generates the App-Launch Daily Advice Banner banner payload with live clock & beginner verdict."""
         ticket = cls.compute_rebalance_ticket(
@@ -2379,6 +2664,8 @@ class TooBusyEngine:
             event_guardrail_enabled=event_guardrail_enabled,
             profit_lock_mode=profit_lock_mode,
             avg_long_entry_price=avg_long_entry_price,
+            strategy_profile=strategy_profile,
+            current_gold_shares=current_gold_shares,
         )
         regime = ticket.pop("_regime")
         clock = cls.get_execution_clock_status(now_est=now_est)
@@ -2386,7 +2673,9 @@ class TooBusyEngine:
         curr_long_pct = ticket["current_allocation"]["long_pct"]
         tgt_long_pct = ticket["target_allocation"]["target_long_pct"]
         tgt_short_pct = ticket["target_allocation"]["target_short_pct"]
+        tgt_gold_pct = ticket["target_allocation"].get("target_gold_pct", 0.0)
         tgt_cash_pct = ticket["target_allocation"]["target_cash_pct"]
+        gold_sym = ticket["current_allocation"].get("gold_etf", "GLD")
         regime_code = regime["regime_code"]
 
         if not ticket["rebalance_required"]:
@@ -2422,6 +2711,7 @@ class TooBusyEngine:
 
         return {
             "as_of_date": regime["as_of_date"],
+            "strategy_profile": regime.get("strategy_profile"),
             "strategy_mode": regime["strategy_mode"],
             "market": regime["market"],
             "action_signal": action_signal,
@@ -2433,10 +2723,13 @@ class TooBusyEngine:
             "regime_label_en": regime["regime_label_en"],
             "regime_label_zh": regime["regime_label_zh"],
             "target_long_pct": tgt_long_pct,
+            "target_gold_pct": tgt_gold_pct,
             "target_cash_pct": tgt_cash_pct,
             "target_short_pct": tgt_short_pct,
             "long_etf": long_sym,
+            "gold_etf": gold_sym,
             "cash_etf": cash_sym,
+            "gold_sleeve": regime.get("gold_sleeve"),
             "rebalance_required": ticket["rebalance_required"],
             "order_steps": ticket["order_steps"],
             "friction_warnings": ticket["friction_warnings"],
@@ -2467,16 +2760,25 @@ class TooBusyEngine:
         include_curve: bool = False,
         vol_throttle_mode: str = "OFF",
         profit_lock_mode: str = "OFF",
+        leverage_override: Optional[float] = None,
+        vol_scale_target: Optional[float] = None,
+        gold_idle_cap_pct: float = 0.0,
+        min_hold_days: int = 0,
+        cad_unhedged: bool = False,
+        aux_records: Optional[List[Tuple[float, bool, float]]] = None,
     ) -> Dict[str, Any]:
-        """Simulates one strategy mode over precomputed daily ^NDX feature snapshots."""
+        """Simulates one strategy mode or profile over precomputed daily ^NDX feature snapshots."""
         vol_mode = cls._normalize_vol_throttle_mode(vol_throttle_mode)
         pl_mode = cls._normalize_profit_lock_mode(profit_lock_mode)
-        lev = 1.0 if mode == "CORE_1X" else 3.0
+        lev = float(leverage_override) if leverage_override is not None else (1.0 if mode == "CORE_1X" else 3.0)
         pl_params = cls._get_profit_lock_params(pl_mode, lev)
+        gold_cap = max(0.0, min(1.0, float(gold_idle_cap_pct) / 100.0))
+        eff_min_hold = max(0, int(min_hold_days or 0))
         eq_real = eq_naive = eq_qqq = eq_tqqq_bh = float(initial_capital)
         peak_real = peak_qqq = peak_tqqq = float(initial_capital)
         max_dd_real = max_dd_qqq = max_dd_tqqq = 0.0
-        prev_w_l = prev_w_s = 0.0
+        prev_w_l = prev_w_s = prev_w_g = 0.0
+        days_since_trade = 999
         trades = 0
         throttled_days = 0
         yearly_stats: Dict[int, Dict[str, float]] = {}
@@ -2490,9 +2792,12 @@ class TooBusyEngine:
         roll5_buf: List[float] = []
         worst_5d_ret = 0.0
 
-        for yr, r_ndx, rf_ann, rf_daily, day_features in day_records:
-            scores = cls._score_sub_strategies(day_features, mode, vol_throttle_mode=vol_mode)
-            if scores.get("vol_throttle_triggered"):
+        for idx_rec, (yr, r_ndx, rf_ann, rf_daily, day_features) in enumerate(day_records):
+            r_gold_d, gold_on, r_fx_d = aux_records[idx_rec] if aux_records is not None else (0.0, False, 0.0)
+            scores = cls._score_sub_strategies(
+                day_features, mode, vol_throttle_mode=vol_mode, vol_scale_target=vol_scale_target
+            )
+            if scores.get("vol_throttle_triggered") or scores.get("vol_scale_triggered"):
                 throttled_days += 1
             w_l_pct = float(scores["target_long_pct"])
             w_s = scores["target_short_pct"] / 100.0
@@ -2525,9 +2830,21 @@ class TooBusyEngine:
                 if abs(w_s - prev_w_s) < hyst:
                     w_s = prev_w_s
 
-            turnover = abs(w_l - prev_w_l) + abs(w_s - prev_w_s)
+            # TFSA Low-Churn Min-Hold Guard: avoids small trims/adds within hold window, NEVER blocks 0% safety exits
+            if eff_min_hold > 0 and days_since_trade < eff_min_hold and w_l > 0.0 and prev_w_l > 0.0:
+                w_l = prev_w_l
+
+            idle_w = max(0.0, 1.0 - w_l - w_s)
+            w_gold = min(idle_w, gold_cap) if (gold_cap > 0.0 and gold_on) else 0.0
+            if eff_min_hold > 0 and days_since_trade < eff_min_hold and abs(w_gold - prev_w_g) < hyst and w_l == prev_w_l and w_gold > 0.0 and prev_w_g > 0.0:
+                w_gold = min(idle_w, prev_w_g)
+
+            turnover = abs(w_l - prev_w_l) + abs(w_s - prev_w_s) + abs(w_gold - prev_w_g)
             if turnover >= 0.05:
                 trades += 1
+                days_since_trade = 0
+            else:
+                days_since_trade += 1
             slippage = turnover * 0.0005
 
             if prev_w_l == 0.0 and w_l > 0.0:
@@ -2541,16 +2858,19 @@ class TooBusyEngine:
                 in_swing = False
                 swing_t1 = swing_t2 = False
 
-            prev_w_l, prev_w_s = w_l, w_s
+            prev_w_l, prev_w_s, prev_w_g = w_l, w_s, w_gold
 
             drag_long_daily = ((max(0.0, lev - 1.0) * (rf_ann + 0.0050)) + (0.0095 if lev > 1.0 else 0.0020)) / 252.0
             drag_short_daily = (0.0095 + 0.0075 - rf_ann * 0.5) / 252.0
-            w_cash = max(0.0, 1.0 - w_l - w_s)
+            drag_gold_daily = 0.0040 / 252.0
+            w_cash = max(0.0, 1.0 - w_l - w_s - w_gold)
 
             r_long_real = max(-0.99, lev * r_ndx - drag_long_daily)
             r_short_real = max(-0.99, -3.0 * r_ndx - drag_short_daily)
-            r_port_real = w_l * r_long_real + w_s * r_short_real + w_cash * rf_daily - slippage
-            r_port_naive = w_l * max(-0.99, lev * r_ndx) + w_s * max(-0.99, -3.0 * r_ndx)
+            r_gold_real = r_gold_d - drag_gold_daily
+            r_port_usd = w_l * r_long_real + w_s * r_short_real + w_gold * r_gold_real + w_cash * rf_daily - slippage
+            r_port_real = ((1.0 + r_port_usd) * (1.0 + r_fx_d) - 1.0) if cad_unhedged else r_port_usd
+            r_port_naive = w_l * max(-0.99, lev * r_ndx) + w_s * max(-0.99, -3.0 * r_ndx) + w_gold * r_gold_d
             r_tqqq_day = max(-0.99, 3.0 * r_ndx - ((2.0 * (rf_ann + 0.0050) + 0.0095) / 252.0))
 
             veh_px *= 1.0 + r_long_real
@@ -2666,6 +2986,9 @@ class TooBusyEngine:
         force_refresh: bool = False,
         vol_throttle_mode: str = "OFF",
         profit_lock_mode: str = "OFF",
+        strategy_profile: Optional[str] = None,
+        cad_unhedged: bool = False,
+        min_hold_days: Optional[int] = None,
     ) -> Dict[str, Any]:
         """
         Runs a realistic multi-decade leveraged ETF backtest on ^NDX using the exact same _score_sub_strategies
@@ -2696,15 +3019,37 @@ class TooBusyEngine:
         rvol20_series = cls._compute_rvol_series(closes, 20)
 
         if use_live:
-            with ThreadPoolExecutor(max_workers=2) as pool:
+            with ThreadPoolExecutor(max_workers=4) as pool:
                 fut_vxn = pool.submit(cls.get_vol_daily_map, "^VXN", True, force_refresh)
                 fut_vix = pool.submit(cls.get_vol_daily_map, "^VIX", True, force_refresh)
+                fut_gld = pool.submit(cls.get_vol_daily_map, "GLD", True, force_refresh)
+                fut_cad = pool.submit(cls.get_vol_daily_map, "CAD=X", True, force_refresh) if cad_unhedged else None
                 vxn_map = fut_vxn.result()
                 vix_map = fut_vix.result()
+                gld_map = fut_gld.result()
+                cad_map = fut_cad.result() if fut_cad is not None else {}
         else:
-            vxn_map, vix_map = {}, {}
+            vxn_map, vix_map, gld_map, cad_map = {}, {}, {}, {}
+
+        # Precompute aligned daily GLD closes + zero-lookahead 20D/100D gold trend gate + daily CAD/USD FX return
+        gold_closes: List[float] = []
+        g_cur = 110.0
+        cad_closes: List[float] = []
+        c_cur = 1.35
+        for idx_all, d_str in enumerate(dates):
+            if d_str in gld_map:
+                g_cur = float(gld_map[d_str])
+            else:
+                g_cur = max(40.0, g_cur * math.exp((0.085 / 252.0) + 0.003 * math.sin(idx_all * 0.09)))
+            gold_closes.append(g_cur)
+            if d_str in cad_map:
+                c_cur = float(cad_map[d_str])
+            elif cad_unhedged:
+                c_cur = max(0.95, c_cur * math.exp(0.0015 * math.sin(idx_all * 0.05)))
+            cad_closes.append(c_cur)
 
         day_records: List[Tuple[int, float, float, float, Dict[str, Any]]] = []
+        aux_records: List[Tuple[float, bool, float]] = []
         for i in range(251, n):
             yr = int(dates[i][:4])
             if yr < start_year:
@@ -2755,6 +3100,14 @@ class TooBusyEngine:
                 "vix_level": round(vix_v, 2),
             }
             day_records.append((yr, r_ndx, rf_ann, rf_daily, day_features))
+            r_gold_d = (gold_closes[i] / gold_closes[i - 1]) - 1.0 if gold_closes[i - 1] > 0 else 0.0
+            g_win20 = gold_closes[max(0, idx - 19) : idx + 1]
+            g_win100 = gold_closes[max(0, idx - 99) : idx + 1]
+            g_sma20 = sum(g_win20) / float(len(g_win20))
+            g_sma100 = sum(g_win100) / float(len(g_win100))
+            g_on = bool(gold_closes[idx] > g_sma100 and g_sma20 > g_sma100)
+            r_fx_d = ((cad_closes[i] / cad_closes[i - 1]) - 1.0) if (cad_unhedged and cad_closes[i - 1] > 0) else 0.0
+            aux_records.append((r_gold_d, g_on, r_fx_d))
 
         track_meta = (
             ("TOO_BUSY_LONG_ONLY", "3x Long-Only Shield", "3倍长多护盾 (不做空)", "S1–S5 Long + T-Bill Cash", "S1–S5 做多 + 国债防守"),
@@ -2839,12 +3192,58 @@ class TooBusyEngine:
                 "is_selected": (pm_code == pl_mode),
             })
 
-        primary = mode_results[mode]
+        strategy_profile_comparison: List[Dict[str, Any]] = []
+        selected_profile_cfg = cls.resolve_strategy_profile(strategy_profile)
+        selected_profile_id = selected_profile_cfg["id"] if selected_profile_cfg is not None else None
+        primary_profile_sim: Optional[Dict[str, Any]] = None
+        for prof_id in ("PRISM_SHIELD_2X", "TOO_BUSY_3X_GROWTH", "CORE_1X_DEFENSIVE"):
+            pcfg = cls.STRATEGY_PROFILES[prof_id]
+            p_mode = mode if (pcfg.get("allow_dual_override") and mode == "TOO_BUSY_DUAL") else pcfg["default_strategy_mode"]
+            p_hyst = hyst if (selected_profile_id == prof_id and hysteresis_pct != 10.0) else (float(pcfg["default_hysteresis_pct"]) / 100.0)
+            p_pl = pl_mode if (selected_profile_id == prof_id and profit_lock_mode != "OFF") else str(pcfg.get("default_profit_lock_mode") or "BALANCED")
+            p_hold = int(min_hold_days) if (selected_profile_id == prof_id and min_hold_days is not None) else int(pcfg.get("min_hold_days") or 0)
+            psim = cls._simulate_backtest_series(
+                day_records,
+                p_mode,
+                p_hyst,
+                initial_capital,
+                include_curve=(selected_profile_id == prof_id),
+                vol_throttle_mode=vol_mode,
+                profit_lock_mode=p_pl,
+                leverage_override=float(pcfg["leverage"]),
+                vol_scale_target=pcfg.get("vol_scale_target"),
+                gold_idle_cap_pct=float(pcfg.get("gold_idle_cap_pct") or 0.0),
+                min_hold_days=p_hold,
+                cad_unhedged=cad_unhedged,
+                aux_records=aux_records,
+            )
+            if selected_profile_id == prof_id:
+                primary_profile_sim = psim
+            strategy_profile_comparison.append({
+                "strategy_profile": prof_id,
+                "label_en": pcfg["label_en"],
+                "label_zh": pcfg["label_zh"],
+                "leverage": pcfg["leverage"],
+                "gold_idle_cap_pct": pcfg["gold_idle_cap_pct"],
+                "min_hold_days": p_hold,
+                "hysteresis_pct": round(p_hyst * 100.0, 1),
+                "realistic_net_cagr_pct": psim["realistic_net_cagr_pct"],
+                "max_drawdown_pct": psim["max_drawdown_pct"],
+                "calmar_ratio": psim["calmar_ratio"],
+                "sharpe_ratio": psim["sharpe_ratio"],
+                "deflated_sharpe_ratio": psim["deflated_sharpe_ratio"],
+                "trades_per_year": psim["trades_per_year"],
+                "is_selected": (selected_profile_id == prof_id),
+            })
+
+        primary = primary_profile_sim if primary_profile_sim is not None else mode_results[mode]
         yearly_stats = primary["yearly_stats"]
         drag_diff = primary["annual_financing_drag_pct"]
 
         return {
             "horizon": h_code,
+            "strategy_profile": selected_profile_id,
+            "cad_unhedged": bool(cad_unhedged),
             "strategy_mode": mode,
             "vol_throttle_mode": vol_mode,
             "profit_lock_mode": pl_mode,
@@ -2876,6 +3275,7 @@ class TooBusyEngine:
             "profit_factor": primary["profit_factor"],
             "worst_5d_return_pct": primary["worst_5d_return_pct"],
             "strategy_comparison": strategy_comparison,
+            "strategy_profile_comparison": strategy_profile_comparison,
             "vol_throttle_comparison": vol_throttle_comparison,
             "profit_lock_comparison": profit_lock_comparison,
             "equity_curve": primary["equity_curve"],

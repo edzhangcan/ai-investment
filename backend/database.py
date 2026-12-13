@@ -113,6 +113,7 @@ def ensure_schema_migrations(target_engine: Optional[Any] = None) -> None:
         ("push_alert_configs", "premarket_mode", "TEXT DEFAULT 'DAILY_0920'"),
         ("push_alert_configs", "premarket_market", "TEXT DEFAULT 'US'"),
         ("push_alert_configs", "last_premarket_dispatch_date", "TEXT"),
+        ("push_alert_configs", "active_strategy_profile", "TEXT DEFAULT 'PRISM_SHIELD_2X'"),
         ("pre_market_snapshots", "scored_at", "TIMESTAMP"),
     ]
     with eng.begin() as conn:

@@ -2,7 +2,8 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { RefreshCw, Sunrise, Clock, Bell, ShieldAlert } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { fetchPreMarketBriefing } from '../api/client';
-import { PreMarketBriefingResponse } from '../types';
+import { PreMarketBriefingResponse, QuantStrategyProfile } from '../types';
+import { QuantStrategySwitcher, getQuantProfileTickers } from './QuantStrategySwitcher';
 import { PreMarketTemperatureHero } from './pre-market/PreMarketTemperatureHero';
 import { PreMarketRangeTable } from './pre-market/PreMarketRangeTable';
 import { PreMarketGlobalPulse } from './pre-market/PreMarketGlobalPulse';
@@ -11,6 +12,8 @@ import { PreMarketScorecardPanel } from './pre-market/PreMarketScorecardPanel';
 import { BilingualHoverCard } from './BilingualHoverCard';
 
 interface PreMarketViewProps {
+  activeStrategy?: QuantStrategyProfile;
+  onChangeStrategy?: (strategy: QuantStrategyProfile) => void;
   onSelectTicker: (symbol: string) => void;
   onOpenWatchlist: () => void;
   onOpenEodKanban: () => void;
@@ -21,6 +24,8 @@ const PRE_MARKET_MKT_STORAGE_KEY = 'prism_premarket_market_v1';
 const AUTO_POLL_MS = 120_000;
 
 export const PreMarketView: React.FC<PreMarketViewProps> = ({
+  activeStrategy: controlledStrategy,
+  onChangeStrategy,
   onSelectTicker,
   onOpenWatchlist,
   onOpenEodKanban,
@@ -28,6 +33,13 @@ export const PreMarketView: React.FC<PreMarketViewProps> = ({
 }) => {
   const { language } = useLanguage();
   const isZh = language === 'zh';
+
+  const [internalStrategy, setInternalStrategy] = useState<QuantStrategyProfile>('PRISM_SHIELD_2X');
+  const activeStrategy = controlledStrategy ?? internalStrategy;
+  const handleSelectStrategy = (next: QuantStrategyProfile) => {
+    if (onChangeStrategy) onChangeStrategy(next);
+    else setInternalStrategy(next);
+  };
 
   const [market, setMarket] = useState<'US' | 'CA'>(() => {
     if (typeof window === 'undefined') return 'US';
@@ -58,7 +70,7 @@ export const PreMarketView: React.FC<PreMarketViewProps> = ({
       else if (!data) setLoading(true);
       setErrorMsg(null);
       try {
-        const res = await fetchPreMarketBriefing(market, language, forceRefresh, controller.signal);
+        const res = await fetchPreMarketBriefing(market, language, forceRefresh, controller.signal, activeStrategy);
         if (abortRef.current === controller) {
           setData(res);
         }
@@ -73,7 +85,7 @@ export const PreMarketView: React.FC<PreMarketViewProps> = ({
         }
       }
     },
-    [market, language]
+    [market, language, activeStrategy]
   );
 
   useEffect(() => {
@@ -186,7 +198,7 @@ export const PreMarketView: React.FC<PreMarketViewProps> = ({
                       : 'text-content-secondary hover:text-content-primary'
                   }`}
                 >
-                  {m === 'US' ? 'US (TQQQ)' : 'CA (TQQQ.TO)'}
+                  {m === 'US' ? `US (${getQuantProfileTickers(activeStrategy, 'US').longEtf})` : `CA (${getQuantProfileTickers(activeStrategy, 'CA').longEtf})`}
                 </button>
               ))}
             </div>
@@ -213,6 +225,13 @@ export const PreMarketView: React.FC<PreMarketViewProps> = ({
           </div>
         </div>
 
+        <QuantStrategySwitcher
+          activeStrategy={activeStrategy}
+          onChangeStrategy={handleSelectStrategy}
+          market={market}
+          isZh={isZh}
+        />
+
         {/* Sub-meta clock strip */}
         <div className="pt-3 border-t border-border-subtle flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-content-muted">
           <div className="flex items-center gap-2">
@@ -223,12 +242,21 @@ export const PreMarketView: React.FC<PreMarketViewProps> = ({
                 : `Generated: ${data.generated_at_et} · Scheduled Briefing Alert: 09:20–09:29 ET (Trading Days)`}
             </span>
           </div>
-          {data.failed_symbols.length > 0 && (
-            <span className="text-warning-text">
-              {isZh ? '部分回退标的: ' : 'Fallback symbols: '}
-              {data.failed_symbols.join(', ')}
-            </span>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {data.gold_trend_status && (
+              <span className={data.gold_trend_status.trend_on ? 'prism-badge-positive font-mono' : 'prism-badge-neutral font-mono'}>
+                {data.gold_trend_status.symbol}:{' '}
+                {data.gold_trend_status.trend_on ? (isZh ? '趋势门控开' : 'GOLD TREND ON') : (isZh ? '趋势门控关' : 'GOLD OFF')}{' '}
+                ({data.gold_trend_status.target_gold_pct}%)
+              </span>
+            )}
+            {data.failed_symbols.length > 0 && (
+              <span className="text-warning-text">
+                {isZh ? '部分回退标的: ' : 'Fallback symbols: '}
+                {data.failed_symbols.join(', ')}
+              </span>
+            )}
+          </div>
         </div>
       </div>
 

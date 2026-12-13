@@ -13,6 +13,7 @@ router = APIRouter(prefix="/api/too-busy", tags=["Too Busy 10-Min EOD Strategy"]
 
 
 class TooBusyRebalanceRequest(BaseModel):
+    strategy_profile: Optional[str] = Field(default=None)
     strategy_mode: str = Field(default="TOO_BUSY_LONG_ONLY")
     vol_throttle_mode: str = Field(default="OFF")
     profit_lock_mode: str = Field(default="OFF")
@@ -24,11 +25,13 @@ class TooBusyRebalanceRequest(BaseModel):
     cash_balance: float = Field(default=2000.0, ge=0.0)
     current_long_shares: int = Field(default=50, ge=0)
     current_short_shares: int = Field(default=0, ge=0)
+    current_gold_shares: int = Field(default=0, ge=0)
     current_cash_etf_shares: int = Field(default=20, ge=0)
     hysteresis_pct: float = Field(default=10.0, ge=0.0, le=30.0)
     opened_intraday_today: bool = Field(default=False)
     custom_long_price: Optional[float] = Field(default=None)
     custom_short_price: Optional[float] = Field(default=None)
+    custom_gold_price: Optional[float] = Field(default=None)
     custom_cash_etf_price: Optional[float] = Field(default=None)
     override_target_long_pct: Optional[float] = Field(default=None)
     override_target_short_pct: Optional[float] = Field(default=None)
@@ -40,6 +43,7 @@ class TooBusyRebalanceRequest(BaseModel):
 def _extract_shared_ticket_kwargs(payload: TooBusyRebalanceRequest) -> Dict[str, Any]:
     """Maps shared portfolio state fields once to prevent drift between /daily-advice and /rebalance-ticket."""
     return {
+        "strategy_profile": payload.strategy_profile,
         "strategy_mode": payload.strategy_mode,
         "vol_throttle_mode": payload.vol_throttle_mode,
         "profit_lock_mode": payload.profit_lock_mode,
@@ -51,6 +55,7 @@ def _extract_shared_ticket_kwargs(payload: TooBusyRebalanceRequest) -> Dict[str,
         "cash_balance": payload.cash_balance,
         "current_long_shares": payload.current_long_shares,
         "current_short_shares": payload.current_short_shares,
+        "current_gold_shares": payload.current_gold_shares,
         "current_cash_etf_shares": payload.current_cash_etf_shares,
         "hysteresis_pct": payload.hysteresis_pct,
         "opened_intraday_today": payload.opened_intraday_today,
@@ -64,6 +69,7 @@ def _extract_shared_ticket_kwargs(payload: TooBusyRebalanceRequest) -> Dict[str,
 @router.get("/regime")
 def get_too_busy_regime(
     response: Response,
+    strategy_profile: Optional[str] = Query(default=None),
     strategy_mode: str = Query(default="TOO_BUSY_LONG_ONLY"),
     vol_throttle_mode: str = Query(default="OFF"),
     profit_lock_mode: str = Query(default="OFF"),
@@ -76,6 +82,7 @@ def get_too_busy_regime(
     """Evaluates live ^NDX features, S1-S7 sub-strategies, beginner guide, and ETF matrices."""
     response.headers["Cache-Control"] = "no-store"
     return TooBusyEngine.evaluate_live_regime(
+        strategy_profile=strategy_profile,
         strategy_mode=strategy_mode,
         vol_throttle_mode=vol_throttle_mode,
         profit_lock_mode=profit_lock_mode,
@@ -110,6 +117,7 @@ def get_too_busy_cross_border_duet(
 @router.get("/daily-advice")
 def get_too_busy_daily_advice(
     response: Response,
+    strategy_profile: Optional[str] = Query(default=None),
     strategy_mode: str = Query(default="TOO_BUSY_LONG_ONLY"),
     vol_throttle_mode: str = Query(default="OFF"),
     profit_lock_mode: str = Query(default="OFF"),
@@ -122,6 +130,7 @@ def get_too_busy_daily_advice(
     """Returns default Daily Advice & Action Signal for App Launch."""
     response.headers["Cache-Control"] = "no-store"
     return TooBusyEngine.get_daily_launch_advice(
+        strategy_profile=strategy_profile,
         strategy_mode=strategy_mode,
         vol_throttle_mode=vol_throttle_mode,
         profit_lock_mode=profit_lock_mode,
@@ -148,6 +157,7 @@ def calculate_too_busy_rebalance_ticket(payload: TooBusyRebalanceRequest, respon
         **_extract_shared_ticket_kwargs(payload),
         custom_long_price=payload.custom_long_price,
         custom_short_price=payload.custom_short_price,
+        custom_gold_price=payload.custom_gold_price,
         custom_cash_etf_price=payload.custom_cash_etf_price,
         override_target_short_pct=payload.override_target_short_pct,
     )
@@ -159,11 +169,14 @@ def calculate_too_busy_rebalance_ticket(payload: TooBusyRebalanceRequest, respon
 def get_too_busy_backtest(
     response: Response,
     horizon: str = Query(default="16Y_POST_2010"),
+    strategy_profile: Optional[str] = Query(default=None),
     strategy_mode: str = Query(default="TOO_BUSY_LONG_ONLY"),
     vol_throttle_mode: str = Query(default="OFF"),
     profit_lock_mode: str = Query(default="OFF"),
     hysteresis_pct: float = Query(default=10.0),
     initial_capital: float = Query(default=10000.0),
+    cad_unhedged: bool = Query(default=False),
+    min_hold_days: Optional[int] = Query(default=None),
     lang: str = Query(default="en"),
     use_live: bool = Query(default=True),
     force_refresh: bool = Query(default=False),
@@ -172,11 +185,14 @@ def get_too_busy_backtest(
     response.headers["Cache-Control"] = "no-store"
     return TooBusyEngine.run_backtest(
         horizon=horizon,
+        strategy_profile=strategy_profile,
         strategy_mode=strategy_mode,
         vol_throttle_mode=vol_throttle_mode,
         profit_lock_mode=profit_lock_mode,
         hysteresis_pct=hysteresis_pct,
         initial_capital=initial_capital,
+        cad_unhedged=cad_unhedged,
+        min_hold_days=min_hold_days,
         lang=lang,
         use_live=use_live,
         force_refresh=force_refresh,
