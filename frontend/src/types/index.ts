@@ -1982,3 +1982,127 @@ export interface PreMarketScorecardResponse {
   summary: PreMarketScorecardSummary;
   snapshots: PreMarketScorecardRow[];
 }
+
+// PL-751: Closed-Loop TFSA Execution Ledger, CRA Counter & Family Risk Budget
+export type LedgerAccountBucket = 'TFSA_SELF' | 'TFSA_SPOUSE' | 'RRSP';
+
+export interface TradeExecutionLogItem {
+  id: number;
+  trade_date: string;
+  account_bucket: LedgerAccountBucket | string;
+  symbol: string;
+  action: 'BUY' | 'SELL' | string;
+  shares: number;
+  fill_price: number;
+  currency: 'CAD' | 'USD' | string;
+  fx_rate_cad: number;
+  commission_cad: number;
+  notional_cad: number;
+  strategy_profile: QuantStrategyProfile | string;
+  followed_model: boolean;
+  override_reason?: string | null;
+  created_at?: string | null;
+}
+
+export interface CreateExecutionPayload {
+  trade_date?: string;
+  account_bucket: LedgerAccountBucket;
+  symbol: string;
+  action: 'BUY' | 'SELL';
+  shares: number;
+  fill_price: number;
+  currency?: 'CAD' | 'USD';
+  fx_rate_cad?: number;
+  commission_cad?: number;
+  strategy_profile?: QuantStrategyProfile;
+  followed_model: boolean;
+  override_reason?: string | null;
+}
+
+export interface LedgerAttributionResponse {
+  year: number;
+  account_bucket: string;
+  initial_capital_cad: number;
+  current_cad_nav: number;
+  cash_cad: number;
+  holdings_value_cad: number;
+  total_realized_pnl_cad: number;
+  total_unrealized_pnl_cad: number;
+  total_commissions_cad: number;
+  cra_tfsa_counter: {
+    year: number;
+    tfsa_trade_count_ytd: number;
+    tfsa_self_ytd: number;
+    tfsa_spouse_ytd: number;
+    rrsp_ytd: number;
+    zone: 'GREEN' | 'CAUTION' | 'HIGH_CHURN_WARNING' | string;
+    soft_green_max: number;
+    caution_max: number;
+    label_en: string;
+    label_zh: string;
+  };
+  behavioral_attribution: {
+    followed_trades: number;
+    override_trades: number;
+    model_followed_pnl_cad: number;
+    override_pnl_cad: number;
+    override_alpha_cad: number;
+  };
+  open_positions: Array<{
+    account_bucket: string;
+    symbol: string;
+    shares: number;
+    avg_cost_cad: number;
+    mark_price_cad: number;
+    market_value_cad: number;
+    unrealized_pnl_cad: number;
+  }>;
+  monthly_retro: Array<{
+    month: string;
+    trade_count: number;
+    tfsa_trades: number;
+    followed_count: number;
+    override_count: number;
+    gross_turnover_cad: number;
+    commissions_cad: number;
+    realized_pnl_cad: number;
+  }>;
+  equity_curve: Array<{
+    date: string;
+    real_cad_nav: number;
+    model_cad_nav: number;
+  }>;
+}
+
+export interface UnifiedRiskBudgetResponse {
+  strategy_profile: string;
+  total_portfolio_cad: number;
+  index_sleeve_cad: number;
+  index_target_long_pct: number;
+  index_leverage: number;
+  satellite_total_cad: number;
+  satellite_weight_pct: number;
+  satellite_cap_pct: number;
+  single_stock_cap_pct: number;
+  effective_ndx_beta: number;
+  index_beta_contribution: number;
+  satellite_beta_contribution: number;
+  beta_cap: number;
+  projected_1_5sigma_pct: number;
+  projected_1_5sigma_cad: number;
+  rvol_ndx_10_pct: number;
+  is_barbell_compliant: boolean;
+  single_stock_breaches: Array<{ symbol: string; weight_pct: number; cap_pct: number }>;
+  satellite_cap_breached: boolean;
+  beta_cap_breached: boolean;
+  breaches: Array<{ code: string; message_en: string; message_zh: string }>;
+  satellites: Array<{
+    symbol: string;
+    company_name: string;
+    shares: number;
+    value_cad: number;
+    weight_pct: number;
+    beta_vs_ndx: number;
+    breaches_4pct_cap: boolean;
+  }>;
+}

@@ -38,7 +38,7 @@ from backend.database import init_db, engine
 from backend.models.db_models import RecommendationSnapshotDB
 from backend.routers import (
     macro, stock, debate, watchlist, alerts, portfolio, backtest,
-    push_alerts, valuation_settings, news_portfolio, too_busy, pre_market, events,
+    push_alerts, valuation_settings, news_portfolio, too_busy, pre_market, events, execution_ledger,
 )
 
 # Configure logging format for production and development debugging
@@ -172,6 +172,7 @@ app.include_router(news_portfolio.router)
 app.include_router(too_busy.router)
 app.include_router(pre_market.router)
 app.include_router(events.router)
+app.include_router(execution_ledger.router)
 
 
 @app.get("/api/health")

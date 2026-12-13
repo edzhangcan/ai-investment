@@ -177,3 +177,21 @@ class PreMarketSnapshotDB(SQLModel, table=True):
     realized_move_pct: Optional[float] = Field(default=None)
     scored_at: Optional[datetime] = Field(default=None)
     created_at: datetime = Field(default_factory=get_utc_now)
+
+
+class TradeExecutionLogDB(SQLModel, table=True):
+    __tablename__ = "trade_execution_logs"
+    id: Optional[int] = Field(default=None, primary_key=True)
+    trade_date: str = Field(index=True)
+    account_bucket: str = Field(default="TFSA_SELF", index=True)  # "TFSA_SELF" | "TFSA_SPOUSE" | "RRSP"
+    symbol: str = Field(index=True)
+    action: str = Field(default="BUY")  # "BUY" | "SELL"
+    shares: float
+    fill_price: float
+    currency: str = Field(default="CAD")  # "CAD" | "USD"
+    fx_rate_cad: float = Field(default=1.0)
+    commission_cad: float = Field(default=0.0)
+    strategy_profile: str = Field(default="PRISM_SHIELD_2X")
+    followed_model: bool = Field(default=True)
+    override_reason: Optional[str] = Field(default=None)
+    created_at: datetime = Field(default_factory=get_utc_now)

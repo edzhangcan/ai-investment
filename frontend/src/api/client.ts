@@ -3,6 +3,10 @@ import {
   MacroData,
   MacroDashboardResponse,
   MacroQuantRegimeResponse,
+  TradeExecutionLogItem,
+  CreateExecutionPayload,
+  LedgerAttributionResponse,
+  UnifiedRiskBudgetResponse,
   RefreshRecommendationsResponse,
   SecFilingsResponse,
   DebateData,
@@ -573,5 +577,87 @@ export async function scorePreMarketSnapshotsApi(
     url,
     { ...jsonPostInit({}, signal), cache: 'no-store' },
     'Score Pre-Market snapshots failed'
+  );
+}
+
+export async function fetchLedgerExecutionsApi(
+  accountBucket: string = 'ALL',
+  signal?: AbortSignal
+): Promise<{ count: number; items: TradeExecutionLogItem[] }> {
+  const q = accountBucket && accountBucket !== 'ALL' ? `?account_bucket=${encodeURIComponent(accountBucket)}` : '';
+  const url = `${getApiBaseUrl()}/api/ledger/executions${q}`;
+  return requestJson<{ count: number; items: TradeExecutionLogItem[] }>(
+    url,
+    { signal, cache: 'no-store' },
+    'Fetch execution logs failed'
+  );
+}
+
+export async function createLedgerExecutionApi(
+  payload: CreateExecutionPayload,
+  signal?: AbortSignal
+): Promise<{ status: string; item: TradeExecutionLogItem }> {
+  const url = `${getApiBaseUrl()}/api/ledger/executions`;
+  return requestJson<{ status: string; item: TradeExecutionLogItem }>(
+    url,
+    jsonPostInit(payload, signal),
+    'Log trade execution failed'
+  );
+}
+
+export async function deleteLedgerExecutionApi(
+  logId: number,
+  signal?: AbortSignal
+): Promise<{ status: string; deleted_id: number }> {
+  const url = `${getApiBaseUrl()}/api/ledger/executions/${logId}`;
+  return requestJson<{ status: string; deleted_id: number }>(
+    url,
+    { method: 'DELETE', signal },
+    'Delete execution log failed'
+  );
+}
+
+export async function importLedgerCsvApi(
+  csvText: string,
+  defaultAccountBucket: string = 'TFSA_SELF',
+  signal?: AbortSignal
+): Promise<{ status: string; inserted_count: number; skipped_count: number; errors: string[] }> {
+  const url = `${getApiBaseUrl()}/api/ledger/import-csv`;
+  return requestJson<{ status: string; inserted_count: number; skipped_count: number; errors: string[] }>(
+    url,
+    jsonPostInit({ csv_text: csvText, default_account_bucket: defaultAccountBucket }, signal),
+    'Import CSV executions failed'
+  );
+}
+
+export async function fetchLedgerAttributionApi(
+  accountBucket: string = 'ALL',
+  initialCapitalCad: number = 25000,
+  signal?: AbortSignal
+): Promise<LedgerAttributionResponse> {
+  const url = `${getApiBaseUrl()}/api/ledger/attribution?account_bucket=${encodeURIComponent(accountBucket)}&initial_capital_cad=${initialCapitalCad}`;
+  return requestJson<LedgerAttributionResponse>(url, { signal, cache: 'no-store' }, 'Fetch ledger attribution failed');
+}
+
+export async function fetchUnifiedRiskBudgetApi(
+  strategyProfile: string = 'PRISM_SHIELD_2X',
+  indexEquityCad: number = 25000,
+  signal?: AbortSignal
+): Promise<UnifiedRiskBudgetResponse> {
+  const url = `${getApiBaseUrl()}/api/ledger/risk-budget?strategy_profile=${encodeURIComponent(strategyProfile)}&index_equity_cad=${indexEquityCad}`;
+  return requestJson<UnifiedRiskBudgetResponse>(url, { signal, cache: 'no-store' }, 'Fetch family risk budget failed');
+}
+
+export async function checkBarbellRiskAlertApi(
+  strategyProfile: string = 'PRISM_SHIELD_2X',
+  indexEquityCad: number = 25000,
+  lang: string = 'en',
+  signal?: AbortSignal
+): Promise<{ status: string; dispatched: boolean; budget: UnifiedRiskBudgetResponse }> {
+  const url = `${getApiBaseUrl()}/api/ledger/risk-budget/check-alert`;
+  return requestJson<{ status: string; dispatched: boolean; budget: UnifiedRiskBudgetResponse }>(
+    url,
+    jsonPostInit({ strategy_profile: strategyProfile, index_equity_cad: indexEquityCad, lang, use_live: true }, signal),
+    'Check barbell risk alert failed'
   );
 }

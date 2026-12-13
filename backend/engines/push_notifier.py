@@ -784,5 +784,50 @@ class DiscordNotifier:
         )
 
 
+    @classmethod
+    def send_portfolio_risk_alert(
+        cls,
+        webhook_url: str,
+        budget: Dict[str, Any],
+        lang: str = "en",
+    ) -> Dict[str, Any]:
+        """Dispatches Unified Family Barbell & Effective Beta Risk Guardrail breach alert."""
+        breaches = budget.get("breaches") or []
+        if not breaches:
+            return {"status": "skipped", "success": True, "skipped": True}
+
+        lines = [f"• {b.get('message_zh' if lang == 'zh' else 'message_en', '')}" for b in breaches[:5]]
+        title = (
+            f"🚨 家族组合杠铃风控超限预警 ({len(breaches)} 项)"
+            if lang == "zh"
+            else f"🚨 Family Barbell & Beta Guardrail Breach ({len(breaches)})"
+        )
+        fields = [
+            {
+                "name": "有效纳指 Beta" if lang == "zh" else "Effective ^NDX Beta",
+                "value": f"`{budget.get('effective_ndx_beta', 0)}x` (Cap `{budget.get('beta_cap', 2.0)}x`)",
+                "inline": True,
+            },
+            {
+                "name": "卫星个股总占比" if lang == "zh" else "Satellite Share",
+                "value": f"`{budget.get('satellite_weight_pct', 0)}%` (Cap `{budget.get('satellite_cap_pct', 20)}%`)",
+                "inline": True,
+            },
+            {
+                "name": "1.5σ 日波动预算" if lang == "zh" else "1.5σ Daily CAD Risk",
+                "value": f"`${budget.get('projected_1_5sigma_cad', 0):,.2f}` (`{budget.get('projected_1_5sigma_pct', 0)}%`)",
+                "inline": True,
+            },
+        ]
+        return cls.send_discord_alert(
+            webhook_url=webhook_url,
+            title=title,
+            description="\n".join(lines),
+            color=cls.DISCORD_COLOR_DANGER_ZONE,
+            fields=fields,
+            footer_text="Prism Loop • Unified Family Barbell Risk Guardrail",
+        )
+
+
 # Backward Compatibility Alias
 PushNotifier = DiscordNotifier
