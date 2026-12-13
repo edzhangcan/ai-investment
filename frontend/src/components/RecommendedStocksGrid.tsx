@@ -17,6 +17,7 @@ interface RecommendedStocksGridProps {
   onBackToMacro?: () => void;
   selectedCountry?: 'US' | 'CA';
   onSelectCountry?: (country: 'US' | 'CA') => void;
+  defaultZoneFilter?: string;
 }
 
 export const RecommendedStocksGrid: React.FC<RecommendedStocksGridProps> = ({
@@ -29,10 +30,11 @@ export const RecommendedStocksGrid: React.FC<RecommendedStocksGridProps> = ({
   onBackToMacro,
   selectedCountry,
   onSelectCountry,
+  defaultZoneFilter = 'ALL',
 }) => {
   const { t, language } = useLanguage();
   const [activeCategory, setActiveCategory] = useState<'SECTOR' | 'OVERALL' | 'GOLD'>('SECTOR');
-  const [activeZoneFilter, setActiveZoneFilter] = useState<string>('ALL');
+  const [activeZoneFilter, setActiveZoneFilter] = useState<string>(defaultZoneFilter);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [currentPage, setCurrentPage] = useState<number>(1);
 
@@ -67,6 +69,7 @@ export const RecommendedStocksGrid: React.FC<RecommendedStocksGridProps> = ({
   const zoneCounts = useMemo(() => {
     const counts: Record<string, number> = {
       ALL: activePool.length,
+      SNIPER: 0,
       IN_BUY_ZONE: 0,
       LEFT_SIDE_WATCH: 0,
       PULLBACK_WATCH: 0,
@@ -76,6 +79,7 @@ export const RecommendedStocksGrid: React.FC<RecommendedStocksGridProps> = ({
       LEFT_SIDE: 0,
     };
     activePool.forEach((r) => {
+      if (r.action_status === 'IN_BUY_ZONE' || r.batting_zone === 'RIGHT_SIDE') counts.SNIPER += 1;
       if (r.batting_zone === 'RIGHT_SIDE') counts.RIGHT_SIDE += 1;
       if (r.batting_zone === 'LEFT_SIDE') counts.LEFT_SIDE += 1;
       const status = r.action_status;
@@ -89,6 +93,11 @@ export const RecommendedStocksGrid: React.FC<RecommendedStocksGridProps> = ({
   // Standard filter options list (order: ALL, specific action statuses, then high-level zones)
   const filterOptions = useMemo(() => {
     const list: { key: string; label: string; count: number }[] = [
+      {
+        key: 'SNIPER',
+        label: language === 'zh' ? '买点 + 右侧狙击' : 'Sniper (Buy Zone + Right Side)',
+        count: zoneCounts.SNIPER || 0,
+      },
       {
         key: 'ALL',
         label: language === 'zh' ? '全部' : 'All',
@@ -148,6 +157,14 @@ export const RecommendedStocksGrid: React.FC<RecommendedStocksGridProps> = ({
 
   const filteredPool = useMemo(() => {
     if (activeZoneFilter === 'ALL') return activePool;
+    if (activeZoneFilter === 'SNIPER') {
+      const exact = activePool.filter(
+        (r) => r.action_status === 'IN_BUY_ZONE' && r.batting_zone === 'RIGHT_SIDE'
+      );
+      return exact.length > 0
+        ? exact
+        : activePool.filter((r) => r.action_status === 'IN_BUY_ZONE' || r.batting_zone === 'RIGHT_SIDE');
+    }
     if (activeZoneFilter === 'RIGHT_SIDE') {
       return activePool.filter((r) => r.batting_zone === 'RIGHT_SIDE');
     }
