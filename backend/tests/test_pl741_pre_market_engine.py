@@ -305,4 +305,4 @@ def test_tc_741_09_zero_llm_and_bilingual_integrity():
         assert br["daily_thesis"]["bias_en"] and br["daily_thesis"]["bias_zh"]
         assert len(br["global_markets"]["asia"]) == 6
         assert len(br["global_markets"]["europe"]) == 4
-        assert len(br["global_markets"]["cross_assets"]) == 11
+        assert len(br["global_markets"]["cross_assets"]) == 13

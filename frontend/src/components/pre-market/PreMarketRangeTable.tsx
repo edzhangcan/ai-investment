@@ -24,6 +24,7 @@ const getStatusBadgeClass = (flag: string): string => {
     case 'GAP_DOWN_SHOCK':
       return 'prism-badge-negative';
     case 'EARNINGS_HOT_ZONE':
+    case 'EARNINGS_APPROACHING':
     case 'CHASE_TRAP':
       return 'prism-badge-warning';
     case 'PROFIT_TARGET_TEST':

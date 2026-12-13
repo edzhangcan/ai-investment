@@ -997,6 +997,7 @@ export interface TooBusyRiskHardeningInfo {
   is_triggered: boolean;
   buffer_250d_triggered: boolean;
   rvol_cap_triggered: boolean;
+  vxn_stress_cap_triggered?: boolean;
   rvol_10_pct?: number | null;
   rvol_cap_pct?: number | null;
   pre_hardening_long_pct: number;
@@ -1324,6 +1325,13 @@ export interface TooBusyRegimeResponse {
     sma_20: number;
     sma_50: number;
     sma_250: number;
+    sma_50_slope_5d_pct?: number;
+    high_250d?: number;
+    drawdown_250d_pct?: number;
+    is_fast_death_cross?: boolean;
+    trend_cross_state?: 'GOLDEN_INTACT' | 'LATE_BULL_BREAKDOWN' | 'GOLDEN_SHAKEOUT' | 'EARLY_RECOVERY' | 'DEATH_CROSS' | string;
+    trend_cross_label_en?: string;
+    trend_cross_label_zh?: string;
     ext_50_pct: number;
     ext_250_pct: number;
     roc_1_pct: number;
@@ -1682,6 +1690,7 @@ export interface PreMarketAssetRange {
   status_flag:
     | 'FLOOR_THREAT'
     | 'EARNINGS_HOT_ZONE'
+    | 'EARNINGS_APPROACHING'
     | 'CHASE_TRAP'
     | 'GAP_DOWN_SHOCK'
     | 'PROFIT_TARGET_TEST'

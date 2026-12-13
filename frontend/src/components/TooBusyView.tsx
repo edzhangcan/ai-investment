@@ -453,7 +453,9 @@ export const TooBusyView: React.FC = () => {
               <div className="w-full px-3.5 py-2.5 rounded-[4px] border border-brand-border bg-surface-subtle text-xs flex flex-wrap items-center gap-2 text-content-primary">
                 <BilingualHoverCard termKey="Inverse_Vol_Cap_50D">
                   <span className="prism-badge-warning font-mono cursor-help">
-                    {regimeData.risk_hardening.buffer_250d_triggered && regimeData.risk_hardening.rvol_cap_triggered
+                    {regimeData.risk_hardening.vxn_stress_cap_triggered
+                      ? (isZh ? '50日线下极端隐含波动率硬封顶' : 'EXTREME IV STRESS CAP (<=20%)')
+                      : regimeData.risk_hardening.buffer_250d_triggered && regimeData.risk_hardening.rvol_cap_triggered
                       ? (isZh ? '250日确认缓冲 + 高波降仓' : '250D CONFIRM BUFFER + RVol_10 INVERSE-VOL CAP')
                       : regimeData.risk_hardening.buffer_250d_triggered
                       ? (isZh ? '250日突破两日确认缓冲' : '250D CONFIRM BUFFER')
@@ -486,6 +488,40 @@ export const TooBusyView: React.FC = () => {
                 <span>{isZh ? regimeData.vol_throttle.note_zh : regimeData.vol_throttle.note_en}</span>
               </div>
             )}
+            {regimeData.vol_throttle?.mode === 'OFF' &&
+              ((regimeData.features.vxn_level ?? 0) >= 28 || (regimeData.features.vix_level ?? 0) >= 25) && (
+                <div className="w-full px-3.5 py-2.5 rounded-[4px] border border-warning-border bg-warning-bg text-xs flex flex-wrap items-center justify-between gap-2 text-content-primary">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="prism-badge-warning font-mono">
+                      {isZh ? '高波动预警 · 限仓未开启' : 'HIGH VOL STRESS · THROTTLE OFF'}
+                    </span>
+                    <span className="font-mono font-semibold text-brand-text">
+                      ^VXN {regimeData.features.vxn_level?.toFixed(1) ?? '—'} · ^VIX {regimeData.features.vix_level?.toFixed(1) ?? '—'}
+                    </span>
+                    <span>
+                      {isZh
+                        ? '当前隐含波动率处于高压区，建议开启高波动态限仓防范 3x 杠杆剧震回撤。'
+                        : 'Implied volatility is in stress territory — enable Vol Throttle to cap 3x leverage swings.'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 font-mono shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setVolThrottleMode('CAP_60')}
+                      className="px-2.5 py-1 rounded-[4px] border border-border-ink bg-surface hover:bg-surface-hover text-content-primary font-medium cursor-pointer transition-colors"
+                    >
+                      {isZh ? '开启 ≤60%' : 'Enable ≤60%'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVolThrottleMode('CAP_50')}
+                      className="px-2.5 py-1 rounded-[4px] bg-brand text-white font-medium cursor-pointer transition-opacity hover:opacity-90"
+                    >
+                      {isZh ? '开启 ≤50%' : 'Enable ≤50%'}
+                    </button>
+                  </div>
+                </div>
+              )}
             {regimeData.profit_lock && regimeData.profit_lock.mode !== 'OFF' && (
               <div className={`w-full px-3.5 py-2.5 rounded-[4px] border text-xs flex flex-wrap items-center gap-2 text-content-primary ${
                 regimeData.profit_lock.is_triggered
