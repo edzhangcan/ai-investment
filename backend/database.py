@@ -115,6 +115,10 @@ def ensure_schema_migrations(target_engine: Optional[Any] = None) -> None:
         ("push_alert_configs", "last_premarket_dispatch_date", "TEXT"),
         ("push_alert_configs", "active_strategy_profile", "TEXT DEFAULT 'PRISM_SHIELD_2X'"),
         ("pre_market_snapshots", "scored_at", "TIMESTAMP"),
+        ("trade_execution_logs", "commission_cad", "REAL DEFAULT 0.0"),
+        ("trade_execution_logs", "strategy_profile", "TEXT DEFAULT 'PRISM_SHIELD_2X'"),
+        ("trade_execution_logs", "followed_model", "INTEGER DEFAULT 1"),
+        ("trade_execution_logs", "override_reason", "TEXT"),
     ]
     with eng.begin() as conn:
         inspector = inspect(conn)

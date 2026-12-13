@@ -762,9 +762,23 @@ class PriceAlertEngine:
         """Runs both conditional watchlist evaluations and scheduled trigger evaluations."""
         conditional_results = await self.evaluate_watchlist_alerts(session)
         scheduled_results = self.evaluate_scheduled_triggers(session)
+        barbell_risk_res = None
+        try:
+            today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+            if self._last_scheduled_dispatch.get("barbell_risk") != today_str:
+                from backend.models.db_models import PushAlertConfigDB
+                from backend.services.execution_ledger_service import evaluate_and_dispatch_barbell_alert
+                cfg = session.exec(select(PushAlertConfigDB)).first()
+                prof = (getattr(cfg, "active_strategy_profile", None) or "PRISM_SHIELD_2X") if cfg else "PRISM_SHIELD_2X"
+                barbell_risk_res = evaluate_and_dispatch_barbell_alert(session, strategy_profile=prof, use_live=True)
+                if barbell_risk_res.get("status") == "breach_detected":
+                    self._last_scheduled_dispatch["barbell_risk"] = today_str
+        except Exception as rb_exc:
+            logger.debug(f"Barbell risk budget check skipped: {rb_exc}")
         return {
             "conditional_alerts": conditional_results,
-            "scheduled_alerts": scheduled_results
+            "scheduled_alerts": scheduled_results,
+            "barbell_risk_budget": barbell_risk_res,
         }
 
     @staticmethod

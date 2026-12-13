@@ -37,13 +37,16 @@ import {
   ValuationAlertSettings,
   PriceAlertHistoryItem,
   PortfolioNewsAnalysisResponse,
+  QuantStrategyProfile,
 } from '../types';
 import { BuyInHoldingModal } from './BuyInHoldingModal';
 import { SellOffHoldingModal } from './SellOffHoldingModal';
+import { ExecutionLedgerPanel } from './ExecutionLedgerPanel';
 
 export type WatchlistItem = StockTrackingItem;
 
 interface WatchlistAlertsViewProps {
+  activeStrategy?: QuantStrategyProfile;
   onSelectStock: (symbol: string) => void;
   onOpenSizing: (symbol: string) => void;
   onOpenDiscord: () => void;
@@ -58,6 +61,7 @@ interface WatchlistAlertsViewProps {
  * visual Distance-to-Buy-Zone bars, and inline per-ticker Buy/Sell target overrides.
  */
 export const WatchlistAlertsView: React.FC<WatchlistAlertsViewProps> = ({
+  activeStrategy,
   onSelectStock,
   onOpenSizing,
   onOpenDiscord,
@@ -68,7 +72,7 @@ export const WatchlistAlertsView: React.FC<WatchlistAlertsViewProps> = ({
   const { t, language } = useLanguage();
   const isZh = language === 'zh';
 
-  const [activeBucketTab, setActiveBucketTab] = useState<'HOLDINGS' | 'WATCHLIST' | 'DISCOVERY'>('HOLDINGS');
+  const [activeBucketTab, setActiveBucketTab] = useState<'HOLDINGS' | 'LEDGER' | 'WATCHLIST' | 'DISCOVERY'>('HOLDINGS');
   const [items, setItems] = useState<StockTrackingItem[]>([]);
   const [regularOpps, setRegularOpps] = useState<any[]>([]);
   const [alertHistory, setAlertHistory] = useState<PriceAlertHistoryItem[]>([]);
@@ -623,6 +627,18 @@ export const WatchlistAlertsView: React.FC<WatchlistAlertsViewProps> = ({
             </button>
             <button
               type="button"
+              onClick={() => setActiveBucketTab('LEDGER')}
+              className={`px-3.5 py-1.5 rounded-[4px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                activeBucketTab === 'LEDGER'
+                  ? 'bg-brand text-white'
+                  : 'bg-surface-subtle text-content-secondary hover:text-content-primary'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>{isZh ? 'TFSA 台账与风险预算' : 'Execution Ledger & CRA'}</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setActiveBucketTab('WATCHLIST')}
               className={`px-3.5 py-1.5 rounded-[4px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
                 activeBucketTab === 'WATCHLIST'
@@ -657,6 +673,14 @@ export const WatchlistAlertsView: React.FC<WatchlistAlertsViewProps> = ({
             <span>{isScanningAlerts ? t.checkingAlerts : t.checkAlertsNow}</span>
           </button>
         </div>
+
+        {/* TAB 0: CLOSED-LOOP TFSA EXECUTION LEDGER & FAMILY RISK BUDGET */}
+        {activeBucketTab === 'LEDGER' && (
+          <ExecutionLedgerPanel
+            activeStrategy={activeStrategy}
+            onSelectStock={onSelectStock}
+          />
+        )}
 
         {/* TAB A: ACTIVE HOLDINGS LEDGER */}
         {activeBucketTab === 'HOLDINGS' && (

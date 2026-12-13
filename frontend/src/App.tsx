@@ -493,6 +493,7 @@ export const App: React.FC = () => {
         {activeTab === 'portfolio' && (
           <Suspense fallback={<div className="prism-card p-8 text-center text-sm text-content-muted">Loading Portfolio &amp; Ledger...</div>}>
             <WatchlistAlertsView
+              activeStrategy={activeQuantStrategy}
               onSelectStock={handleSelectRecommendedStock}
               onOpenSizing={(sym) => handleOpenSizingForTicker(sym)}
               onOpenDiscord={() => setIsDiscordModalOpen(true)}
