@@ -68,16 +68,18 @@ CROSS_ASSET_SPECS: Tuple[Tuple[str, str, str, str], ...] = (
     ("RTY=F", "Russell 2000 Futures", "罗素2000期货", "FUTURES"),
     ("^VXN", "Nasdaq-100 IV (VXN)", "纳指波动率 VXN", "VOL"),
     ("^VIX", "S&P 500 IV (VIX)", "标普恐慌 VIX", "VOL"),
+    ("^VIX3M", "3-Month Vol (VIX3M)", "3月期波动率 VIX3M", "VOL"),
     ("^TNX", "US 10Y Yield", "美债10年收益率", "RATES"),
     ("DX-Y.NYB", "US Dollar Index (DXY)", "美元指数 DXY", "FX"),
     ("JPY=X", "USD / JPY", "美元兑日元", "FX"),
+    ("HYG", "High-Yield Credit (HYG)", "高收益信用债 HYG", "CREDIT"),
     ("CL=F", "WTI Crude Oil", "WTI 原油", "COMMODITY"),
     ("GC=F", "Gold Futures", "COMEX 黄金", "COMMODITY"),
     ("BTC-USD", "Bitcoin (24/7 Liquidity)", "比特币流动性", "CRYPTO"),
 )
 
 _HIGH_RISK_EVENT_PATTERN = re.compile(
-    r"(FOMC|Federal Funds|Interest Rate Decision|Rate Statement|CPI\b|Core CPI|Non-Farm|NFP|Payrolls|PCE Price)",
+    r"(FOMC|Federal Funds|Interest Rate Decision|Rate Statement|CPI\b|Core CPI|PPI\b|Core PPI|Non-Farm|NFP|Payrolls|PCE Price)",
     re.IGNORECASE,
 )
 
@@ -203,6 +205,18 @@ STATIC_TIER1_MACRO_EVENTS_2026_2027: Tuple[Tuple[str, str, str], ...] = (
     ("2027-10-14", "08:30", "US CPI m/m (Static Schedule)"),
     ("2027-11-10", "08:30", "US CPI m/m (Static Schedule)"),
     ("2027-12-10", "08:30", "US CPI m/m (Static Schedule)"),
+    ("2027-01-29", "08:30", "Core PCE Price Index (Static Schedule)"),
+    ("2027-02-26", "08:30", "Core PCE Price Index (Static Schedule)"),
+    ("2027-03-26", "08:30", "Core PCE Price Index (Static Schedule)"),
+    ("2027-04-30", "08:30", "Core PCE Price Index (Static Schedule)"),
+    ("2027-05-28", "08:30", "Core PCE Price Index (Static Schedule)"),
+    ("2027-06-25", "08:30", "Core PCE Price Index (Static Schedule)"),
+    ("2027-07-30", "08:30", "Core PCE Price Index (Static Schedule)"),
+    ("2027-08-27", "08:30", "Core PCE Price Index (Static Schedule)"),
+    ("2027-09-24", "08:30", "Core PCE Price Index (Static Schedule)"),
+    ("2027-10-29", "08:30", "Core PCE Price Index (Static Schedule)"),
+    ("2027-11-24", "08:30", "Core PCE Price Index (Static Schedule)"),
+    ("2027-12-23", "08:30", "Core PCE Price Index (Static Schedule)"),
 )
 
 
@@ -246,9 +260,11 @@ class PreMarketEngine:
         "RTY=F": (2415.0, 2404.0),
         "^VXN": (20.8, 21.3),
         "^VIX": (14.6, 15.0),
+        "^VIX3M": (17.2, 17.5),
         "^TNX": (4.24, 4.26),
-        "DX-Y.NYB": (106.10, 106.30),
+        "DX-Y.NYB": (103.10, 103.30),
         "JPY=X": (151.40, 151.10),
+        "HYG": (79.40, 79.35),
         "CL=F": (69.50, 69.20),
         "GC=F": (2680.0, 2668.0),
         "BTC-USD": (96400.0, 95200.0),
@@ -818,7 +834,10 @@ class PreMarketEngine:
         f2_score = _clamp(50.0 + global_avg * 22.0 + (global_breadth - 0.50) * 20.0)
 
         vxn_px = float(futures_quotes.get("^VXN", {}).get("price") or 20.0)
+        vix_px = float(futures_quotes.get("^VIX", {}).get("price") or 0.0)
+        vix3m_px = float(futures_quotes.get("^VIX3M", {}).get("price") or 0.0)
         vix_chg = float(futures_quotes.get("^VIX", {}).get("change_pct") or 0.0)
+        vix_term_ratio = round(vix_px / vix3m_px, 3) if (vix_px > 0 and vix3m_px > 0) else None
         if vxn_px < 18.0:
             vxn_base = 78.0
         elif vxn_px < 24.0:
@@ -830,23 +849,38 @@ class PreMarketEngine:
         else:
             vxn_base = 12.0
         vol_adj = max(-20.0, min(20.0, -vix_chg * 2.5))
+        if vix_term_ratio is not None and vix_term_ratio >= 1.0:
+            vol_adj -= 10.0  # VIX backwardation (acute near-term panic)
         f3_score = _clamp(vxn_base + vol_adj)
 
+        tnx_px = float(futures_quotes.get("^TNX", {}).get("price") or 0.0)
         tnx_chg = float(futures_quotes.get("^TNX", {}).get("change_pct") or 0.0)
+        dxy_px = float(futures_quotes.get("DX-Y.NYB", {}).get("price") or 0.0)
         dxy_chg = float(futures_quotes.get("DX-Y.NYB", {}).get("change_pct") or 0.0)
         jpy_chg = float(futures_quotes.get("JPY=X", {}).get("change_pct") or 0.0)
+        hyg_chg = float(futures_quotes.get("HYG", {}).get("change_pct") or 0.0)
         btc_chg = float(futures_quotes.get("BTC-USD", {}).get("change_pct") or 0.0)
         f4 = 50.0
         if tnx_chg >= 1.5:
             f4 -= 12.0
         elif tnx_chg <= -1.5:
             f4 += 8.0
+        if tnx_px >= 5.0:
+            f4 -= 12.0
+        elif tnx_px >= 4.75:
+            f4 -= 8.0
         if dxy_chg >= 0.5:
             f4 -= 8.0
         elif dxy_chg <= -0.5:
             f4 += 6.0
+        if dxy_px >= 105.0:
+            f4 -= 6.0
         if jpy_chg <= -0.8:  # Yen strengthening sharply = carry trade unwind stress
             f4 -= 14.0
+        if hyg_chg <= -0.45:  # High-yield credit risk-off confirmation
+            f4 -= 8.0
+        elif hyg_chg >= 0.45:
+            f4 += 4.0
         if btc_chg >= 2.5:
             f4 += 7.0
         elif btc_chg <= -2.5:
@@ -904,19 +938,33 @@ class PreMarketEngine:
                 "key": "volatility_regime",
                 "weight_pct": 20,
                 "score": f3_score,
-                "label_en": "Implied Vol Stress (^VXN / ^VIX)",
-                "label_zh": "隐含波动率压力 (^VXN / ^VIX)",
-                "summary_en": f"^VXN {vxn_px:.2f} · ^VIX overnight Δ {vix_chg:+.2f}%",
-                "summary_zh": f"纳指波动率 ^VXN {vxn_px:.2f} · VIX 隔夜变化 {vix_chg:+.2f}%",
+                "label_en": "Implied Vol & Term Structure (^VXN / ^VIX)",
+                "label_zh": "隐含波动率与期限结构 (^VXN / ^VIX)",
+                "summary_en": (
+                    f"^VXN {vxn_px:.2f} · ^VIX Δ {vix_chg:+.2f}%"
+                    + (f" · VIX/VIX3M {vix_term_ratio:.2f}{' (BACKWARDATION)' if vix_term_ratio >= 1.0 else ''}" if vix_term_ratio is not None else "")
+                ),
+                "summary_zh": (
+                    f"纳指波动率 ^VXN {vxn_px:.2f} · VIX 变化 {vix_chg:+.2f}%"
+                    + (f" · VIX/VIX3M {vix_term_ratio:.2f}{'（倒挂恐慌）' if vix_term_ratio >= 1.0 else ''}" if vix_term_ratio is not None else "")
+                ),
             },
             {
                 "key": "cross_asset_pulse",
                 "weight_pct": 15,
                 "score": f4_score,
-                "label_en": "Yields, Dollar & Yen Carry Liquidity",
-                "label_zh": "美债利率、美元与日元套息流动性",
-                "summary_en": f"10Y Δ {tnx_chg:+.2f}% · DXY {dxy_chg:+.2f}% · USD/JPY {jpy_chg:+.2f}% · BTC {btc_chg:+.2f}%",
-                "summary_zh": f"10Y美债 {tnx_chg:+.2f}% · 美元 {dxy_chg:+.2f}% · 日元 {jpy_chg:+.2f}% · BTC {btc_chg:+.2f}%",
+                "label_en": "Yields, Dollar, Credit & Liquidity",
+                "label_zh": "美债利率、美元、信用债与流动性",
+                "summary_en": (
+                    f"10Y {f'{tnx_px:.2f}% ' if tnx_px > 0 else ''}({tnx_chg:+.2f}%) · "
+                    f"DXY {f'{dxy_px:.1f} ' if dxy_px > 0 else ''}({dxy_chg:+.2f}%) · "
+                    f"HYG {hyg_chg:+.2f}% · BTC {btc_chg:+.2f}%"
+                ),
+                "summary_zh": (
+                    f"10Y美债 {f'{tnx_px:.2f}% ' if tnx_px > 0 else ''}({tnx_chg:+.2f}%) · "
+                    f"美元 {f'{dxy_px:.1f} ' if dxy_px > 0 else ''}({dxy_chg:+.2f}%) · "
+                    f"高收益债 HYG {hyg_chg:+.2f}% · BTC {btc_chg:+.2f}%"
+                ),
             },
             {
                 "key": "catalyst_risk",
@@ -1036,52 +1084,89 @@ class PreMarketEngine:
                     is_live = True
                     last_bar_date = bars_5m[-1]["dt_et"].date()
                     today_et_date = now_et.date()
-                    # Regular close prior to overnight window: last bar with 09:30 <= t < 16:00 on previous trading day
-                    reg_bars = [
-                        b for b in bars_5m
-                        if (b["dt_et"].hour > 9 or (b["dt_et"].hour == 9 and b["dt_et"].minute >= 30))
-                        and b["dt_et"].hour < 16
-                        and b["dt_et"].date() < today_et_date
-                    ]
-                    if reg_bars:
-                        prior_close = round(reg_bars[-1]["close"], 2)
-                        last_reg_date = reg_bars[-1]["dt_et"].date()
-                    else:
-                        last_reg_date = last_bar_date - datetime.timedelta(days=1)
-
-                    ah_bars = [
-                        b for b in bars_5m
-                        if b["dt_et"].date() == last_reg_date and 16 <= b["dt_et"].hour < 20
-                    ]
-                    if ah_bars:
-                        after_hours_px = round(ah_bars[-1]["close"], 2)
-
-                    overnight_bars = [
-                        b for b in bars_5m
-                        if (b["dt_et"].date() == last_reg_date and b["dt_et"].hour >= 21)
-                        or (b["dt_et"].date() == today_et_date and b["dt_et"].hour < 4)
-                    ]
-                    if overnight_bars:
-                        overnight_23_5_px = round(overnight_bars[-1]["close"], 2)
-
-                    pm_bars = [
+                    now_hhmm = now_et.hour * 100 + now_et.minute
+                    is_post_close_rollover = bool(
+                        now_et.weekday() < 5
+                        and not is_us_market_holiday(today_et_date)
+                        and now_hhmm >= 1600
+                    )
+                    today_reg_bars = [
                         b for b in bars_5m
                         if b["dt_et"].date() == today_et_date
-                        and (
-                            (4 <= b["dt_et"].hour < 9)
-                            or (b["dt_et"].hour == 9 and b["dt_et"].minute < 30)
-                        )
+                        and (b["dt_et"].hour > 9 or (b["dt_et"].hour == 9 and b["dt_et"].minute >= 30))
+                        and b["dt_et"].hour < 16
                     ]
-                    if pm_bars:
-                        pre_market_px = round(pm_bars[-1]["close"], 2)
-                        pm_high = round(max(b["high"] for b in pm_bars), 2)
-                        pm_low = round(min(b["low"] for b in pm_bars), 2)
-                    elif overnight_bars:
-                        pm_high = round(max(b["high"] for b in overnight_bars), 2)
-                        pm_low = round(min(b["low"] for b in overnight_bars), 2)
-                    elif ah_bars:
-                        pm_high = round(max(b["high"] for b in ah_bars), 2)
-                        pm_low = round(min(b["low"] for b in ah_bars), 2)
+
+                    if is_post_close_rollover and today_reg_bars:
+                        # After 16:00 ET on a trading day, roll anchor forward to TODAY's official cash close
+                        # and track today's live 16:00-20:00 after-hours / 21:00+ overnight tape (not morning pre-market).
+                        prior_close = round(today_reg_bars[-1]["close"], 2)
+                        last_reg_date = today_et_date
+                        ah_bars = [
+                            b for b in bars_5m
+                            if b["dt_et"].date() == today_et_date and 16 <= b["dt_et"].hour < 20
+                        ]
+                        if ah_bars:
+                            after_hours_px = round(ah_bars[-1]["close"], 2)
+                        overnight_bars = [
+                            b for b in bars_5m
+                            if b["dt_et"].date() == today_et_date and b["dt_et"].hour >= 21
+                        ]
+                        if overnight_bars:
+                            overnight_23_5_px = round(overnight_bars[-1]["close"], 2)
+                        if overnight_bars:
+                            pm_high = round(max(b["high"] for b in overnight_bars), 2)
+                            pm_low = round(min(b["low"] for b in overnight_bars), 2)
+                        elif ah_bars:
+                            pm_high = round(max(b["high"] for b in ah_bars), 2)
+                            pm_low = round(min(b["low"] for b in ah_bars), 2)
+                    else:
+                        # Regular close prior to overnight window: last bar with 09:30 <= t < 16:00 on previous trading day
+                        reg_bars = [
+                            b for b in bars_5m
+                            if (b["dt_et"].hour > 9 or (b["dt_et"].hour == 9 and b["dt_et"].minute >= 30))
+                            and b["dt_et"].hour < 16
+                            and b["dt_et"].date() < today_et_date
+                        ]
+                        if reg_bars:
+                            prior_close = round(reg_bars[-1]["close"], 2)
+                            last_reg_date = reg_bars[-1]["dt_et"].date()
+                        else:
+                            last_reg_date = last_bar_date - datetime.timedelta(days=1)
+
+                        ah_bars = [
+                            b for b in bars_5m
+                            if b["dt_et"].date() == last_reg_date and 16 <= b["dt_et"].hour < 20
+                        ]
+                        if ah_bars:
+                            after_hours_px = round(ah_bars[-1]["close"], 2)
+
+                        overnight_bars = [
+                            b for b in bars_5m
+                            if (b["dt_et"].date() == last_reg_date and b["dt_et"].hour >= 21)
+                            or (b["dt_et"].date() == today_et_date and b["dt_et"].hour < 4)
+                        ]
+                        if overnight_bars:
+                            overnight_23_5_px = round(overnight_bars[-1]["close"], 2)
+
+                        pm_bars = [
+                            b for b in bars_5m
+                            if b["dt_et"].date() == today_et_date
+                            and (
+                                (4 <= b["dt_et"].hour < 9)
+                                or (b["dt_et"].hour == 9 and b["dt_et"].minute < 30)
+                            )
+                        ]
+                        if pm_bars:
+                            pre_market_px = round(pm_bars[-1]["close"], 2)
+                            pm_high = round(max(b["high"] for b in pm_bars), 2)
+                            pm_low = round(min(b["low"] for b in pm_bars), 2)
+                        elif overnight_bars:
+                            pm_high = round(max(b["high"] for b in overnight_bars), 2)
+                            pm_low = round(min(b["low"] for b in overnight_bars), 2)
+                        elif ah_bars:
+                            pm_high = round(max(b["high"] for b in ah_bars), 2)
+                            pm_low = round(min(b["low"] for b in ah_bars), 2)
 
                     vp = cls._compute_volume_profile(bars_5m, num_bins=20)
 
@@ -1211,6 +1296,10 @@ class PreMarketEngine:
             status_flag = "GAP_DOWN_SHOCK"
             status_label_en = f"Gap-Down Shock (-{gap_sigma:.2f}σ)"
             status_label_zh = f"低开冲击 (-{gap_sigma:.2f}σ)"
+        elif days_to_earnings is not None and 3 <= days_to_earnings <= 10:
+            status_flag = "EARNINGS_APPROACHING"
+            status_label_en = f"Earnings Watch ({days_to_earnings}d)"
+            status_label_zh = f"临近财报窗口 ({days_to_earnings}天)"
         elif target_sell_price and expected_high >= target_sell_price:
             status_flag = "PROFIT_TARGET_TEST"
             status_label_en = "Testing Profit Target"
@@ -1274,8 +1363,15 @@ class PreMarketEngine:
         """Implements Raghee's Abnormal-Volatility / Overlapping-Catalyst Stand-Down Guard."""
         nq_gap = abs(float(futures_quotes.get("NQ=F", {}).get("change_pct") or 0.0))
         vxn = float(futures_quotes.get("^VXN", {}).get("price") or 20.0)
+        vix_px = float(futures_quotes.get("^VIX", {}).get("price") or 0.0)
+        vix3m_px = float(futures_quotes.get("^VIX3M", {}).get("price") or 0.0)
+        vix_term_ratio = round(vix_px / vix3m_px, 3) if (vix_px > 0 and vix3m_px > 0) else None
         vix_chg = float(futures_quotes.get("^VIX", {}).get("change_pct") or 0.0)
+        tnx_px = float(futures_quotes.get("^TNX", {}).get("price") or 0.0)
+        dxy_px = float(futures_quotes.get("DX-Y.NYB", {}).get("price") or 0.0)
+        hyg_chg = float(futures_quotes.get("HYG", {}).get("change_pct") or 0.0)
         tqqq_gap_sigma = float(tqqq_range.get("gap_sigma") or 0.0)
+        tqqq_abs_gap = abs(float(tqqq_range.get("overnight_gap_pct") or 0.0))
 
         today_events = [e for e in calendar_events if e.get("is_today")]
         high_events = [e for e in today_events if e.get("impact") == "High"]
@@ -1292,18 +1388,26 @@ class PreMarketEngine:
             reasons_en.append(f"High-impact scheduled catalyst(s) today: {titles} — avoid blind entries before print.")
             reasons_zh.append(f"今日存在高冲击宏观数据发布 ({titles}) —— 数据落地前严禁盲目追单。")
 
-        if nq_gap >= 1.50 or tqqq_gap_sigma >= 0.85:
+        if nq_gap >= 1.50 or tqqq_gap_sigma >= 0.85 or tqqq_abs_gap >= 3.0:
             level = "STAND_DOWN"
-            reasons_en.append(f"Abnormal overnight expansion (NQ=F {nq_gap:.2f}%, TQQQ {tqqq_gap_sigma:.2f}σ gap) — wait for 09:30–10:00 Clearing Range.")
-            reasons_zh.append(f"隔夜振幅异常扩大 (NQ=F {nq_gap:.2f}%, TQQQ 跳空 {tqqq_gap_sigma:.2f}σ) —— 必须等待 09:30–10:00 清理区间确认。")
+            reasons_en.append(
+                f"Abnormal overnight expansion (NQ=F {nq_gap:.2f}%, TQQQ {tqqq_abs_gap:.2f}% / {tqqq_gap_sigma:.2f}σ gap) — wait for 09:30–10:00 Clearing Range."
+            )
+            reasons_zh.append(
+                f"隔夜振幅异常扩大 (NQ=F {nq_gap:.2f}%, TQQQ 跳空 {tqqq_abs_gap:.2f}% / {tqqq_gap_sigma:.2f}σ) —— 必须等待 09:30–10:00 清理区间确认。"
+            )
 
-        if vxn >= 32.0 or vix_chg >= 10.0:
+        if vxn >= 32.0 or vix_chg >= 10.0 or (vix_term_ratio is not None and vix_term_ratio >= 1.05):
             level = "STAND_DOWN"
-            reasons_en.append(f"Elevated implied volatility stress (^VXN {vxn:.1f}, ^VIX {vix_chg:+.1f}%).")
-            reasons_zh.append(f"隐含波动率处于高压警戒区 (^VXN {vxn:.1f}, ^VIX {vix_chg:+.1f}%)。")
+            term_en = f", VIX/VIX3M {vix_term_ratio:.2f} backwardation" if (vix_term_ratio is not None and vix_term_ratio >= 1.0) else ""
+            term_zh = f"，VIX/VIX3M {vix_term_ratio:.2f} 倒挂" if (vix_term_ratio is not None and vix_term_ratio >= 1.0) else ""
+            reasons_en.append(f"Elevated implied volatility stress (^VXN {vxn:.1f}, ^VIX {vix_chg:+.1f}%{term_en}).")
+            reasons_zh.append(f"隐含波动率处于高压警戒区 (^VXN {vxn:.1f}, ^VIX {vix_chg:+.1f}%{term_zh})。")
+
+        macro_squeeze = bool((tnx_px >= 4.90 and dxy_px >= 105.0) or hyg_chg <= -0.75 or (vix_term_ratio is not None and vix_term_ratio >= 1.0))
 
         if level == "NORMAL":
-            if len(high_events) == 1 or opex_flag or nq_gap >= 0.90 or tqqq_gap_sigma >= 0.65:
+            if len(high_events) == 1 or opex_flag or nq_gap >= 0.90 or tqqq_gap_sigma >= 0.65 or tqqq_abs_gap >= 2.0 or macro_squeeze:
                 level = "ELEVATED_CAUTION"
                 if len(high_events) == 1:
                     e = high_events[0]
@@ -1313,9 +1417,12 @@ class PreMarketEngine:
                     opex_lbl = "Triple-Witching OPEX" if triple_witch else "Monthly OPEX"
                     reasons_en.append(f"{opex_lbl} Friday — expect pinned gamma & closing-hour swings.")
                     reasons_zh.append(f"今日为{'四巫日' if triple_witch else '月度期权到期日'} —— 留意早盘与尾盘 Gamma 波动。")
-                if nq_gap >= 0.90 or tqqq_gap_sigma >= 0.65:
-                    reasons_en.append(f"Large overnight gap ({tqqq_gap_sigma:.2f}σ) — watch VWAP / POC pullback before adding.")
-                    reasons_zh.append(f"盘前跳空幅度偏大 ({tqqq_gap_sigma:.2f}σ) —— 谨防开盘追高，优先观察 VWAP / POC 回踩。")
+                if nq_gap >= 0.90 or tqqq_gap_sigma >= 0.65 or tqqq_abs_gap >= 2.0:
+                    reasons_en.append(f"Large overnight gap ({tqqq_abs_gap:.2f}% / {tqqq_gap_sigma:.2f}σ) — watch VWAP / POC pullback before adding.")
+                    reasons_zh.append(f"盘前跳空幅度偏大 ({tqqq_abs_gap:.2f}% / {tqqq_gap_sigma:.2f}σ) —— 谨防开盘追高，优先观察 VWAP / POC 回踩。")
+                if macro_squeeze:
+                    reasons_en.append(f"Macro liquidity stress (10Y {tnx_px:.2f}%, DXY {dxy_px:.1f}, HYG {hyg_chg:+.2f}%{f', VIX/VIX3M {vix_term_ratio:.2f}' if vix_term_ratio is not None else ''}) — tighten sizing.")
+                    reasons_zh.append(f"宏观流动性承压 (10Y美债 {tnx_px:.2f}%, 美元 {dxy_px:.1f}, HYG {hyg_chg:+.2f}%{f', VIX/VIX3M {vix_term_ratio:.2f}' if vix_term_ratio is not None else ''}) —— 收紧仓位防二次冲击。")
 
             hot_holdings = [h for h in holdings_ranges if h.get("status_flag") in ("FLOOR_THREAT", "EARNINGS_HOT_ZONE")]
             if hot_holdings:

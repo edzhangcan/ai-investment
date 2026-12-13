@@ -69,6 +69,9 @@ class TooBusyEngine:
     RECLAIM_250D_BUFFER_PCT = 0.75
     BELOW_50D_RVOL_TRIGGER_PCT = 30.0
     BELOW_50D_VOL_TARGET_NUMERATOR = 15.0
+    BELOW_50D_EXTREME_VXN_CAP_THRESHOLD = 32.0
+    BELOW_50D_EXTREME_VIX_CAP_THRESHOLD = 26.0
+    BELOW_50D_EXTREME_VOL_CAP_PCT = 20.0
     EVENT_GUARDRAIL_FRAGILE_CAP_PCT = 20.0
 
     DEFAULT_ETF_PRICES: Dict[str, float] = {
@@ -857,6 +860,24 @@ class TooBusyEngine:
         prev_close = float(series[-2]) if n >= 2 else curr
         day_change_pts = curr - prev_close
 
+        if n >= 6:
+            prev5_series = series[:-5]
+            w50_prev5 = min(50, len(prev5_series))
+            sma_50_5d_ago = sum(prev5_series[-w50_prev5:]) / float(w50_prev5)
+            sma_50_slope_5d_pct = ((sma_50 / sma_50_5d_ago) - 1.0) * 100.0 if sma_50_5d_ago > 0 else 0.0
+        else:
+            sma_50_slope_5d_pct = 0.0
+
+        high_250d = max(series[-w250:]) if w250 > 0 else curr
+        drawdown_250d_pct = ((curr / high_250d) - 1.0) * 100.0 if high_250d > 0 else 0.0
+        cross_info = cls.classify_trend_cross({
+            "current_close": curr,
+            "sma_20": sma_20,
+            "sma_50": sma_50,
+            "sma_250": sma_250,
+            "sma_50_slope_5d_pct": sma_50_slope_5d_pct,
+        })
+
         return {
             "current_close": round(curr, 2),
             "previous_close": round(prev_close, 2),
@@ -865,6 +886,13 @@ class TooBusyEngine:
             "sma_20": round(sma_20, 2),
             "sma_50": round(sma_50, 2),
             "sma_250": round(sma_250, 2),
+            "sma_50_slope_5d_pct": round(sma_50_slope_5d_pct, 2),
+            "high_250d": round(high_250d, 2),
+            "drawdown_250d_pct": round(drawdown_250d_pct, 2),
+            "is_fast_death_cross": cross_info["is_fast_death_cross"],
+            "trend_cross_state": cross_info["state"],
+            "trend_cross_label_en": cross_info["label_en"],
+            "trend_cross_label_zh": cross_info["label_zh"],
             "ext_50_pct": round(ext_50_pct, 2),
             "ext_250_pct": round(ext_250_pct, 2),
             "roc_1_pct": round(roc_1, 2),
@@ -881,6 +909,57 @@ class TooBusyEngine:
             "is_above_50d": bool(curr > sma_50),
             "is_above_20d": bool(curr > sma_20),
             "is_above_ema_10": bool(curr > ema_10),
+        }
+
+    @staticmethod
+    def classify_trend_cross(features: Dict[str, Any]) -> Dict[str, Any]:
+        """Distinguishes intact Golden Cross from lagging Late-Bull Breakdown (50D > 250D while Price & 20D < 250D)."""
+        curr = float(features.get("current_close") or 0.0)
+        sma_20 = float(features.get("sma_20") or curr)
+        sma_50 = float(features.get("sma_50") or curr)
+        sma_250 = float(features.get("sma_250") or curr)
+        sma_50_slope = float(features.get("sma_50_slope_5d_pct") or 0.0)
+        is_fast_death_cross = bool(sma_20 <= sma_250)
+
+        if sma_50 > sma_250:
+            if curr > sma_250:
+                return {
+                    "state": "GOLDEN_INTACT",
+                    "is_golden_cross": True,
+                    "is_fast_death_cross": is_fast_death_cross,
+                    "label_en": "Golden Cross Intact (50D > 250D · Price > 250D)",
+                    "label_zh": "宏观金叉完好 (50日 > 250日 · 站稳年线)",
+                }
+            if is_fast_death_cross or sma_50_slope < 0.0:
+                return {
+                    "state": "LATE_BULL_BREAKDOWN",
+                    "is_golden_cross": True,
+                    "is_fast_death_cross": is_fast_death_cross,
+                    "label_en": "Late-Bull Breakdown (50D > 250D Lagging · Price & 20D < 250D)",
+                    "label_zh": "牛末破位警戒 (50日滞后金叉 · 现价与20日均线跌破年线)",
+                }
+            return {
+                "state": "GOLDEN_SHAKEOUT",
+                "is_golden_cross": True,
+                "is_fast_death_cross": is_fast_death_cross,
+                "label_en": "Golden-Cross Shakeout (50D > 250D · Dip Below 250D)",
+                "label_zh": "金叉深蹲回踩 (50日 > 250日 · 短线回踩年线下方)",
+            }
+
+        if curr > sma_50:
+            return {
+                "state": "EARLY_RECOVERY",
+                "is_golden_cross": False,
+                "is_fast_death_cross": is_fast_death_cross,
+                "label_en": "Early Recovery (Death Cross Lagging · Reclaimed 50D)",
+                "label_zh": "底部右侧修复 (50日滞后死叉 · 已收复50日线)",
+            }
+        return {
+            "state": "DEATH_CROSS",
+            "is_golden_cross": False,
+            "is_fast_death_cross": is_fast_death_cross,
+            "label_en": "Confirmed Death Cross (50D <= 250D)",
+            "label_zh": "确认宏观死叉 (50日 <= 250日)",
         }
 
     @staticmethod
@@ -1007,7 +1086,13 @@ class TooBusyEngine:
         target_short_pct = 0.0 if target_long_pct > 0.0 else round(target_short_pct / 10.0) * 10.0
         target_cash_pct = max(0.0, round(100.0 - target_long_pct - target_short_pct, 1))
 
-        # Rules H1 & H2: Core Structural Hardening (250D Buffer + Below-50D Inverse-RVol_10 Cap)
+        # Extract ^VXN / ^VIX once for Below-50D implied-vol hardening and opt-in Vol Throttle
+        vxn_raw = features.get("vxn_level")
+        vix_raw = features.get("vix_level")
+        vxn_level = round(float(vxn_raw), 2) if vxn_raw is not None else None
+        vix_level = round(float(vix_raw), 2) if vix_raw is not None else None
+
+        # Rules H1 & H2: Core Structural Hardening (250D Buffer + Below-50D Inverse-RVol_10 & Extreme IV Cap)
         # Exempts CORE_1X and extreme S4 panic-flush capitulation (G-747-01).
         pre_hardening_long_pct = float(target_long_pct)
         has_rvol_explicit = ("rvol_10_pct" in features and features["rvol_10_pct"] is not None)
@@ -1015,6 +1100,7 @@ class TooBusyEngine:
         rvol_cap_pct: Optional[float] = None
         buffer_250d_triggered = False
         rvol_cap_triggered = False
+        vxn_stress_cap_triggered = False
 
         if mode != "CORE_1X" and c <= sma_50 and not is_panic_flush:
             prev_above_250 = bool(features.get("prev_above_250", True))
@@ -1031,17 +1117,20 @@ class TooBusyEngine:
                     rvol_cap_triggered = True
                 if target_long_pct > rvol_cap_pct:
                     target_long_pct = rvol_cap_pct
+            is_extreme_iv_stress = bool(
+                (vxn_level is not None and vxn_level >= TooBusyEngine.BELOW_50D_EXTREME_VXN_CAP_THRESHOLD)
+                or (vix_level is not None and vix_level >= TooBusyEngine.BELOW_50D_EXTREME_VIX_CAP_THRESHOLD)
+            )
+            if is_extreme_iv_stress and target_long_pct > TooBusyEngine.BELOW_50D_EXTREME_VOL_CAP_PCT:
+                target_long_pct = TooBusyEngine.BELOW_50D_EXTREME_VOL_CAP_PCT
+                vxn_stress_cap_triggered = True
 
-        if buffer_250d_triggered or rvol_cap_triggered:
+        if buffer_250d_triggered or rvol_cap_triggered or vxn_stress_cap_triggered:
             target_cash_pct = max(0.0, round(100.0 - target_long_pct - target_short_pct, 1))
         post_hardening_long_pct = float(target_long_pct)
 
         # Opt-in ^VXN / ^VIX Volatility-Regime Sizing Throttle (strictly OFF by default; leveraged tracks only)
         vol_mode = TooBusyEngine._normalize_vol_throttle_mode(vol_throttle_mode)
-        vxn_raw = features.get("vxn_level")
-        vix_raw = features.get("vix_level")
-        vxn_level = round(float(vxn_raw), 2) if vxn_raw is not None else None
-        vix_level = round(float(vix_raw), 2) if vix_raw is not None else None
         cap_pct: Optional[float] = 60.0 if vol_mode == "CAP_60" else (50.0 if vol_mode == "CAP_50" else None)
         pre_throttle_long_pct = float(target_long_pct)
         vol_throttle_triggered = False
@@ -1065,6 +1154,7 @@ class TooBusyEngine:
             (c <= sma_50)
             or (rv10_explicit is not None and rv10_explicit >= 28.0)
             or (vxn_level is not None and vxn_level >= 25.0)
+            or (vix_level is not None and vix_level >= 22.0)
         )
         if event_guardrail_enabled and next_events and mode != "CORE_1X":
             recommended_entry_window = "POST_EVENT_0945_ET"
@@ -1092,9 +1182,10 @@ class TooBusyEngine:
             "target_long_pct": target_long_pct,
             "target_short_pct": target_short_pct,
             "target_cash_pct": target_cash_pct,
-            "risk_hardening_triggered": bool(buffer_250d_triggered or rvol_cap_triggered),
+            "risk_hardening_triggered": bool(buffer_250d_triggered or rvol_cap_triggered or vxn_stress_cap_triggered),
             "buffer_250d_triggered": buffer_250d_triggered,
             "rvol_cap_triggered": rvol_cap_triggered,
+            "vxn_stress_cap_triggered": vxn_stress_cap_triggered,
             "rvol_10_explicit": round(rv10_explicit, 2) if rv10_explicit is not None else None,
             "rvol_cap_pct": rvol_cap_pct,
             "pre_hardening_long_pct": pre_hardening_long_pct,
@@ -1154,6 +1245,13 @@ class TooBusyEngine:
         profit_lock_state: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Evaluates S1-S7 rules + risk hardening, macro guardrails, profit-lock & risk telemetry."""
+        if "trend_cross_state" not in features:
+            cross_info = cls.classify_trend_cross(features)
+            features = dict(features)
+            features["is_fast_death_cross"] = cross_info["is_fast_death_cross"]
+            features["trend_cross_state"] = cross_info["state"]
+            features["trend_cross_label_en"] = cross_info["label_en"]
+            features["trend_cross_label_zh"] = cross_info["label_zh"]
         mode = cls._normalize_mode(strategy_mode)
         vol_mode = cls._normalize_vol_throttle_mode(vol_throttle_mode)
         pl_mode = cls._normalize_profit_lock_mode(profit_lock_mode)
@@ -1233,6 +1331,7 @@ class TooBusyEngine:
 
         h_buf = bool(scores["buffer_250d_triggered"])
         h_rvol = bool(scores["rvol_cap_triggered"])
+        h_vxn_stress = bool(scores.get("vxn_stress_cap_triggered"))
         h_trig = bool(scores["risk_hardening_triggered"])
         h_pre = scores["pre_hardening_long_pct"]
         h_post = scores["post_hardening_long_pct"]
@@ -1244,6 +1343,9 @@ class TooBusyEngine:
         if h_rvol and h_rv10 is not None:
             h_reasons_en.append(f"Below-50D RVol_10 {h_rv10:.1f}% >= 30% (inverse-vol cap {int(scores['rvol_cap_pct'] or 30)}%)")
             h_reasons_zh.append(f"50日均线下 10日波动率达 {h_rv10:.1f}% >= 30% (反比限仓 {int(scores['rvol_cap_pct'] or 30)}%)")
+        if h_vxn_stress:
+            h_reasons_en.append(f"Below-50D Extreme IV Stress (^VXN {vxn_lvl or '--'} / ^VIX {vix_lvl or '--'} -> cap <= {int(cls.BELOW_50D_EXTREME_VOL_CAP_PCT)}%)")
+            h_reasons_zh.append(f"50日线下极端隐含波动率高压 (^VXN {vxn_lvl or '--'} / ^VIX {vix_lvl or '--'} -> 上限 <= {int(cls.BELOW_50D_EXTREME_VOL_CAP_PCT)}%)")
         if h_trig:
             rh_note_en = (
                 f"Risk Hardening active ({' & '.join(h_reasons_en)}): capped {vehicles['long_etf']} from "
@@ -1260,6 +1362,7 @@ class TooBusyEngine:
             "is_triggered": h_trig,
             "buffer_250d_triggered": h_buf,
             "rvol_cap_triggered": h_rvol,
+            "vxn_stress_cap_triggered": h_vxn_stress,
             "rvol_10_pct": h_rv10,
             "rvol_cap_pct": scores["rvol_cap_pct"],
             "pre_hardening_long_pct": h_pre,

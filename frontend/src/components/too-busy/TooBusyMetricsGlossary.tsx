@@ -31,23 +31,49 @@ export const TooBusyMetricsGlossary: React.FC<TooBusyMetricsGlossaryProps> = ({ 
   const ema10 = features.ema_10 ?? c;
   const rvol10 = features.rvol_10_pct ?? 0;
   const roc5 = features.roc_5_pct ?? 0;
+  const crossState =
+    features.trend_cross_state ||
+    (isGolden
+      ? c > features.sma_250
+        ? 'GOLDEN_INTACT'
+        : sma20 <= features.sma_250
+        ? 'LATE_BULL_BREAKDOWN'
+        : 'GOLDEN_SHAKEOUT'
+      : c > features.sma_50
+      ? 'EARLY_RECOVERY'
+      : 'DEATH_CROSS');
+  const crossLiveValue = isZh
+    ? features.trend_cross_label_zh ||
+      (crossState === 'LATE_BULL_BREAKDOWN'
+        ? '牛末破位警戒 (50日滞后金叉 · 20日<250日)'
+        : isGolden
+        ? '宏观金叉 (50日 > 250日)'
+        : '宏观死叉 (50日 <= 250日)')
+    : features.trend_cross_label_en ||
+      (crossState === 'LATE_BULL_BREAKDOWN'
+        ? 'Late-Bull Breakdown (50D>250D Lagging · 20D<250D)'
+        : isGolden
+        ? 'Golden Cross (50D > 250D)'
+        : 'Death Cross (50D <= 250D)');
+  const dd250 = features.drawdown_250d_pct;
+  const slope50 = features.sma_50_slope_5d_pct;
 
   const items: MetricGuideItem[] = [
     {
       id: 'sma_cross',
       termKey: 'Golden_Death_Cross',
-      label: isZh ? '金叉/死叉 (50D vs 250D)' : 'Golden / Death Cross',
-      liveValue: isGolden ? 'Golden Cross (50D > 250D)' : 'Death Cross (50D <= 250D)',
-      roleEn: 'Macro bull/bear switch governing whether S6/S7 shorts are allowed and S3/S4 rebounds unlock.',
-      roleZh: '宏观牛熊总开关：决定是否允许 S6/S7 做空及解锁 S3/S4 回补。',
-      thresholdEn: 'Golden: 50D > 250D (Shorts blocked) · Death: 50D <= 250D',
-      thresholdZh: '金叉：50日>250日（严禁做空）· 死叉：50日<=250日',
+      label: isZh ? '趋势均线结构 (20/50/250D)' : 'Trend Structure (20/50/250D)',
+      liveValue: `${crossLiveValue}${slope50 !== undefined ? ` · 50D 5d ${slope50 >= 0 ? '+' : ''}${slope50.toFixed(2)}%` : ''}`,
+      roleEn: 'Distinguishes intact Golden Cross from lagging Late-Bull Breakdown (Price & 20D < 250D) while gating S6/S7 shorts to 50D <= 250D.',
+      roleZh: '区分完好金叉与“牛末破位”（现价及20日线已跌破250日但50日线滞后），同时将 S6/S7 做空严控于确认死叉。',
+      thresholdEn: 'Intact: >250D · Breakdown: 50D>250D & 20D<250D · Death: 50D<=250D',
+      thresholdZh: '完好：站稳年线 · 破位：50日滞后但20日下穿 · 死叉：50日<=250日',
     },
     {
       id: 'smas_ext',
       termKey: 'MA_Extension',
-      label: isZh ? '20D/50D/250D 与 Ext_50' : 'SMAs (20/50/250) & Ext_50',
-      liveValue: `20D $${sma20.toLocaleString()} · Ext_50 ${features.ext_50_pct >= 0 ? '+' : ''}${features.ext_50_pct}%`,
+      label: isZh ? '20/50/250D · 偏离与年内回撤' : 'SMAs, Ext_50 & 52W Drawdown',
+      liveValue: `20D $${sma20.toLocaleString()} · Ext_50 ${features.ext_50_pct >= 0 ? '+' : ''}${features.ext_50_pct}%${dd250 !== undefined ? ` · 52W DD ${dd250.toFixed(1)}%` : ''}`,
       roleEn: 'Measures distance vs. moving averages to scale S1 (+70%), S2 (+30%), or trigger S5 overheat trims.',
       roleZh: '衡量价格相对均线位置与偏离度，驱动 S1/S2 加仓或 S5 超涨减仓。',
       thresholdEn: '>250D & >50D = Bull Core · Ext_50 > +10% & dROC_5 < 0 = S5 Trim',
@@ -76,8 +102,8 @@ export const TooBusyMetricsGlossary: React.FC<TooBusyMetricsGlossaryProps> = ({ 
     {
       id: 'rvol10',
       termKey: 'RVol10_Gate',
-      label: isZh ? 'RVol_10 (10日实现波动率)' : 'RVol_10 (Volatility Gate)',
-      liveValue: `${rvol10.toFixed(1)}% (${rvol10 <= 52 ? 'CALM PASS' : 'BLOCKED >52%'})`,
+      label: isZh ? 'RVol_10 与 ^VXN / ^VIX 波动门禁' : 'RVol_10 & Implied Vol (^VXN / ^VIX)',
+      liveValue: `RVol ${rvol10.toFixed(1)}% (${rvol10 <= 52 ? 'PASS' : '>52% BLOCK'})${features.vxn_level != null ? ` · ^VXN ${features.vxn_level.toFixed(1)}` : ''}${features.vix_level != null ? ` · ^VIX ${features.vix_level.toFixed(1)}` : ''}`,
       roleEn: 'Annualized 10-day volatility filter blocking the S4 Rebound Bridge during chaotic crash whipsaws.',
       roleZh: '10日年化波动率门禁，在暴跌剧震期强行拦截 S4 过渡桥防止洗盘磨损。',
       thresholdEn: 'Gate <= 52.0% unlocks S4 Bridge · > 52.0% holds 100% T-Bill Shield',

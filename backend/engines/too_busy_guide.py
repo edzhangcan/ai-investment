@@ -180,6 +180,17 @@ def build_sub_strategy_cards(
     target_short = float(scores.get("target_short_pct", 0.0))
     target_cash = float(scores.get("target_cash_pct", 100.0))
     is_golden_cross = bool(sma_50 > sma_250)
+    cross_state = str(features.get("trend_cross_state") or ("GOLDEN_INTACT" if (is_golden_cross and c > sma_250) else ("LATE_BULL_BREAKDOWN" if (is_golden_cross and sma_20 <= sma_250) else ("GOLDEN_SHAKEOUT" if is_golden_cross else "DEATH_CROSS"))))
+    cross_short_en = (
+        "Late-Bull Breakdown (50D>250D Lagging · 20D<250D)"
+        if cross_state == "LATE_BULL_BREAKDOWN"
+        else ("Golden-Cross Shakeout (50D>250D)" if cross_state == "GOLDEN_SHAKEOUT" else ("Golden Cross" if is_golden_cross else "Death Cross"))
+    )
+    cross_short_zh = (
+        "牛末破位 (50日滞后金叉 · 20日<250日)"
+        if cross_state == "LATE_BULL_BREAKDOWN"
+        else ("金叉深蹲回踩" if cross_state == "GOLDEN_SHAKEOUT" else ("牛市金叉" if is_golden_cross else "死叉"))
+    )
     is_cash_shield_active = bool(target_long == 0.0 and target_short == 0.0)
     s3_profit_reached = bool(s3_state != "ACTIVE" and is_golden_cross and c <= sma_250 and d_roc_5 > 0.0 and rsi_10 >= 48.0)
     is_full_bull = bool(c > sma_250 and c > sma_50)
@@ -379,7 +390,7 @@ def build_sub_strategy_cards(
                 if s3_state == "ACTIVE"
                 else (f"Banked -> 100% {cash_etf} (Was +40% {long_etf})" if s3_profit_reached else f"+0% {long_etf} (Rebound +40% {long_etf})")
             ),
-            "telemetry": f"50D vs 250D: {'Golden Cross' if sma_50 > sma_250 else 'Death Cross'} | Ext(50D): {ext_50:+.2f}% | RSI(10): {rsi_10:.1f} | dROC(5): {d_roc_5:+.2f}%",
+            "telemetry": f"Trend Cross: {cross_short_en} | Ext(50D): {ext_50:+.2f}% | RSI(10): {rsi_10:.1f} | dROC(5): {d_roc_5:+.2f}%",
             "next_trigger_en": (
                 f"Active now (+{int(s3_weight)}% {long_etf}) until RSI(10) reaches 48.0 (currently {rsi_10:.1f})."
                 if s3_state == "ACTIVE"
@@ -639,7 +650,7 @@ def build_sub_strategy_cards(
                 if is_dual
                 else f"0% Short in {mode_tag_en} (Dual Mode Today: +{int(s6_weight)}% {short_etf})"
             ),
-            "telemetry": f"50D vs 250D: {'Golden Cross' if sma_50 > sma_250 else 'Death Cross'} | RSI(5): {rsi_5:.1f} | dROC(5): {d_roc_5:+.2f}%",
+            "telemetry": f"Trend Cross: {cross_short_en} | RSI(5): {rsi_5:.1f} | dROC(5): {d_roc_5:+.2f}%",
             "next_trigger_en": f"Next Trigger: Requires Death Cross (50D <= 250D), Close >= 20D SMA (${sma_20:,.0f}), RSI(5) > 65 (now {rsi_5:.1f}), and dROC_5 < 0 in Dual Mode.",
             "next_trigger_zh": f"下一触发点：需在双工模式下出现死叉 (50日<=250日线)、反抽站上20日线 (${sma_20:,.0f}) 且 RSI(5) > 65（当前 {rsi_5:.1f}）并减速。",
             "rule_en": "Shorts exhausted bear-market relief rallies (+40% inverse ETF) below falling 250D & 50D SMAs during a confirmed Death Cross.",
@@ -647,12 +658,12 @@ def build_sub_strategy_cards(
             "why_status_en": (
                 f"Shorting exhausted bounce above 20D SMA (RSI_5 {rsi_5:.1f} > 65) while primary trend remains down."
                 if (is_dual and s6_weight > 0)
-                else f"Blocked (0% Short): Requires Death Cross (50D <= 250D) and NDX >= 20D SMA (${sma_20:,.0f}) with RSI_5 > 65 (currently {'Golden Cross' if is_golden_cross else 'Death Cross'} & RSI_5 {rsi_5:.1f})."
+                else f"Blocked (0% Short): Requires Death Cross (50D <= 250D) and NDX >= 20D SMA (${sma_20:,.0f}) with RSI_5 > 65 (currently {cross_short_en} & RSI_5 {rsi_5:.1f})."
             ),
             "why_status_zh": (
                 f"熊市弱反弹触及短期超买衰竭 (RSI_5 {rsi_5:.1f} > 65)，配置反向 ETF 博弈回落。"
                 if (is_dual and s6_weight > 0)
-                else f"未开启做空 (0%)：需处于死叉结构 (50日<=250日线) 且反抽站上20日线 (${sma_20:,.0f}) 同时 RSI_5 > 65（当前{'牛市金叉' if is_golden_cross else '死叉'}且 RSI_5 {rsi_5:.1f}）。"
+                else f"未开启做空 (0%)：需处于死叉结构 (50日<=250日线) 且反抽站上20日线 (${sma_20:,.0f}) 同时 RSI_5 > 65（当前处于 {cross_short_zh} 且 RSI_5 {rsi_5:.1f}）。"
             ),
             "analogy_en": "Profiting when a weak dead-cat bounce runs out of breath under a heavy ceiling.",
             "analogy_zh": "熊市天花板下的“假动作”：等弱势反抽喘不过气时反向做空。",
@@ -721,16 +732,16 @@ def build_sub_strategy_cards(
                 if is_dual
                 else f"0% Short in {mode_tag_en} (Dual Mode Today: +{int(s7_weight)}% {short_etf})"
             ),
-            "telemetry": f"50D vs 250D: {'Golden Cross' if sma_50 > sma_250 else 'Death Cross'} | Ext(50D): {ext_50:+.2f}% | dROC(5): {d_roc_5:+.2f}%",
-            "next_trigger_en": f"Next Trigger: Requires Death Cross (50D <= 250D; currently 50D ${sma_50:,.0f} > 250D ${sma_250:,.0f}), Close < 20D SMA, dROC_5 < 0 (now {d_roc_5:+.2f}%), and RSI(10) >= 35.",
-            "next_trigger_zh": f"下一触发点：需在双工模式下出现宏观死叉（当前50日 ${sma_50:,.0f} > 250日 ${sma_250:,.0f} 为金叉）、跌破20日线、dROC_5 < 0（当前 {d_roc_5:+.2f}%）且 RSI(10) >= 35。",
+            "telemetry": f"Trend Cross: {cross_short_en} | Ext(50D): {ext_50:+.2f}% | dROC(5): {d_roc_5:+.2f}%",
+            "next_trigger_en": f"Next Trigger: Requires Death Cross (50D <= 250D; currently {cross_short_en}, 50D ${sma_50:,.0f} {'>' if is_golden_cross else '<='} 250D ${sma_250:,.0f}), Close < 20D SMA, dROC_5 < 0 (now {d_roc_5:+.2f}%), and RSI(10) >= 35.",
+            "next_trigger_zh": f"下一触发点：需在双工模式下出现宏观死叉（当前 {cross_short_zh}，50日 ${sma_50:,.0f} {'>' if is_golden_cross else '<='} 250日 ${sma_250:,.0f}）、跌破20日线、dROC_5 < 0（当前 {d_roc_5:+.2f}%）且 RSI(10) >= 35。",
             "rule_en": "Allocates 30%–50% inverse ETF only in confirmed Death Cross bear breakdowns (50D <= 250D, dROC_5 < 0, Ext_50 >= -9%, RSI_10 >= 35).",
             "rule_zh": "仅在死叉确认的熊市加速下破 (50日<=250日线、dROC_5 < 0、偏离50日线 >= -9%、RSI_10 >= 35) 时配置 30%–50% 反向 ETF；牛市金叉深蹲或动量转正时严禁做空。",
             "why_status_en": (
                 f"Death Cross downtrend confirmed (50D <= 250D, Ext_50 {ext_50:+.2f}% >= -9%, dROC_5 {d_roc_5:+.2f}% < 0, RSI_10 {rsi_10:.1f} >= 35)."
                 if s7_weight > 0
                 else (
-                    f"Anti-squeeze guardrail blocked {short_etf} (0%): macro Golden Cross is intact (50D ${sma_50:,.0f} > 250D ${sma_250:,.0f}) and 5D velocity is strongly positive ({d_roc_5:+.2f}%)."
+                    f"Anti-squeeze guardrail blocked {short_etf} (0%): {cross_short_en} (50D ${sma_50:,.0f} {'>' if sma_50 > sma_250 else '<='} 250D ${sma_250:,.0f}), Ext_50 {ext_50:+.2f}%, dROC_5 {d_roc_5:+.2f}%, RSI_10 {rsi_10:.1f} — shorts unlock only on confirmed Death Cross (50D <= 250D) with anti-squeeze floors clear."
                     if (c <= sma_250 and c <= sma_50 and (sma_50 > sma_250 or ext_50 < -9.0 or d_roc_5 >= 0.0 or rsi_10 < 35.0))
                     else "Standby: Needs confirmed Death Cross bear breakdown below 20D/50D/250D SMAs with negative acceleration."
                 )
@@ -739,7 +750,7 @@ def build_sub_strategy_cards(
                 f"死叉加速跌势确认（50日<=250日线，距50日线 {ext_50:+.2f}% >= -9%，5日加速度 {d_roc_5:+.2f}% < 0，RSI_10 {rsi_10:.1f} >= 35），适度配置 {int(s7_weight)}% 反向仓位。"
                 if s7_weight > 0
                 else (
-                    f"防轧空护栏已拦截 {short_etf} (0%)：当前宏观金叉未破 (50日 ${sma_50:,.0f} > 250日 ${sma_250:,.0f}) 且 5日动量已强势转正 ({d_roc_5:+.2f}%)，40年回测显示此时做空胜率仅 46.4%。"
+                    f"防轧空护栏已拦截 {short_etf} (0%)：当前处于 {cross_short_zh}（50日 ${sma_50:,.0f} {'>' if sma_50 > sma_250 else '<='} 250日 ${sma_250:,.0f}，Ext_50 {ext_50:+.2f}%，dROC_5 {d_roc_5:+.2f}%，RSI_10 {rsi_10:.1f}），仅在确认死叉 (50日<=250日) 且未过度超卖时才允许做空。"
                     if (c <= sma_250 and c <= sma_50 and (sma_50 > sma_250 or ext_50 < -9.0 or d_roc_5 >= 0.0 or rsi_10 < 35.0))
                     else "待命中：仅在死叉确认且跌破20/50/250日所有均线并加速下行时开启。"
                 )
@@ -826,20 +837,35 @@ def _build_action_verdict(regime: Dict[str, Any]) -> Dict[str, str]:
         }
 
     if regime["regime_code"] == "GOLDEN_CROSS_SHAKEOUT_REBOUND":
+        is_late_breakdown = str(f.get("trend_cross_state") or "") == "LATE_BULL_BREAKDOWN"
         return {
             "verdict_color": "GREEN",
             "headline_en": f"GOLDEN-CROSS SHAKEOUT REBOUND: Hold {int(long_pct)}% {long_sym} + {int(cash_pct)}% {cash_sym} (0% {short_sym})",
             "headline_zh": f"牛市金叉深蹲企稳反弹：持有 {int(long_pct)}% {long_sym} + {int(cash_pct)}% {cash_sym} (0% {short_sym})",
             "why_plain_en": (
-                f"Although Nasdaq-100 (${c:,.0f}) temporarily dipped below its 1-year line (${sma_250:,.0f}), the macro Golden Cross "
-                f"(50D ${sma_50:,.0f} > 250D ${sma_250:,.0f}) is intact, price is deeply discounted ({ext_50:+.2f}% vs 50D SMA, RSI_10 {rsi_10:.1f}), "
+                (
+                    f"Nasdaq-100 (${c:,.0f}) is in a Late-Bull Breakdown below 250D SMA (${sma_250:,.0f}) while lagging 50D SMA "
+                    if is_late_breakdown
+                    else f"Although Nasdaq-100 (${c:,.0f}) temporarily dipped below its 1-year line (${sma_250:,.0f}), the macro Golden Cross "
+                ) +
+                (
+                    f"(${sma_50:,.0f} > 250D) has not yet crossed down, price is deeply discounted ({ext_50:+.2f}% vs 50D SMA, RSI_10 {rsi_10:.1f}), "
+                    if is_late_breakdown
+                    else f"(50D ${sma_50:,.0f} > 250D ${sma_250:,.0f}) is intact, price is deeply discounted ({ext_50:+.2f}% vs 50D SMA, RSI_10 {rsi_10:.1f}), "
+                ) + (
                 f"and 5-day velocity acceleration turned strongly positive (dROC_5 {d_roc_5:+.2f}%). Rule S3 allocates {int(long_pct)}% {long_sym} "
                 f"(59.6% 40-year win rate) while keeping {int(cash_pct)}% in {cash_sym} T-Bill shield until 250D SMA is reclaimed."
+                )
             ),
             "why_plain_zh": (
-                f"虽然纳指100 (${c:,.0f}) 暂时跌破250日年线 (${sma_250:,.0f})，但宏观牛市金叉 (50日 ${sma_50:,.0f} > 250日 ${sma_250:,.0f}) 完好无损，"
+                (
+                    f"纳指100 (${c:,.0f}) 处于“牛末破位警戒”（现价与20日线低于250日年线 ${sma_250:,.0f}，但慢速50日线 ${sma_50:,.0f} 仍滞后高于年线），"
+                    if is_late_breakdown
+                    else f"虽然纳指100 (${c:,.0f}) 暂时跌破250日年线 (${sma_250:,.0f})，但宏观牛市金叉 (50日 ${sma_50:,.0f} > 250日 ${sma_250:,.0f}) 完好无损，"
+                ) + (
                 f"指数距50日线仍深跌打折 ({ext_50:+.2f}%, RSI_10 {rsi_10:.1f}) 且 5日动量加速度已强势转正 (dROC_5 {d_roc_5:+.2f}%)。"
                 f"S3 规则右侧回补 {int(long_pct)}% {long_sym}（40年回测胜率 59.6%），同时保留 {int(cash_pct)}% {cash_sym} 国债安全垫并严禁做空 (0% {short_sym})。"
+                )
             ),
             "analogy_en": "Buying a prime neighborhood dip when the foundation (50D > 250D Golden Cross) is solid and momentum is already rebounding upward, while keeping 60% cash reserve.",
             "analogy_zh": "好地段的黄金坑右侧上车：地基（50日>250日金叉）完好且反弹车速已转正，先派 40% 先锋部队吃反弹，留 60% 国债预备队等收复年线再满仓。",
@@ -1127,20 +1153,27 @@ def build_proposal_rationale(
     vol_suffix_en = (" " + " ".join(extra_en)) if extra_en else ""
     vol_suffix_zh = (" " + " ".join(extra_zh)) if extra_zh else ""
 
+    cross_state = str(f.get("trend_cross_state") or ("GOLDEN_INTACT" if (is_golden_cross and c > sma_250) else ("LATE_BULL_BREAKDOWN" if (is_golden_cross and sma_20 <= sma_250) else ("GOLDEN_SHAKEOUT" if is_golden_cross else "DEATH_CROSS"))))
+    cross_lbl_en = str(f.get("trend_cross_label_en") or ("Golden Cross (50D > 250D)" if is_golden_cross else "Death Cross (50D <= 250D)"))
+    cross_lbl_zh = str(f.get("trend_cross_label_zh") or ("牛市金叉 (50日 > 250日均线)" if is_golden_cross else "死叉结构 (50日 <= 250日均线)"))
+    dd_250 = f.get("drawdown_250d_pct")
+    dd_suffix_en = f", 52w drawdown {float(dd_250):.1f}%" if dd_250 is not None else ""
+    dd_suffix_zh = f"，距年内高点回撤 {float(dd_250):.1f}%" if dd_250 is not None else ""
+
     return {
         "headline_en": "Why We Propose This Today: Key Decision Metrics, Signal Transition Audit & Live News",
         "headline_zh": "今日建议决策全解析：核心量化指标、信号切换审计与实时市场新闻",
         "executive_summary_en": (
             f"Today's Unified Proposal ({alloc_str}) is governed by [{active_ids}]: "
-            f"^NDX settled at ${c:,.2f} ({chg_pts:+,.2f} pts / {roc_1:+.2f}% vs ${prev_c:,.2f}) inside an intact macro "
-            f"{'Golden Cross (50D > 250D)' if is_golden_cross else 'Death Cross (50D <= 250D)'}, with 5-day velocity acceleration at {d_roc_5:+.2f}%, "
-            f"50D extension at {ext_50:+.2f}%, and Wilder RSI(10) at {rsi_10:.1f}.{vol_suffix_en}"
+            f"^NDX settled at ${c:,.2f} ({chg_pts:+,.2f} pts / {roc_1:+.2f}% vs ${prev_c:,.2f}) under "
+            f"{cross_lbl_en}, with 5-day velocity acceleration at {d_roc_5:+.2f}%, "
+            f"50D extension at {ext_50:+.2f}%, Wilder RSI(10) at {rsi_10:.1f}{dd_suffix_en}.{vol_suffix_en}"
         ),
         "executive_summary_zh": (
             f"今日全页统一目标方案（{alloc_str}）由 [{active_ids}] 决定："
             f"^NDX 最新收盘结算于 ${c:,.2f}（较前收盘 ${prev_c:,.2f} 变动 {chg_pts:+,.2f} 点 / {roc_1:+.2f}%），"
-            f"宏观结构处于{'牛市金叉 (50日 > 250日均线)' if is_golden_cross else '死叉结构 (50日 <= 250日均线)'}，"
-            f"5日动量加速度为 {d_roc_5:+.2f}%，距50日均线偏离 {ext_50:+.2f}%，Wilder RSI(10) 为 {rsi_10:.1f}。{vol_suffix_zh}"
+            f"趋势结构处于 {cross_lbl_zh}，"
+            f"5日动量加速度为 {d_roc_5:+.2f}%，距50日均线偏离 {ext_50:+.2f}%，Wilder RSI(10) 为 {rsi_10:.1f}{dd_suffix_zh}。{vol_suffix_zh}"
         ),
         "weekend_settlement_explainer_en": (
             (
@@ -1173,20 +1206,38 @@ def build_proposal_rationale(
                 "id": "driver_macro",
                 "badge_en": "1. MACRO STRUCTURE (S1 / S7)",
                 "badge_zh": "1. 宏观均线结构 (S1 / S7)",
-                "title_en": "50D vs. 250D Golden Cross Gate",
-                "title_zh": "50日 vs 250日牛市金叉防轧空门禁",
-                "metric_value": f"50D ${sma_50:,.0f} {'>' if is_golden_cross else '<='} 250D ${sma_250:,.0f}",
+                "title_en": (
+                    "Late-Bull Breakdown (Lagging 50D > 250D · Fast 20D < 250D)"
+                    if cross_state == "LATE_BULL_BREAKDOWN"
+                    else "50D vs. 250D Trend Cross Gate"
+                ),
+                "title_zh": (
+                    "牛末破位警戒（50日滞后金叉 · 20日已下穿年线）"
+                    if cross_state == "LATE_BULL_BREAKDOWN"
+                    else "50日 vs 250日均线牛熊门禁"
+                ),
+                "metric_value": f"20D ${sma_20:,.0f} | 50D ${sma_50:,.0f} {'>' if is_golden_cross else '<='} 250D ${sma_250:,.0f}",
                 "why_en": (
-                    f"50D SMA is +${sma_50 - sma_250:,.0f} above 250D SMA (Golden Cross intact). "
-                    f"Across 40 years (1986–2026), shorting with {short_sym} during a Golden Cross has a 46.4% win rate (negative expectancy), so {short_sym} is strictly locked at 0%."
-                    if is_golden_cross
-                    else "50D SMA is below 250D SMA (Death Cross), enabling defensive shield or confirmed downtrend rules."
+                    f"Warning: Price (${c:,.0f}) and 20D SMA (${sma_20:,.0f}) have broken below 250D SMA (${sma_250:,.0f}) while lagging 50D SMA (${sma_50:,.0f}) is still +${sma_50 - sma_250:,.0f} above 250D and falling. "
+                    f"Long exposure stays shielded in {cash_sym} (0% {long_sym}); {short_sym} stays locked at 0% until 50D <= 250D confirms Death Cross (40Y Golden-Cross short win rate is 46.4%)."
+                    if cross_state == "LATE_BULL_BREAKDOWN"
+                    else (
+                        f"50D SMA is +${sma_50 - sma_250:,.0f} above 250D SMA (Golden Cross intact). "
+                        f"Across 40 years (1986–2026), shorting with {short_sym} during a Golden Cross has a 46.4% win rate (negative expectancy), so {short_sym} is strictly locked at 0%."
+                        if is_golden_cross
+                        else "50D SMA is below 250D SMA (Death Cross), enabling defensive shield or confirmed downtrend rules."
+                    )
                 ),
                 "why_zh": (
-                    f"50日线高于250日线 +${sma_50 - sma_250:,.0f}（宏观牛市金叉完好）。"
-                    f"40年回测 (1986–2026) 证明在金叉结构下做空 {short_sym} 胜率仅 46.4%（负期望值），因此系统严禁做空 ({short_sym} = 0%)。"
-                    if is_golden_cross
-                    else "50日线已跌破250日线（死叉确认），自动切换至熊市防御或顺势规则。"
+                    f"破位警示：现价 (${c:,.0f}) 与 20日线 (${sma_20:,.0f}) 均已跌破 250日年线 (${sma_250:,.0f})，但慢速 50日线 (${sma_50:,.0f}) 仍滞后高出年线 +${sma_50 - sma_250:,.0f} 且正在下行。"
+                    f"多头已切换至 {cash_sym} 现金避险；做空 {short_sym} 需等待 50日线正式下穿 250日线确认死叉后解锁（防 46.4% 低胜率轧空）。"
+                    if cross_state == "LATE_BULL_BREAKDOWN"
+                    else (
+                        f"50日线高于250日线 +${sma_50 - sma_250:,.0f}（宏观牛市金叉完好）。"
+                        f"40年回测 (1986–2026) 证明在金叉结构下做空 {short_sym} 胜率仅 46.4%（负期望值），因此系统严禁做空 ({short_sym} = 0%)。"
+                        if is_golden_cross
+                        else "50日线已跌破250日线（死叉确认），自动切换至熊市防御或顺势规则。"
+                    )
                 ),
             },
             {
