@@ -1,5 +1,5 @@
-import React from 'react';
-import { Calculator, AlertTriangle, LineChart as ChartIcon, Layers } from 'lucide-react';
+import React, { useState } from 'react';
+import { Calculator, AlertTriangle, LineChart as ChartIcon, Layers, BookOpen } from 'lucide-react';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -11,6 +11,7 @@ import {
   CartesianGrid,
 } from 'recharts';
 import { BilingualHoverCard } from '../BilingualHoverCard';
+import { GlossaryModal } from '../GlossaryModal';
 import { QuantStrategyProfile, TooBusyBacktestResponse, TooBusyProfitLockMode, TooBusyRebalanceResponse, TooBusyStrategyMode, TooBusyVolThrottleMode } from '../../types';
 
 export interface RebalanceTicketCardProps {
@@ -370,6 +371,7 @@ export const TooBusyBacktestAuditorCard: React.FC<BacktestAuditorCardProps> = ({
   backtestData,
   isZh,
 }) => {
+  const [showBacktestGlossary, setShowBacktestGlossary] = useState<boolean>(false);
   const modeLabel =
     strategyMode === 'TOO_BUSY_DUAL'
       ? isZh
@@ -409,6 +411,14 @@ export const TooBusyBacktestAuditorCard: React.FC<BacktestAuditorCardProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 max-w-full lg:shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowBacktestGlossary(true)}
+            className="px-2.5 py-1.5 rounded-[4px] border border-border-subtle hover:border-brand bg-surface-subtle text-xs font-medium text-content-primary inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-brand" />
+            <span>{isZh ? '回测指标词典' : 'Metrics Glossary'}</span>
+          </button>
           {onToggleCadUnhedged && (
             <button
               type="button"
@@ -495,10 +505,14 @@ export const TooBusyBacktestAuditorCard: React.FC<BacktestAuditorCardProps> = ({
                 <thead className="bg-surface-subtle/60 text-content-secondary border-b border-border-subtle font-medium">
                   <tr>
                     <th className="py-2 px-3">{isZh ? '策略档案' : 'Strategy Profile'}</th>
-                    <th className="py-2 px-3 font-mono">{isZh ? '杠杆 / 黄金 / 持仓护盾' : 'Lev / Gold Cap / Min Hold'}</th>
-                    <th className="py-2 px-3 font-mono">{isZh ? '净年化 CAGR' : 'Net CAGR'}</th>
-                    <th className="py-2 px-3 font-mono">{isZh ? '最大回撤' : 'Max DD'}</th>
-                    <th className="py-2 px-3 font-mono">{isZh ? '卡玛 / 夏普' : 'Calmar / SR'}</th>
+                    <th className="py-2 px-3 font-mono">
+                      <BilingualHoverCard termKey="MinHold_5D">
+                        <span className="cursor-help">{isZh ? '配置与持仓护盾 (股/金/现金)' : 'Mix (Eq / Gold / Cash) & Hold'}</span>
+                      </BilingualHoverCard>
+                    </th>
+                    <th className="py-2 px-3 font-mono"><BilingualHoverCard termKey="CAGR"><span>{isZh ? '净年化 CAGR' : 'Net CAGR'}</span></BilingualHoverCard></th>
+                    <th className="py-2 px-3 font-mono"><BilingualHoverCard termKey="MaxDrawdown"><span>{isZh ? '最大回撤' : 'Max DD'}</span></BilingualHoverCard></th>
+                    <th className="py-2 px-3 font-mono"><BilingualHoverCard termKey="CalmarRatio"><span>{isZh ? '卡玛 / 夏普(SR)' : 'Calmar / SR'}</span></BilingualHoverCard></th>
                     <th className="py-2 px-3 font-mono">{isZh ? '年换手' : 'Trades/Yr'}</th>
                   </tr>
                 </thead>
@@ -520,7 +534,7 @@ export const TooBusyBacktestAuditorCard: React.FC<BacktestAuditorCardProps> = ({
                           )}
                         </td>
                         <td className="py-2 px-3 text-content-secondary whitespace-nowrap">
-                          {row.leverage}x · {row.gold_idle_cap_pct}% Gold · {row.min_hold_days}d Hold
+                          {row.leverage}x · {row.avg_equity_pct != null ? `${row.avg_equity_pct}% Eq` : ''} / Max {row.gold_idle_cap_pct}% Gold ({row.avg_gold_pct ?? '—'}%) / {row.avg_cash_pct ?? '—'}% Cash · {row.min_hold_days}d Hold
                         </td>
                         <td className="py-2 px-3 text-positive-text">+{row.realistic_net_cagr_pct}%</td>
                         <td className="py-2 px-3 text-negative">-{row.max_drawdown_pct}%</td>
@@ -531,6 +545,23 @@ export const TooBusyBacktestAuditorCard: React.FC<BacktestAuditorCardProps> = ({
                   })}
                 </tbody>
               </table>
+              <div className="px-3 py-2 bg-surface-subtle/50 border-t border-border-subtle text-xs text-content-muted font-editorial flex flex-wrap items-center gap-3">
+                <BilingualHoverCard termKey="Cash_Reserve_Waterfall">
+                  <span className="underline decoration-dotted cursor-help">
+                    {isZh
+                      ? '现金占比说明：所有未满仓股指与黄金 (45%/35% 上限) 的剩余资金 100% 自动泊入 SGOV/CBIL.TO 生息；三项之和恒等于 100%。'
+                      : 'Cash % Waterfall: 100% − Equity − Gold (up to 45%/35% cap when Gold ON) auto-parks in SGOV/CBIL.TO (~4.5% yield).'}
+                  </span>
+                </BilingualHoverCard>
+                <span>·</span>
+                <BilingualHoverCard termKey="MinHold_5D">
+                  <span className="underline decoration-dotted cursor-help">
+                    {isZh
+                      ? '为何设 5日最小持仓？过滤 200日线附近假破位洗盘（减少 ~40% 无效换手）并满足 TFSA 低频合规。'
+                      : 'Why 5d Min-Hold? Filters 200D SMA whipsaws (~40% less churn) and safeguards TFSA low-turnover compliance.'}
+                  </span>
+                </BilingualHoverCard>
+              </div>
             </div>
           )}
 
@@ -758,6 +789,17 @@ export const TooBusyBacktestAuditorCard: React.FC<BacktestAuditorCardProps> = ({
           <p className="p-3.5 rounded bg-surface-subtle border border-border-subtle text-xs text-content-secondary leading-relaxed">
             {isZh ? backtestData.audit_disclosure_zh : backtestData.audit_disclosure_en}
           </p>
+
+          <GlossaryModal
+            isOpen={showBacktestGlossary}
+            onClose={() => setShowBacktestGlossary(false)}
+            titleEn="Strategy Engine & Backtest Auditor Glossary"
+            titleZh="策略回测、分档锁利与波动率风控词典"
+            subtitleEn="Full definitions for SR (Sharpe Ratio), Calmar, Deflated SR, Vol Throttle, Profit Lock T1/T2, Cash % Waterfall & 5d Min-Hold."
+            subtitleZh="详尽阐释夏普比率 (SR)、卡玛、去偏夏普 (DSR)、高波限仓、分段锁利 T1/T2 与 5日最小持仓原理。"
+            termKeys={['CAGR', 'CalmarRatio', 'SharpeRatio', 'MaxDrawdown', 'WinRate', 'Payoff_Ratio_And_PF', 'Vol_Regime_Throttle', 'Profit_Lock_T1_T2', 'Cash_Reserve_Waterfall', 'MinHold_5D', 'Hysteresis_Band']}
+            isZh={isZh}
+          />
         </>
       )}
     </div>

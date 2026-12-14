@@ -242,8 +242,9 @@ def test_alert_history_real_time_quote_enrichment():
             alerts = get_alert_history(session=session)
             matched = next((a for a in alerts if a.id == log_id), None)
             assert matched is not None
-            # Current price must be enriched with live quote (> 80.0)
-            assert matched.current_price > 80.0
+            # Historical trigger price remains immutable while live_price carries real-time quote (> 80.0)
+            assert matched.current_price == 50.0
+            assert matched.live_price is not None and matched.live_price > 80.0
         finally:
             # Clean up test log
             rec = session.get(PriceAlertLogDB, log_id)

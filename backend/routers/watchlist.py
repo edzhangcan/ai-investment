@@ -44,6 +44,9 @@ class SetBucketSchema(BaseModel):
     target_sell_price: Optional[float] = Field(default=None, gt=0, description="Target profit-taking threshold")
     portfolio_allocation_pct: Optional[float] = Field(default=0.0, ge=0.0, le=100.0)
     is_additional_buy: Optional[bool] = Field(default=False, description="Add shares to existing holding position")
+    record_to_ledger: Optional[bool] = Field(default=True, description="Atomically write matching TradeExecutionLogDB BUY")
+    account_bucket: Optional[str] = Field(default="TFSA_SELF", description="TFSA_SELF | TFSA_SPOUSE | RRSP")
+    validate_symbol: Optional[bool] = Field(default=False, description="Require valid market quote lookup before adding")
 
 
 class SellHoldingSchema(BaseModel):
@@ -52,6 +55,8 @@ class SellHoldingSchema(BaseModel):
     sell_off_date: str = Field(description="Exit date (YYYY-MM-DD)")
     post_sell_bucket: str = Field(default="REGULAR", description="Destination bucket after sell: REGULAR or WATCHLIST")
     notes: Optional[str] = Field(default=None, description="Optional exit thesis or discipline notes")
+    record_to_ledger: Optional[bool] = Field(default=True, description="Atomically write matching TradeExecutionLogDB SELL")
+    account_bucket: Optional[str] = Field(default="TFSA_SELF", description="TFSA_SELF | TFSA_SPOUSE | RRSP")
 
 
 class WatchlistResponseSchema(BaseModel):
@@ -234,6 +239,37 @@ def get_portfolio_total_value(session: Session) -> float:
     return round(total, 2)
 
 
+@router.get("/validate-symbol")
+def validate_watchlist_symbol(symbol: str = Query(..., min_length=1, max_length=20)):
+    """Validates a North American ticker symbol before adding it to Watchlist or Holdings."""
+    import re as _re
+    norm = symbol.strip().upper()
+    if not _re.match(r"^[A-Z0-9.\-^]{1,15}$", norm):
+        return {"valid": False, "symbol": norm, "reason": "Invalid ticker symbol characters."}
+    data = None
+    with DataProviderManager._LOCK:
+        if norm in DataProviderManager._CACHE:
+            data = DataProviderManager._CACHE[norm]
+    if not data and norm in FALLBACK_STOCK_DATA:
+        data = FALLBACK_STOCK_DATA[norm]
+    if not data or float(data.get("current_price") or 0.0) <= 0:
+        try:
+            data = DataProviderManager.get_stock_data(norm)
+        except Exception:
+            data = None
+    px = float(data.get("current_price") or 0.0) if isinstance(data, dict) else 0.0
+    is_ok = bool(isinstance(data, dict) and data.get("is_valid", px > 0) and px > 0)
+    if not is_ok:
+        return {"valid": False, "symbol": norm, "reason": f"Ticker '{norm}' not found in live market feeds."}
+    return {
+        "valid": True,
+        "symbol": str(data.get("symbol") or norm),
+        "company_name": str(data.get("company_name") or norm),
+        "current_price": round(px, 4),
+        "currency": str(data.get("currency") or ("CAD" if norm.endswith(".TO") or norm.endswith(".V") else "USD")),
+    }
+
+
 @router.get("", response_model=List[WatchlistResponseSchema])
 def get_watchlist(
     bucket: Optional[str] = Query(None, description="Filter by bucket: HOLDING, WATCHLIST, or ALL"),
@@ -358,8 +394,9 @@ def set_stock_bucket(payload: SetBucketSchema, session: Session = Depends(get_se
     target_bucket = payload.bucket.upper().strip()
     if target_bucket not in ["HOLDING", "WATCHLIST", "REGULAR"]:
         raise HTTPException(status_code=400, detail="Invalid bucket. Must be HOLDING, WATCHLIST, or REGULAR.")
-
-    # High-Performance Fast Quote Lookup (Sub-millisecond)
+    import re as _re
+    if not norm or not _re.match(r"^[A-Z0-9.\-^]{1,15}$", norm):
+        raise HTTPException(status_code=400, detail=f"Invalid ticker symbol format: '{payload.symbol}'.")
     quote = None
     with DataProviderManager._LOCK:
         if norm in DataProviderManager._CACHE:
@@ -374,8 +411,29 @@ def set_stock_bucket(payload: SetBucketSchema, session: Session = Depends(get_se
     elif not quote:
         quote = {}
 
-    curr_price = float(quote.get("current_price") or payload.buy_in_price or 0.0)
-    company_name = payload.company_name or quote.get("company_name") or f"{norm} Corp"
+    if payload.validate_symbol and target_bucket in ("HOLDING", "WATCHLIST"):
+        verified_px = float((quote or {}).get("current_price") or 0.0)
+        if verified_px <= 0:
+            try:
+                live_q = DataProviderManager.get_stock_data(norm)
+                if live_q and live_q.get("is_valid") and float(live_q.get("current_price") or 0.0) > 0:
+                    quote = live_q
+                    verified_px = float(live_q["current_price"])
+            except Exception:
+                verified_px = 0.0
+        if verified_px <= 0:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Ticker '{norm}' could not be verified with live or catalog market data. Please check the symbol (e.g. NVDA, CGL.TO).",
+            )
+
+    curr_price = float((quote or {}).get("current_price") or payload.buy_in_price or 0.0)
+    quote_name = (quote or {}).get("company_name")
+    user_name = (payload.company_name or "").strip()
+    if quote_name and (not user_name or user_name.upper() == f"{norm} CORP"):
+        company_name = str(quote_name)
+    else:
+        company_name = user_name or (str(quote_name) if quote_name else f"{norm} Corp")
 
     # Case 1: Transition to REGULAR (Remove from tracked DB)
     if target_bucket == "REGULAR":
@@ -448,6 +506,31 @@ def set_stock_bucket(payload: SetBucketSchema, session: Session = Depends(get_se
             existing.buy_in_date = None
         existing.updated_at = get_utc_now()
         session.add(existing)
+        if target_bucket == "HOLDING" and bool(payload.record_to_ledger):
+            exec_shares = float(payload.shares_held or existing.shares_held or 0.0)
+            exec_price = float(payload.buy_in_price or buy_price or 0.0)
+            if exec_shares > 0 and exec_price > 0:
+                from backend.models.db_models import TradeExecutionLogDB
+                from backend.services.execution_ledger_service import normalize_account_bucket
+                from backend.services.fx_service import get_usdcad_rate
+                curr_exec = "CAD" if (norm.endswith(".TO") or norm.endswith(".V")) else "USD"
+                fx_exec = 1.0 if curr_exec == "CAD" else float(get_usdcad_rate()["rate"])
+                session.add(
+                    TradeExecutionLogDB(
+                        trade_date=str(buy_date)[:10],
+                        account_bucket=normalize_account_bucket(payload.account_bucket),
+                        symbol=norm,
+                        action="BUY",
+                        shares=round(exec_shares, 6),
+                        fill_price=round(exec_price, 4),
+                        currency=curr_exec,
+                        fx_rate_cad=fx_exec,
+                        commission_cad=0.0,
+                        strategy_profile="PRISM_SHIELD_2X",
+                        followed_model=True,
+                        override_reason="Auto-synced from Buy-In Holding",
+                    )
+                )
         session.commit()
         session.refresh(existing)
         resp = enrich_item_quote(existing, allow_network=False)
@@ -472,6 +555,31 @@ def set_stock_bucket(payload: SetBucketSchema, session: Session = Depends(get_se
         updated_at=get_utc_now()
     )
     session.add(new_item)
+    if target_bucket == "HOLDING" and bool(payload.record_to_ledger):
+        exec_shares = float(payload.shares_held or 0.0)
+        exec_price = float(buy_price or 0.0)
+        if exec_shares > 0 and exec_price > 0:
+            from backend.models.db_models import TradeExecutionLogDB
+            from backend.services.execution_ledger_service import normalize_account_bucket
+            from backend.services.fx_service import get_usdcad_rate
+            curr_exec = "CAD" if (norm.endswith(".TO") or norm.endswith(".V")) else "USD"
+            fx_exec = 1.0 if curr_exec == "CAD" else float(get_usdcad_rate()["rate"])
+            session.add(
+                TradeExecutionLogDB(
+                    trade_date=str(buy_date)[:10],
+                    account_bucket=normalize_account_bucket(payload.account_bucket),
+                    symbol=norm,
+                    action="BUY",
+                    shares=round(exec_shares, 6),
+                    fill_price=round(exec_price, 4),
+                    currency=curr_exec,
+                    fx_rate_cad=fx_exec,
+                    commission_cad=0.0,
+                    strategy_profile="PRISM_SHIELD_2X",
+                    followed_model=True,
+                    override_reason="Auto-synced from Buy-In Holding",
+                )
+            )
     session.commit()
     session.refresh(new_item)
     resp = enrich_item_quote(new_item, allow_network=False)
@@ -523,6 +631,30 @@ def sell_holding(payload: SellHoldingSchema, session: Session = Depends(get_sess
     post_bucket = payload.post_sell_bucket.upper().strip()
     if post_bucket not in ["REGULAR", "WATCHLIST"]:
         post_bucket = "REGULAR"
+
+    sold_shares = float(item.shares_held or 0.0)
+    if bool(payload.record_to_ledger) and sold_shares > 0:
+        from backend.models.db_models import TradeExecutionLogDB
+        from backend.services.execution_ledger_service import normalize_account_bucket
+        from backend.services.fx_service import get_usdcad_rate
+        curr_exec = "CAD" if (norm.endswith(".TO") or norm.endswith(".V")) else "USD"
+        fx_exec = 1.0 if curr_exec == "CAD" else float(get_usdcad_rate()["rate"])
+        session.add(
+            TradeExecutionLogDB(
+                trade_date=str(payload.sell_off_date)[:10],
+                account_bucket=normalize_account_bucket(payload.account_bucket),
+                symbol=norm,
+                action="SELL",
+                shares=round(sold_shares, 6),
+                fill_price=round(float(payload.sell_off_price), 4),
+                currency=curr_exec,
+                fx_rate_cad=fx_exec,
+                commission_cad=0.0,
+                strategy_profile="PRISM_SHIELD_2X",
+                followed_model=True,
+                override_reason=payload.notes or "Auto-synced from Sell-Off Holding",
+            )
+        )
 
     item.bucket = post_bucket
     item.last_sell_price = payload.sell_off_price

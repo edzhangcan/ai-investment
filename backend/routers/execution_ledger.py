@@ -15,6 +15,7 @@ from backend.services.execution_ledger_service import (
     create_execution,
     delete_execution,
     evaluate_and_dispatch_barbell_alert,
+    reconcile_holdings_to_ledger,
     import_csv_executions,
     list_executions,
 )
@@ -154,3 +155,13 @@ def check_and_dispatch_risk_alert(payload: RiskCheckAlertRequest, session: Sessi
         lang=payload.lang,
         use_live=payload.use_live,
     )
+
+
+@router.post("/reconcile-holdings")
+def reconcile_holdings(
+    account_bucket: str = Query(default="TFSA_SELF"),
+    strategy_profile: str = Query(default="PRISM_SHIELD_2X"),
+    session: Session = Depends(get_session),
+):
+    """Idempotently imports active HOLDING positions into TradeExecutionLogDB."""
+    return reconcile_holdings_to_ledger(session, account_bucket=account_bucket, strategy_profile=strategy_profile)

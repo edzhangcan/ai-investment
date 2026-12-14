@@ -572,15 +572,12 @@
     "favor_explanation_zh": "当 RVol_10 <= 52% 确认市场回归理性后，才允许开启反弹过渡仓位；高于 52% 时强制留在国债 SGOV 避险观望。"
   },
   "CalmarRatio": {
-    "term_en": "Calmar Ratio & Deflated Sharpe (Risk-Adjusted Compounding Efficiency)",
-    "term_zh": "卡玛比率 (Calmar) 与去偏夏普比率 (Deflated Sharpe)",
-    "definition_en": "Calmar Ratio divides Net CAGR by Maximum Drawdown, measuring how much annual return you earn per unit of worst historical peak-to-trough pain. Deflated Sharpe adjusts the classic return-to-volatility score for multiple backtest trials (M=350) so you don't fool yourself with data-mined luck.",
-    "definition_zh": "卡玛比率 = 真实年化收益率 ÷ 历史最大回撤幅度，直观衡量每承受 1% 账面腰斩痛感能换回多少年化汇报；去偏夏普则额外扣除了多策略回测过拟合偏差 (M=350)。",
-    "analogy_en": "Miles-per-gallon safety score on a mountain road: top speed matters far less than getting up the summit cleanly without skidding off the cliff.",
-    "analogy_zh": "就像山路越野赛的综合能效比：不光看极速有多快，更看重全程平顺爬坡、绝不冲出悬崖的综合性价比。",
-    "favor_direction": "higher",
-    "favor_explanation_en": "A higher Calmar Ratio (> 0.60) and positive Deflated Sharpe prove the EOD timing rules genuinely improve risk-adjusted survival rather than just taking blind leverage.",
-    "favor_explanation_zh": "更高的卡玛比率（> 0.60）和稳健的夏普表现，证明尾盘风控规则真正实现了“同等波动更高回报”，而非盲目加杠杆赌博。"
+    "term_en": "Calmar Ratio & Sharpe Ratio (SR)",
+    "term_zh": "卡玛比率 (Calmar) 与 夏普比率 (SR / DSR)",
+    "definition_en": "Calmar = Net CAGR ÷ Max Drawdown (return per unit of worst crash); Sharpe Ratio (SR) = (CAGR − Risk-Free) ÷ Annual StdDev; Deflated SR penalizes backtest data-snooping across 350 trials.",
+    "definition_zh": "卡玛比率 = 年化净收益 ÷ 最大回撤（每承受1分深蹲赚几分收益）；夏普比率 (SR) 衡量每单位年度波动率的超额收益；去偏夏普 (DSR) 则额外扣除了多参数筛选偏差。",
+    "analogy_en": "Higher Calmar (>1.2) and SR (>1.0) mean smoother compounding with shallower drawdowns.",
+    "analogy_zh": "卡玛 > 1.2 且夏普 > 1.0 代表更稳健的复利曲线与更低的心理崩盘风险。"
   },
   "Bridge_Signal": {
     "term_en": "S4 Rebound Bridge (Golden-Cross 10D EMA / 20D SMA Vol-Gated Bridge)",
@@ -746,5 +743,165 @@
     "favor_direction": "higher",
     "favor_explanation_en": "Payoff Ratios > 2.0 and Profit Factors > 2.0 prove losses are cut early while winning trends are allowed to compound.",
     "favor_explanation_zh": "赔率与盈利因子越高越优（> 2.0 代表截断亏损、让利润充分奔跑）。"
+  },
+  "FedFunds": {
+    "term_en": "Fed Funds Rate",
+    "term_zh": "美联储联邦基金利率",
+    "definition_en": "Overnight US interbank benchmark rate (rf) set by the Federal Reserve; drives swap financing costs on 2x/3x leveraged ETFs.",
+    "definition_zh": "美联储设定的美元隔夜基准利率 (rf)，直接决定 2x/3x 杠杆 ETF 的内部互换融资成本。",
+    "analogy_en": "When Fed Funds is ~4.5%, a 2x ETF pays ~1x borrowing spread while T-Bills (SGOV) earn ~4.5% yield.",
+    "analogy_zh": "当基准利率为 4.5% 时，2倍杠杆需额外支付融资利差，而空仓国债 (SGOV) 可反过来赚取约 4.5% 年化利息。"
+  },
+  "BoCRate": {
+    "term_en": "Bank of Canada (BoC) Rate",
+    "term_zh": "加拿大央行隔夜利率",
+    "definition_en": "Canadian overnight policy rate governing CBIL.TO / CASH.TO yield and CAD hedging carry vs USD.",
+    "definition_zh": "加拿大央行隔夜政策利率，决定 CBIL.TO / CASH.TO 收益及加元与美元利差。",
+    "analogy_en": "Lower BoC rates vs Fed widen the US-CA yield differential and lift USD/CAD demand.",
+    "analogy_zh": "当加美利差扩大时，美元资产往往相对加元产生汇率顺风。"
+  },
+  "TNX_10Y": {
+    "term_en": "US 10Y Treasury Yield (^TNX)",
+    "term_zh": "美国 10年期国债收益率 (^TNX)",
+    "definition_en": "Global risk-free discount-rate anchor for long-duration Nasdaq growth equities and DCF equity multiples.",
+    "definition_zh": "全球科技成长股与 DCF 估值的无风险锚定利率。",
+    "analogy_en": "Sustained ^TNX >= 4.75% compresses Nasdaq forward multiples and triggers macro liquidity caution.",
+    "analogy_zh": "若 ^TNX 持续高于 4.75%，通常压制高估值成长股倍数并触发流动性格局谨慎信号。"
+  },
+  "Spread_10Y_2Y": {
+    "term_en": "10Y − 2Y Yield Curve Spread",
+    "term_zh": "10年−2年美债收益率利差",
+    "definition_en": "Long-bond minus short-bond yield spread; negative values indicate curve inversion, positive steepening often signals easing cycles.",
+    "definition_zh": "长端与短端美债收益率之差。倒挂 (<0) 代表紧缩压制；由负转正陡峭化多伴随降息周期。",
+    "analogy_en": "Tracks recession credit tightness before equity earnings slow.",
+    "analogy_zh": "先于企业盈利下滑反映实体信用与流动性松紧度。"
+  },
+  "DXY_Index": {
+    "term_en": "US Dollar Index (DXY)",
+    "term_zh": "美元指数 (DXY)",
+    "definition_en": "Trade-weighted strength of USD against major developed currencies; surges >= 105 tighten global financial conditions.",
+    "definition_zh": "美元对一揽子主要货币的强弱指标；突破 105 通常收紧全球美元流动性。",
+    "analogy_en": "A spiking DXY often pressures gold and non-US multinationals in the short run.",
+    "analogy_zh": "DXY 急升往往在短期内压制黄金及跨国科技股的海外营收折算。"
+  },
+  "USD_CAD_FX": {
+    "term_en": "USD / CAD Spot Exchange Rate (CAD=X)",
+    "term_zh": "美元兑加元实时汇率 (CAD=X)",
+    "definition_en": "Real-time CAD value per 1 USD used to convert US positions & TFSA ledger trades into native CAD reporting.",
+    "definition_zh": "1 美元折合加元的实时市场汇率，用于美股持仓、回测与 TFSA 账本按真实加元本位核算。",
+    "analogy_en": "Holding unhedged USD ETFs (QLD/GLD) gives a CAD cushion if USD strengthens during equity sell-offs.",
+    "analogy_zh": "持有未汇率对冲的美元 ETF 在美股下跌美元走强时可产生一定的加元汇率缓冲。"
+  },
+  "Vol_Drag": {
+    "term_en": "Volatility Variance Drag (Vol Drag)",
+    "term_zh": "每日再平衡波动率衰减 (Vol)",
+    "definition_en": "Geometric compounding decay of daily-reset leveraged ETFs: 0.5 × L × (L − 1) × σ².",
+    "definition_zh": "日内重置杠杆 ETF 因震荡上下磨损产生的几何衰减：0.5 × L × (L − 1) × 波动率²。",
+    "analogy_en": "For 3x vs 2x at 25% vol, 3x suffers 3.0× the variance decay (9.4% vs 3.1%/yr), which is why Prism Shield favors 2x.",
+    "analogy_zh": "同样 25% 波动下，3x 的波动衰减是 2x 的三倍，因此「棱镜护盾」优先使用 2x 并叠加 Vol18 降波。"
+  },
+  "Swap_Drag": {
+    "term_en": "Institutional Swap / Financing Cost (Swap)",
+    "term_zh": "互换融资利差损耗 (Swap)",
+    "definition_en": "Implied borrowing cost embedded in ETF total-return swaps: (L − 1) × (Fed Funds + ~50 bps institutional spread).",
+    "definition_zh": "杠杆 ETF 购买总回报互换衍生品隐含的资金借贷成本：(L − 1) × (联邦利率 + 约 50bps)。",
+    "analogy_en": "Higher interest rates tax 3x (2x borrowing) twice as heavily as 2x (1x borrowing).",
+    "analogy_zh": "高息环境下，3倍杠杆需承担两份借款利息，而2倍杠杆仅承担一份。"
+  },
+  "ER_Ratio": {
+    "term_en": "ETF Expense Ratio (ER)",
+    "term_zh": "基金管理费率 (ER)",
+    "definition_en": "Annual management fee deducted continuously from ETF NAV (e.g. ~0.95% for QLD/TQQQ vs ~0.20% for QQQ).",
+    "definition_zh": "ETF 每年从净值中扣除的管理费（杠杆 ETF 约 0.95%/年，1x 现货约 0.20%/年）。",
+    "analogy_en": "Automatically included in our backtest net CAGR alongside swap & slippage drag.",
+    "analogy_zh": "本平台所有策略回测净收益率均已真实扣除管理费、互换融资与交易滑点。"
+  },
+  "RVol_10D": {
+    "term_en": "10-Day Realized Volatility (RVol_10)",
+    "term_zh": "10日已实现年化波动率 (RVol_10)",
+    "definition_en": "Annualized standard deviation of the last 10 trading sessions' daily returns; measures actual choppy whip-saw risk.",
+    "definition_zh": "过去 10 个交易日实盘涨跌幅的年化标准差，衡量近期市场真实震荡剧烈程度。",
+    "analogy_en": "Even if VXN hasn't spiked yet, high RVol_10 caps leverage under Vol18 target-vol scaling.",
+    "analogy_zh": "即使隐含波动率滞后，飙升的 RVol_10 也会自动触发 Vol18 等比降仓保护。"
+  },
+  "VXN_IV": {
+    "term_en": "Nasdaq-100 Implied Volatility (^VXN)",
+    "term_zh": "纳指100隐含波动率 (^VXN)",
+    "definition_en": "30-day forward implied volatility priced by Nasdaq-100 options; ^VXN normally runs ~1.2x higher than S&P ^VIX.",
+    "definition_zh": "纳指 100 期权市场定价的未来 30 天预期年化波动率，通常比标普 VIX 高约 20%。",
+    "analogy_en": "Triggers Vol Throttle Tier 1 at >= 28 and Extreme Below-50D Hard Cap at >= 32.",
+    "analogy_zh": "^VXN >= 28 触发一级限仓；跌破 50日线且 ^VXN >= 32 触发极端降仓封顶 <= 20%。"
+  },
+  "VIX_Spot": {
+    "term_en": "S&P 500 30D Spot Volatility (^VIX)",
+    "term_zh": "标普500 30日现货恐慌指数 (^VIX)",
+    "definition_en": "Broad US equity 30-day implied volatility; triggers Vol Throttle Tier 1 at >= 23 and Extreme Hard Cap at >= 27.",
+    "definition_zh": "美股大盘 30 天期权隐含波动率；>= 23 联动触发高波限仓，>= 27 触发极端硬封顶。",
+    "analogy_en": "Aligned at ~1/1.22x of ^VXN levels so Nasdaq and S&P stress signals stay consistent.",
+    "analogy_zh": "与 ^VXN 按约 1.22x 历史比率科学对齐，避免两套恐慌阈值互相打架。"
+  },
+  "VIX3M_Term": {
+    "term_en": "S&P 500 3-Month Volatility (^VIX3M)",
+    "term_zh": "标普500 3个月远期波动率 (^VIX3M)",
+    "definition_en": "Medium-term (90-day) implied volatility benchmark compared against spot 30D ^VIX to build the volatility term structure.",
+    "definition_zh": "代表未来 90 天市场预期波动水平，与 30 天现货 ^VIX 比对构成期限结构。",
+    "analogy_en": "In calm bull markets, 3M uncertainty > 30D uncertainty (^VIX < ^VIX3M).",
+    "analogy_zh": "健康牛市中远期不确定性应高于短期 (^VIX < ^VIX3M)。"
+  },
+  "VIX_Contango": {
+    "term_en": "VIX Term Structure (Contango vs Backwardation)",
+    "term_zh": "波动率期限结构 (正价差 Contango vs 倒挂 Backwardation)",
+    "definition_en": "VIX / VIX3M < 1.0 is Contango (normal upward-sloping calm curve); > 1.0 is Backwardation (acute panic hedging demand).",
+    "definition_zh": "VIX / VIX3M < 1.0 为 Contango（正常顺价差）；> 1.0 为 Backwardation（近月恐慌倒挂，机构抢买短期保护）。",
+    "analogy_en": "Backwardation (>1.00–1.05) is one of the highest-conviction warning flags against adding aggressive leverage.",
+    "analogy_zh": "期限倒挂是机构系统性避险的最可靠领先警报之一，此时严禁盲目加杠杆。"
+  },
+  "HYG_Credit": {
+    "term_en": "High-Yield Corporate Credit (HYG 1D)",
+    "term_zh": "高收益信用债风向标 (HYG 日涨跌)",
+    "definition_en": "iShares High Yield Bond ETF tracking junk credit spreads; sharp single-day drops (<= -0.75%) warn of equity liquidity stress.",
+    "definition_zh": "高收益垃圾债 ETF；单日大幅下挫（<= -0.75%）往往预示信用利差走阔与股市流动性收缩。",
+    "analogy_en": "Bond desks often reprice default risk hours or days before Nasdaq catches the cold.",
+    "analogy_zh": "信用债市场通常比纳指现货更敏锐地嗅到宏观流动性收紧。"
+  },
+  "Vol18_Target": {
+    "term_en": "Vol18 Target Volatility Sizing (Inverse-Vol Scaling)",
+    "term_zh": "Vol18 目标波动率定仓法 (反波动率缩放)",
+    "definition_en": "Scales target leveraged equity weight dynamically by min(100%, 100% × 18% / max(18%, max(VXN, RVol_20))).",
+    "definition_zh": "以 18% 为健康年化波动预算，当纳指实际或隐含波动率超过 18% 时，按 18% ÷ 当前波动率 等比收缩多头权重的风控算法。",
+    "analogy_en": "If volatility surges from 18% to 36%, Vol18 halves position exposure before 2x/3x decay spirals, shifting freed capital to Gold & T-Bills.",
+    "analogy_zh": "例如当纳指波动率从 18% 飙升到 36% 时，Vol18 自动将风险仓位砍半，并把腾出资金切换至黄金与国债保护本金。"
+  },
+  "Half_Sigma_Band": {
+    "term_en": "±0.5σ Tactical Target vs ±1.0σ Risk Envelope",
+    "term_zh": "±0.5σ 精细日内基准带 vs ±1.0σ 风控宽包络",
+    "definition_en": "±1.0σ captures ~68.3% of closes (up to ~80% on calm days) and serves as a tail envelope; ±0.5σ targets the tighter ~38.3% normal intraday core band.",
+    "definition_zh": "±1.0σ 宽约 ±1.5%–2.5%，常态下有 70%–85% 收盘都落在带内，更适合做风控包络；±0.5σ（理论 ~38.3% 命中率）才是日内高抛低吸与限价挂单校准的精细标尺。",
+    "analogy_en": "Tracking both exposes whether misses cluster on upside squeezes vs downside air pockets.",
+    "analogy_zh": "双带宽同时追踪可揭示模型究竟在窄带精确命中多少，以及破界究竟集中在多头逼空还是突发利空。"
+  },
+  "Sniper_Capture_Logic": {
+    "term_en": "How Sniper Pick Capture & Forward Scoring Works",
+    "term_zh": "「快照并打分当前买点」机制与待结算原因说明",
+    "definition_en": "Snapshots every Equity Lab stock currently meeting IN_BUY_ZONE + RIGHT_SIDE alongside live QQQ/SPY benchmark prices into SQLite, then automatically settles real 30D / 90D / 180D forward excess alpha once each horizon elapses.",
+    "definition_zh": "将当前同时满足「估值安全边际买入区 (IN_BUY_ZONE)」+「右侧均线确认 (RIGHT_SIDE)」的标的与当天 QQQ/SPY 基准价写入本地库，并在 30/90/180 天到期后自动按实盘收盘价计算超额 Alpha。",
+    "analogy_en": "30D/90D/180D columns read Pending until 30/90/180 calendar days elapse from capture date; Live MtM shows real-time tracking alpha immediately.",
+    "analogy_zh": "当天刚捕捉的快照需满 30/90/180 天才会永久结算远期指标（界面已标注已过去天数）；「实盘跟踪 MtM」列可即时查看至今跑赢 QQQ 表现。"
+  },
+  "MinHold_5D": {
+    "term_en": "5-Day Minimum Hold Window (TFSA Low-Churn Shield)",
+    "term_zh": "5日最小持仓稳仓护盾 (防洗盘与 TFSA 低频合规)",
+    "definition_en": "Requires holding newly entered ETF slices >= 5 trading days against minor noise flips, while NEVER blocking emergency 0% safety exits.",
+    "definition_zh": "新开仓 ETF 至少持有 5 个交易日以过滤 200日线附近的假信号反复打脸（若遇重大破位安全清仓指令则立即放行，绝不阻拦止损）。",
+    "analogy_en": "Cuts unnecessary turnover ~40% and keeps TFSA annual trades low to prevent CRA business-income classification.",
+    "analogy_zh": "可过滤约 40% 无效日内摩擦，并将 TFSA 年度调仓控制在低频范围，降低税务合规风险。"
+  },
+  "Cash_Reserve_Waterfall": {
+    "term_en": "Uninvested Cash Reserve Waterfall (Equity → Gold → Cash)",
+    "term_zh": "100% 资金瀑布流配比逻辑 (股指 → 黄金 → 现金国债)",
+    "definition_en": "Any capital freed by Risk-Off signals, Vol18 scaling, Vol Throttle, or Profit Lock flows first into Trend-Gated Gold (up to 45% or 35% cap if 20D > 100D), with the entire remaining balance parked in SGOV/CBIL.TO (~4.5% T-Bills).",
+    "definition_zh": "策略减仓/空仓腾出的所有资金，按顺序先在趋势开启时填满黄金护盾上限（45% 或 35%），余下所有闲置资金自动全额泊入 SGOV / CBIL.TO (~4.5% 短债收息)。股指 + 黄金 + 现金恒等于 100%。",
+    "analogy_en": "In a full Risk-Off bear market when Gold is ON, Prism Shield 2x holds 0% QLD + 45% Gold + 55% Cash; if Gold is OFF, it holds 100% Cash.",
+    "analogy_zh": "例如在熊市避险日：若黄金金叉开启，组合为 0% 股指 + 45% 黄金 + 55% 现金国债；若黄金趋势关闭，则 100% 全额持现金国债。"
   }
 }

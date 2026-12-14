@@ -30,6 +30,8 @@ import {
   clearAllAlertHistoryApi,
   triggerPriceAlertCheckApi,
   fetchPortfolioNewsAnalysis,
+  fetchLiveFxRateApi,
+  validateWatchlistSymbolApi,
 } from '../api/client';
 import {
   StockTrackingItem,
@@ -90,6 +92,8 @@ export const WatchlistAlertsView: React.FC<WatchlistAlertsViewProps> = ({
   const [isFetchingOpps, setIsFetchingOpps] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [isScanningAlerts, setIsScanningAlerts] = useState(false);
+  const [fxRateCad, setFxRateCad] = useState<number>(1.368);
+  const [fxProvenance, setFxProvenance] = useState<string>('FALLBACK_ESTIMATE');
   const [showCatalystStrip, setShowCatalystStrip] = useState(false);
   const [loadingCatalysts, setLoadingCatalysts] = useState(false);
   const [catalystData, setCatalystData] = useState<PortfolioNewsAnalysisResponse | null>(null);
@@ -138,7 +142,7 @@ export const WatchlistAlertsView: React.FC<WatchlistAlertsViewProps> = ({
   const loadWorkspaceData = useCallback(async () => {
     setLoading(true);
     try {
-      const [stockItems, settings, alerts] = await Promise.all([
+      const [stockItems, settings, alerts, fxRes] = await Promise.all([
         fetchWatchlistApi('ALL'),
         fetchValuationAlertSettings().catch(() => ({
           global_mos_pct: 15.0,
@@ -146,7 +150,12 @@ export const WatchlistAlertsView: React.FC<WatchlistAlertsViewProps> = ({
           ticker_overrides: {},
         })),
         fetchAlertHistoryApi().catch(() => []),
+        fetchLiveFxRateApi(true, false).catch(() => ({ rate: 1.368, provenance: 'FALLBACK_ESTIMATE' })),
       ]);
+      if (fxRes && Number(fxRes.rate) > 0.5) {
+        setFxRateCad(Number(fxRes.rate));
+        setFxProvenance(String(fxRes.provenance || 'LIVE'));
+      }
       setItems(stockItems);
       setValSettings(settings);
       setAlertHistory(alerts);
@@ -161,7 +170,7 @@ export const WatchlistAlertsView: React.FC<WatchlistAlertsViewProps> = ({
   const loadOpportunities = useCallback(async () => {
     setIsFetchingOpps(true);
     try {
-      const res = await refreshRecommendationsApi('ALL', 0, 'en', 'US');
+      const res = await refreshRecommendationsApi('ALL', 0, language === 'zh' ? 'zh' : 'en', 'US');
       const pool = res?.recommended_stocks || res?.overall_recommended_stocks || res?.recommendations || [];
       const opps = pool
         .filter((r: any) => {
@@ -181,7 +190,7 @@ export const WatchlistAlertsView: React.FC<WatchlistAlertsViewProps> = ({
     } finally {
       setIsFetchingOpps(false);
     }
-  }, []);
+  }, [language]);
 
   useEffect(() => {
     loadWorkspaceData();
@@ -198,14 +207,24 @@ export const WatchlistAlertsView: React.FC<WatchlistAlertsViewProps> = ({
     [regularOpps, trackedSet]
   );
 
-  // Portfolio Aggregates
+  // Portfolio Aggregates (FX-normalized into CAD so USD & .TO/.V CAD positions never sum 1:1)
+  const toCadMultiplier = (sym: string): number => {
+    const u = String(sym || '').toUpperCase().trim();
+    return u.endsWith('.TO') || u.endsWith('.V') ? 1.0 : fxRateCad;
+  };
   const portfolioTotalValue = holdings.reduce((sum, h) => {
-    if (h.total_value != null) return sum + h.total_value;
-    return sum + (h.shares_held || 0) * (h.current_price || h.buy_in_price || 0);
+    const rawVal =
+      h.total_value != null
+        ? h.total_value
+        : (h.shares_held || 0) * (h.current_price || h.buy_in_price || 0);
+    return sum + rawVal * toCadMultiplier(h.symbol);
   }, 0);
   const portfolioTotalCost = holdings.reduce((sum, h) => {
-    if (h.total_cost != null) return sum + h.total_cost;
-    return sum + (h.shares_held || 0) * (h.buy_in_price || 0);
+    const rawCost =
+      h.total_cost != null
+        ? h.total_cost
+        : (h.shares_held || 0) * (h.buy_in_price || 0);
+    return sum + rawCost * toCadMultiplier(h.symbol);
   }, 0);
   const portfolioPnlDollar = portfolioTotalValue - portfolioTotalCost;
   const portfolioPnlPct = portfolioTotalCost > 0 ? (portfolioPnlDollar / portfolioTotalCost) * 100 : 0;
@@ -336,14 +355,25 @@ export const WatchlistAlertsView: React.FC<WatchlistAlertsViewProps> = ({
 
     const sym = newSymbol.trim().toUpperCase();
     try {
+      const valRes = await validateWatchlistSymbolApi(sym);
+      if (!valRes.valid) {
+        setNotice({
+          type: 'error',
+          text: isZh
+            ? `股票代码「${sym}」无法通过实时行情校验，请核对代码（例如 NVDA、QLD、CGL.TO）。`
+            : valRes.reason || `Ticker '${sym}' could not be verified. Check symbol (e.g. NVDA, CGL.TO).`,
+        });
+        return;
+      }
       await setStockBucketApi({
-        symbol: sym,
-        company_name: newName.trim() || `${sym} Corp`,
+        symbol: valRes.symbol || sym,
+        company_name: newName.trim() || valRes.company_name || `${sym} Corp`,
         bucket: newBucket,
         target_buy_price: newTarget ? parseFloat(newTarget) : undefined,
         buy_in_price: newBuyPrice ? parseFloat(newBuyPrice) : undefined,
         shares_held: sharesNum,
         portfolio_allocation_pct: newBucket === 'WATCHLIST' ? parseFloat(newAlloc) || 3.0 : undefined,
+        validate_symbol: true,
       });
       setNewSymbol('');
       setNewName('');
@@ -450,14 +480,15 @@ export const WatchlistAlertsView: React.FC<WatchlistAlertsViewProps> = ({
         {/* 4-Card KPI Masthead */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-4">
           <div className="p-4 rounded bg-surface-subtle border border-border-subtle">
-            <div className="text-xs text-content-muted font-medium">
-              {isZh ? '已追踪持仓总市值' : 'Tracked Portfolio Value'}
+            <div className="flex items-center justify-between gap-1 text-xs text-content-muted font-medium">
+              <span>{isZh ? '已追踪持仓总市值 (CAD)' : 'Tracked Portfolio Value (CAD)'}</span>
+              <span className="font-mono text-content-muted">1 USD={fxRateCad.toFixed(3)} · {fxProvenance === 'FALLBACK_ESTIMATE' ? 'EST' : 'LIVE'}</span>
             </div>
             <div className="text-xl font-semibold font-mono text-content-primary mt-1">
-              ${portfolioTotalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              C${portfolioTotalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
             <div className={`text-xs font-mono mt-1 ${portfolioPnlDollar >= 0 ? 'text-positive' : 'text-negative'}`}>
-              {portfolioPnlDollar >= 0 ? '+' : ''}${portfolioPnlDollar.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ({portfolioPnlPct >= 0 ? '+' : ''}{portfolioPnlPct.toFixed(2)}%)
+              {portfolioPnlDollar >= 0 ? '+' : ''}C${portfolioPnlDollar.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ({portfolioPnlPct >= 0 ? '+' : ''}{portfolioPnlPct.toFixed(2)}%)
             </div>
           </div>
 
@@ -863,6 +894,22 @@ export const WatchlistAlertsView: React.FC<WatchlistAlertsViewProps> = ({
                               className="px-2.5 py-1 rounded-[4px] bg-negative-bg hover:bg-negative text-negative hover:text-white text-xs font-semibold cursor-pointer transition-colors"
                             >
                               {t.sellOffBtn}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const ok = window.confirm(
+                                  isZh
+                                    ? `确认直接删除误录的持仓 ${sym}？（此操作不记为卖出流水，如已误录执行账本请同步删除对应台账）`
+                                    : `Remove mistakenly logged holding ${sym}? (Does not log a sell; also remove any matching entry in Execution Ledger if needed.)`
+                                );
+                                if (ok) void handleDelete(sym);
+                              }}
+                              aria-label={`Remove holding ${sym}`}
+                              title={isZh ? `删除误录持仓 ${sym}` : `Remove holding ${sym}`}
+                              className="p-1.5 text-content-muted hover:text-brand rounded-[4px] border border-transparent hover:border-brand cursor-pointer transition-colors"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         </td>

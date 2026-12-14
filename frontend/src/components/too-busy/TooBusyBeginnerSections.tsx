@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ShieldCheck,
   Flame,
@@ -9,6 +9,8 @@ import {
   CheckCircle2,
   Newspaper,
   ExternalLink,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { BilingualHoverCard } from '../BilingualHoverCard';
 import {
@@ -179,7 +181,7 @@ export const TooBusyVerdictAndTimeline: React.FC<VerdictAndTimelineProps> = ({
 }) => {
   const verdict = guide?.action_verdict;
   const rationale = guide?.proposal_rationale;
-  const timeline = guide?.execution_timeline_explainer;
+  // Timeline explainer moved to TooBusyTimelineExplainer at page bottom (folded by default)
 
   const allocPills = [
     { key: 'long', label: vehicles.long_etf, termKey: 'TQQQ_ETF', pct: targetLongPct },
@@ -343,23 +345,53 @@ export const TooBusyVerdictAndTimeline: React.FC<VerdictAndTimelineProps> = ({
         </div>
       )}
 
-      {plainTalkOn && timeline && (
-        <div className="prism-card p-6">
-          <div className="prism-section-head flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-brand" />
-              <h3 className="text-base font-semibold text-content-primary">
-                <BilingualHoverCard termKey="EOD_1550_Window">
-                  <span>{isZh ? timeline.headline_zh : timeline.headline_en}</span>
-                </BilingualHoverCard>
-              </h3>
-            </div>
-            <span className="text-xs font-mono text-content-muted">
-              {isZh ? '零隔日滞后 · 直观时间线原理' : 'Intuitive Timeline · Today Check → Tomorrow Ride'}
-            </span>
-          </div>
+    </>
+  );
+};
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+interface TimelineExplainerProps {
+  guide?: TooBusyBeginnerDecisionGuide;
+  isZh: boolean;
+}
+
+/**
+ * Collapsible reference footer explaining why today's 15:50 EST evaluation positions for tomorrow.
+ * Folded by default to keep live operational panels front-and-center.
+ */
+export const TooBusyTimelineExplainer: React.FC<TimelineExplainerProps> = ({ guide, isZh }) => {
+  const [expanded, setExpanded] = useState<boolean>(false);
+  const timeline = guide?.execution_timeline_explainer;
+  if (!timeline) return null;
+
+  return (
+    <div className="prism-card p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Clock className="w-4 h-4 text-brand shrink-0" />
+          <div>
+            <h3 className="text-sm font-semibold text-content-primary">
+              <BilingualHoverCard termKey="EOD_1550_Window">
+                <span>{isZh ? timeline.headline_zh : timeline.headline_en}</span>
+              </BilingualHoverCard>
+            </h3>
+            <p className="text-xs text-content-muted">
+              {isZh ? '执行窗口与T+1因果机制参考说明（默认折叠）' : 'Execution window & next-day positioning rationale reference (folded by default)'}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setExpanded((prev) => !prev)}
+          className="px-3 py-1.5 rounded bg-surface-subtle border border-border-subtle hover:border-brand text-xs font-medium text-content-primary flex items-center gap-1.5 cursor-pointer"
+        >
+          <span>{expanded ? (isZh ? '收起说明' : 'Collapse') : (isZh ? '展开说明' : 'Expand')}</span>
+          {expanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+        </button>
+      </div>
+
+      {expanded && (
+        <div className="mt-4 space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {timeline.steps?.map((st, idx) => (
               <div key={idx} className="p-3.5 rounded bg-surface-subtle border border-border-subtle relative">
                 <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -378,7 +410,7 @@ export const TooBusyVerdictAndTimeline: React.FC<VerdictAndTimelineProps> = ({
             ))}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {timeline.why_today_predicts_tomorrow?.map((reason, idx) => (
               <div key={idx} className="p-3.5 rounded bg-positive-bg border border-positive-border">
                 <div className="text-xs font-semibold text-positive-text mb-1">
@@ -399,7 +431,7 @@ export const TooBusyVerdictAndTimeline: React.FC<VerdictAndTimelineProps> = ({
           )}
         </div>
       )}
-    </>
+    </div>
   );
 };
 

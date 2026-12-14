@@ -76,6 +76,10 @@ class PushAlertTestRequest(BaseModel):
     strategy_profile: Optional[str] = None
 
 
+class StrategyProfileUpdateRequest(BaseModel):
+    strategy_profile: str
+
+
 class PushAlertDispatchRequest(BaseModel):
     discord_webhook_url: Optional[str] = None
     alert_type: str
@@ -147,6 +151,32 @@ def save_push_alert_config(req: PushAlertConfigRequest, session: Session = Depen
     return {
         "success": True,
         "message": "Push alert configuration saved successfully",
+        "config": _serialize_config_payload(config),
+    }
+
+
+@router.patch("/strategy")
+def update_push_alert_strategy_profile(
+    req: StrategyProfileUpdateRequest,
+    session: Session = Depends(get_session),
+):
+    """Synchronizes active strategy profile to DB so 09:20/15:50 ET alerts stay coherent."""
+    prof = (req.strategy_profile or "").strip().upper()
+    valid = ("PRISM_SHIELD_2X", "TOO_BUSY_3X_GROWTH", "CORE_1X_DEFENSIVE")
+    if prof not in valid:
+        raise HTTPException(status_code=422, detail=f"Invalid strategy_profile. Must be one of {valid}.")
+
+    config = session.exec(select(PushAlertConfigDB)).first()
+    if not config:
+        config = PushAlertConfigDB()
+        session.add(config)
+    config.active_strategy_profile = prof
+    config.updated_at = get_utc_now()
+    session.commit()
+    session.refresh(config)
+    return {
+        "success": True,
+        "active_strategy_profile": config.active_strategy_profile,
         "config": _serialize_config_payload(config),
     }
 

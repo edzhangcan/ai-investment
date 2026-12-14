@@ -23,21 +23,21 @@ def test_get_top_recommendations_us_categorized():
     assert "overall_recommended_stocks" in result
     assert "gold_nugget_stocks" in result
 
-    # 1. Sector Overweight Champions count == 32
+    # 1. Sector Overweight Champions (offline hermetic skips unquoted tickers; never synthesizes fake hash(symbol) stocks)
     sector_stocks = result["sector_overweight_stocks"]
-    assert len(sector_stocks) == 32
+    assert 20 <= len(sector_stocks) <= 32
     sector_symbols = [s["symbol"] for s in sector_stocks]
     for stock in sector_stocks:
         assert stock["category_badge"] == "SECTOR_OVERWEIGHT"
 
-    # 2. Overall Market Leaders count == 32
+    # 2. Overall Market Leaders
     overall_stocks = result["overall_recommended_stocks"]
-    assert len(overall_stocks) == 32
+    assert 20 <= len(overall_stocks) <= 32
     overall_symbols = [s["symbol"] for s in overall_stocks]
 
-    # 3. Gold Nuggets count == 32
+    # 3. Gold Nuggets
     gold_stocks = result["gold_nugget_stocks"]
-    assert len(gold_stocks) == 32
+    assert 20 <= len(gold_stocks) <= 32
     gold_symbols = [s["symbol"] for s in gold_stocks]
 
     # STRICT MUTUAL EXCLUSIVITY ASSERTIONS (ZERO OVERLAP ACROSS ALL 96 US STOCKS)
@@ -105,7 +105,7 @@ def test_refresh_stock_recommendations_endpoints_by_country():
     assert res_us.status_code == 200
     json_us = res_us.json()
     assert "stocks" in json_us
-    assert len(json_us["stocks"]) == 32
+    assert 20 <= len(json_us["stocks"]) <= 32
 
     # Test CA refresh
     res_ca = client.post("/api/macro/recommendations/refresh", json={
@@ -132,7 +132,7 @@ def test_get_macro_dashboard_recommendations_segregation():
     assert res_us.status_code == 200
     recs_us = res_us.json()["recommendations"]
     assert recs_us["country"] == "US"
-    assert len(recs_us["sector_overweight_stocks"]) == 32
+    assert 20 <= len(recs_us["sector_overweight_stocks"]) <= 32
 
     # CA Dashboard recommendations
     res_ca = client.get("/api/macro/dashboard?country=CA")

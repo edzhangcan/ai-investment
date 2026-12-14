@@ -64,14 +64,23 @@ export const PricingChart: React.FC<PricingChartProps> = ({ pricingData, stockDa
     date: string;
     displayDate: string;
     Price: number;
-    "50D_SMA": number;
-    "200D_SMA": number;
+    "50D_SMA": number | null;
+    "200D_SMA": number | null;
     volume?: number | null;
   }> = [];
 
-  if (rawSeries && rawSeries.length > 0) {
-    const sliced = rawSeries.slice(-targetPoints);
-    chartData = sliced.map((pt: any) => {
+  if (rawSeries && rawSeries.length >= 2) {
+    const closesArr = rawSeries.map((pt: any, idx: number) =>
+      idx === rawSeries.length - 1 && currentPrice > 0 ? currentPrice : Number(pt.close || 0)
+    );
+    const rollingSma = (idx: number, win: number): number | null => {
+      if (idx + 1 < win) return null;
+      let sum = 0;
+      for (let j = idx - win + 1; j <= idx; j++) sum += closesArr[j];
+      return Math.round((sum / win) * 100) / 100;
+    };
+
+    const fullSeries = rawSeries.map((pt: any, idx: number) => {
       let displayDate = pt.date;
       try {
         const parts = pt.date.split('-');
@@ -83,66 +92,19 @@ export const PricingChart: React.FC<PricingChartProps> = ({ pricingData, stockDa
             timeZone: 'UTC'
           });
         }
-      } catch (e) {
+      } catch {
         displayDate = pt.date;
       }
-
       return {
         date: pt.date,
         displayDate,
-        Price: pt.close,
-        "50D_SMA": Math.round(fiftySma * 100) / 100,
-        "200D_SMA": Math.round(twoHundredSma * 100) / 100,
+        Price: closesArr[idx],
+        "50D_SMA": rollingSma(idx, 50),
+        "200D_SMA": rollingSma(idx, 200),
         volume: pt.volume
       };
     });
-
-    if (chartData.length > 0 && currentPrice) {
-      chartData[chartData.length - 1].Price = currentPrice;
-    }
-  } else {
-    // Graceful calendar-day fallback with realistic geometric random walk
-    const count = targetPoints;
-    const now = new Date();
-    const dates: string[] = [];
-    const d = new Date(now);
-    while (dates.length < count) {
-      const dayOfWeek = d.getUTCDay();
-      if (dayOfWeek !== 0 && dayOfWeek !== 6) {
-        dates.push(d.toISOString().split('T')[0]);
-      }
-      d.setUTCDate(d.getUTCDate() - 1);
-    }
-    dates.reverse();
-
-    chartData = dates.map((dtStr, i) => {
-      const ratio = i / Math.max(1, count - 1);
-      const base = twoHundredSma + (currentPrice - twoHundredSma) * ratio;
-      const wobble = (Math.sin(i * 1.7) * 0.015 + Math.cos(i * 0.9) * 0.01) * currentPrice;
-      const priceVal = Math.round(Math.max(0.01, base + wobble) * 100) / 100;
-
-      let displayDate = dtStr;
-      try {
-        const parts = dtStr.split('-');
-        const dtObj = new Date(Date.UTC(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2])));
-        displayDate = dtObj.toLocaleDateString(language === 'zh' ? 'zh-CN' : 'en-US', {
-          month: 'short',
-          day: 'numeric',
-          timeZone: 'UTC'
-        });
-      } catch (e) {
-        displayDate = dtStr;
-      }
-
-      return {
-        date: dtStr,
-        displayDate,
-        Price: i === count - 1 ? currentPrice : priceVal,
-        "50D_SMA": Math.round(fiftySma * 100) / 100,
-        "200D_SMA": Math.round(twoHundredSma * 100) / 100,
-        volume: volume || 15_000_000
-      };
-    });
+    chartData = fullSeries.slice(-targetPoints);
   }
 
   return (
@@ -433,6 +395,17 @@ export const PricingChart: React.FC<PricingChartProps> = ({ pricingData, stockDa
       </div>
 
       {/* Chart Canvas */}
+      {chartData.length < 2 ? (
+        <div className="h-64 w-full rounded border border-dashed border-border-subtle bg-surface-subtle flex flex-col items-center justify-center p-6 text-center text-xs text-content-muted space-y-1.5">
+          <AlertTriangle className="w-5 h-5 text-warning" />
+          <span className="font-semibold text-content-primary">
+            {language === 'zh' ? '暂无足够实盘日线历史序列 (未伪造走势图)' : 'Real Daily Price History Unavailable (No Synthetic Chart Rendered)'}
+          </span>
+          <span>
+            {language === 'zh' ? `当前现价 $${currentPrice} ${currency} · 50D SMA $${fiftySma} · 200D SMA $${twoHundredSma}` : `Current Quote $${currentPrice} ${currency} · 50D SMA $${fiftySma} · 200D SMA $${twoHundredSma}`}
+          </span>
+        </div>
+      ) : (
       <div className="h-64 w-full">
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={chartData} margin={{ top: 10, right: 15, left: -10, bottom: 0 }}>
@@ -494,6 +467,7 @@ export const PricingChart: React.FC<PricingChartProps> = ({ pricingData, stockDa
           </AreaChart>
         </ResponsiveContainer>
       </div>
+      )}
 
       {/* Reverse-DCF Implied 10Y Earnings Growth & Formula Deconstruction */}
       {reverseDcf && reverseDcf.current_pe > 0 && (

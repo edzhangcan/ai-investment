@@ -7,6 +7,7 @@ import {
   LedgerAttributionResponse,
   UnifiedRiskBudgetResponse,
   StockPickScorecardResponse,
+  FxRateResponse,
   RefreshRecommendationsResponse,
   SecFilingsResponse,
   DebateData,
@@ -183,6 +184,23 @@ export async function fetchStockBucketStatusApi(
 ): Promise<StockBucketStatusResponse> {
   const url = `${getApiBaseUrl()}/api/watchlist/status/${encodeURIComponent(symbol.toUpperCase())}`;
   return requestJson<StockBucketStatusResponse>(url, { signal }, 'Stock bucket status API failed');
+}
+
+export interface ValidateSymbolResponse {
+  valid: boolean;
+  symbol: string;
+  company_name?: string;
+  current_price?: number;
+  currency?: string;
+  reason?: string;
+}
+
+export async function validateWatchlistSymbolApi(
+  symbol: string,
+  signal?: AbortSignal
+): Promise<ValidateSymbolResponse> {
+  const url = `${getApiBaseUrl()}/api/watchlist/validate-symbol?symbol=${encodeURIComponent(symbol.trim().toUpperCase())}`;
+  return requestJson<ValidateSymbolResponse>(url, { signal }, 'Symbol validation failed');
 }
 
 export async function setStockBucketApi(
@@ -661,4 +679,43 @@ export async function saveDecisionJournalApi(
 ): Promise<Record<string, unknown>> {
   const url = `${getApiBaseUrl()}/api/watchlist/decision-journal`;
   return requestJson<Record<string, unknown>>(url, jsonPostInit(payload, signal), 'Save decision journal failed');
+}
+
+export async function fetchLiveFxRateApi(
+  useLive: boolean = true,
+  forceRefresh: boolean = false,
+  signal?: AbortSignal
+): Promise<FxRateResponse> {
+  const url = `${getApiBaseUrl()}/api/macro/fx-rate?use_live=${useLive}&force_refresh=${forceRefresh}`;
+  return requestJson<FxRateResponse>(url, { signal, cache: 'no-store' }, 'Fetch live USD/CAD rate failed');
+}
+
+export async function reconcileHoldingsToLedgerApi(
+  accountBucket: string = 'TFSA_SELF',
+  strategyProfile: string = 'PRISM_SHIELD_2X',
+  signal?: AbortSignal
+): Promise<{ status: string; inserted_count: number; skipped_count: number }> {
+  const url = `${getApiBaseUrl()}/api/ledger/reconcile-holdings?account_bucket=${encodeURIComponent(accountBucket)}&strategy_profile=${encodeURIComponent(strategyProfile)}`;
+  return requestJson<{ status: string; inserted_count: number; skipped_count: number }>(
+    url,
+    jsonPostInit({}, signal),
+    'Reconcile holdings to ledger failed'
+  );
+}
+
+export async function updatePushAlertStrategyApi(
+  strategyProfile: string,
+  signal?: AbortSignal
+): Promise<{ success: boolean; active_strategy_profile: string }> {
+  const url = `${getApiBaseUrl()}/api/push-alerts/strategy`;
+  return requestJson<{ success: boolean; active_strategy_profile: string }>(
+    url,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ strategy_profile: strategyProfile }),
+      signal,
+    },
+    'Sync alert strategy failed'
+  );
 }

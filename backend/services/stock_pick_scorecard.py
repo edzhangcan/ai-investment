@@ -474,10 +474,38 @@ def get_stock_pick_scorecard_summary(
     div_30_qqq = [r.alpha_vs_qqq_30d_pct for r in true_div_rows if r.alpha_vs_qqq_30d_pct is not None]
     ov_30_qqq = [r.alpha_vs_qqq_30d_pct for r in overlap_rows if r.alpha_vs_qqq_30d_pct is not None]
 
-    snapshots = [
-        {
+    from backend.data_sources.data_provider import DataProviderManager, FALLBACK_STOCK_DATA
+    today_d = datetime.now(_get_ny_tz()).date()
+
+    def _fast_cached_px(sym: str) -> Optional[float]:
+        u = str(sym or "").upper().strip()
+        with DataProviderManager._LOCK:
+            cached = DataProviderManager._CACHE.get(u)
+            if isinstance(cached, dict) and float(cached.get("current_price") or 0.0) > 0:
+                return float(cached["current_price"])
+        fb = FALLBACK_STOCK_DATA.get(u)
+        if isinstance(fb, dict) and float(fb.get("current_price") or 0.0) > 0:
+            return float(fb["current_price"])
+        return None
+
+    qqq_now_px = _fast_cached_px("QQQ")
+    snapshots = []
+    for r in rows[:limit]:
+        try:
+            d_elapsed = max(0, (today_d - date.fromisoformat(r.pick_date)).days)
+        except ValueError:
+            d_elapsed = 0
+        now_px = _fast_cached_px(r.symbol)
+        mtm_ret = round(((now_px / r.entry_price) - 1.0) * 100.0, 2) if (now_px and r.entry_price > 0) else None
+        qqq_mtm = round(((qqq_now_px / r.qqq_entry_price) - 1.0) * 100.0, 2) if (qqq_now_px and r.qqq_entry_price and r.qqq_entry_price > 0) else None
+        mtm_alpha_qqq = round(mtm_ret - qqq_mtm, 2) if (mtm_ret is not None and qqq_mtm is not None) else None
+        snapshots.append({
             "id": r.id,
             "pick_date": r.pick_date,
+            "days_elapsed": d_elapsed,
+            "current_price_mtm": round(now_px, 2) if now_px is not None else None,
+            "mtm_return_pct": mtm_ret,
+            "mtm_alpha_vs_qqq_pct": mtm_alpha_qqq,
             "symbol": r.symbol,
             "company_name": r.company_name,
             "country": r.country,
@@ -497,9 +525,7 @@ def get_stock_pick_scorecard_summary(
             "return_180d_pct": r.return_180d_pct,
             "alpha_vs_qqq_180d_pct": r.alpha_vs_qqq_180d_pct,
             "alpha_vs_spy_180d_pct": r.alpha_vs_spy_180d_pct,
-        }
-        for r in rows[:limit]
-    ]
+        })
 
     return {
         "country": ctry,

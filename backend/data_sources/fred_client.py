@@ -20,7 +20,18 @@ class MacroDataClient:
         Retrieves real-time/cached FRED macro series and BoC metrics.
         Returns CPI inflation, interest rates, yield curve spread, WALCL, debt, TIPS, and central bank text.
         """
+        from backend.services.fx_service import get_usdcad_rate
+
+        fx_meta = get_usdcad_rate()
+        usdcad_rate = float(fx_meta["rate"])
+        cadusd_rate = round(1.0 / max(0.01, usdcad_rate), 4)
+        fx_prov = str(fx_meta["provenance"])
+        gold_usd = 2450.0
+        gold_cad = round(gold_usd * usdcad_rate, 1)
+
         return {
+            "source_mode": "STATIC_POLICY_BENCHMARK",
+            "fx_provenance": fx_prov,
             "us_macro": {
                 "cpi_yoy": 3.2,                 # Consumer Price Index %
                 "core_pce_yoy": 2.8,            # Fed's preferred inflation gauge %
@@ -64,9 +75,10 @@ class MacroDataClient:
                 "ca_nominal_gdp_trillion_cad": 3.05,    # Canada Nominal GDP in $T CAD
                 "tsx_market_cap_trillion_cad": 3.85,    # S&P/TSX Composite Total Market Cap in $T CAD
                 "tsx_trailing_pe": 15.2,                # S&P/TSX Composite Trailing P/E
-                "cadusd_exchange_rate": 0.731,          # CAD/USD FX Spot Rate
-                "usdcad_exchange_rate": 1.368,          # USD/CAD FX Spot Rate
-                "gold_price_cad": 3351.6,               # Spot Gold Price in Canadian Dollars ($CAD/oz)
+                "cadusd_exchange_rate": cadusd_rate,    # CAD/USD FX Spot Rate
+                "usdcad_exchange_rate": usdcad_rate,    # USD/CAD FX Spot Rate
+                "fx_provenance": fx_prov,
+                "gold_price_cad": gold_cad,             # Spot Gold Price in Canadian Dollars ($CAD/oz)
                 "gold_cad_log_yoy_pct": 26.8,           # Gold YoY Return in CAD terms %
                 "household_debt_to_income_pct": 178.5,  # StatCan Household Debt-to-Income %
                 "central_bank_name": "Bank of Canada (BoC)",

@@ -252,7 +252,7 @@ class DiscordNotifier:
             title = f"{preview_prefix}🎯 WATCHLIST RIGHT-SIDE BUY-IN ({len(stocks)} Stocks Ready)"
             description = (
                 "Monitored Watchlist stocks have reached their **Target Buy Threshold** with **confirmed Right-Side Momentum (WARM/HOT)**. "
-                "Open Position Sizing (`?tab=sizing`) to calculate risk-capped shares:\n"
+                "Open Portfolio & Ledger (`?tab=portfolio`) to log execution & review sizing:\n"
             )
             fields = []
             for s in stocks:
@@ -314,9 +314,21 @@ class DiscordNotifier:
                         curr_p = float(s_data.get("current_price", 0.0))
                         if curr_p <= 0:
                             continue
+                        from backend.services.alert_engine import PriceAlertEngine
+
                         sma200 = float(s_data.get("two_hundred_day_sma") or 0.0)
-                        falsification_floor = round(sma200 * 0.97, 2) if sma200 > 0 else 0.0
+                        sma50 = float(s_data.get("fifty_day_sma") or 0.0)
                         buy_in = float(item.buy_in_price) if item.buy_in_price else None
+                        adaptive = PriceAlertEngine.compute_adaptive_falsification_floor(
+                            current_price=curr_p,
+                            sma_50=sma50,
+                            sma_200=sma200,
+                            buy_in_price=buy_in,
+                            atr_14=float(s_data.get("atr_14") or 0.0),
+                            rsi_14=float(s_data.get("rsi_14") or 0.0),
+                            vol_ratio=float(s_data.get("vol_ratio_5d_20d") or 1.0),
+                        )
+                        falsification_floor = float(adaptive.get("falsification_floor") or 0.0)
                         shares = float(item.shares_held) if item.shares_held else None
                         sym_key = item.symbol.upper().strip()
                         override_sell = overrides.get(sym_key, {}).get("target_sell")
@@ -337,20 +349,21 @@ class DiscordNotifier:
                         reason_zh = ""
                         action_en = ""
 
-                        if falsification_floor > 0 and curr_p < falsification_floor:
-                            breakdown = round(((falsification_floor - curr_p) / falsification_floor) * 100, 2)
-                            trigger_type = "FALSIFICATION"
-                            trigger_price = falsification_floor
-                            reason_en = f"Breached 200D SMA exit floor (${falsification_floor}, -{breakdown}%)."
-                            reason_zh = f"跌破 200日均线量化证伪底线 (${falsification_floor}, -{breakdown}%)。"
-                            action_en = "🚨 MANDATORY CUT-LOSS EXIT (Never average down)"
-                        elif buy_in and pnl_pct is not None and pnl_pct <= -7.0:
+                        is_hard_stop = bool(buy_in and pnl_pct is not None and pnl_pct <= -7.0 and (sma200 <= 0 or curr_p >= sma200 * 0.97))
+                        if is_hard_stop:
                             stop_px = round(buy_in * 0.93, 2)
                             trigger_type = "STOP_LOSS"
                             trigger_price = stop_px
                             reason_en = f"Drawdown hit {pnl_pct}% (<= -7.0% hard stop floor ${stop_px})."
                             reason_zh = f"持仓回撤达 {pnl_pct}%（触及 -7.0% 硬止损线 ${stop_px}）。"
                             action_en = "⚠️ EXECUTE HARD -7% STOP-LOSS"
+                        elif falsification_floor > 0 and curr_p < falsification_floor:
+                            breakdown = round(((falsification_floor - curr_p) / falsification_floor) * 100, 2)
+                            trigger_type = "FALSIFICATION"
+                            trigger_price = falsification_floor
+                            reason_en = f"Breached adaptive exit floor (${falsification_floor}, -{breakdown}%)."
+                            reason_zh = f"跌破量化证伪底线 (${falsification_floor}, -{breakdown}%)。"
+                            action_en = "🚨 MANDATORY CUT-LOSS EXIT (Never average down)"
                         elif target_sell and target_sell > 0 and curr_p >= target_sell:
                             gain_above = round(((curr_p - target_sell) / target_sell) * 100, 2)
                             trigger_type = "PROFIT_TARGET"

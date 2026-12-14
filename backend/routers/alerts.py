@@ -3,9 +3,9 @@ Price Alerts REST Router
 Exposes trigger history logs and trigger evaluation endpoints.
 """
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlmodel import Session, select, delete
-from typing import List, Optional
+from typing import Annotated, List, Optional
 from pydantic import BaseModel
 from datetime import datetime
 
@@ -15,22 +15,31 @@ from backend.services.alert_engine import alert_engine
 
 router = APIRouter(prefix="/api/alerts", tags=["Price Alerts"])
 
+_SYSTEM_NON_TICKER_SYMBOLS = {"BARBELL_RISK", "PRE_MARKET", "EOD_KANBAN", "SYSTEM"}
+
+
 class PriceAlertLogResponseSchema(BaseModel):
     id: int
     symbol: str
     company_name: str
     current_price: float
     target_buy_price: float
+    live_price: Optional[float] = None
+    live_target_price: Optional[float] = None
     notification_channel: str
     status: str
     message: str
     triggered_at: datetime
 
+
 @router.get("/history", response_model=List[PriceAlertLogResponseSchema])
-def get_alert_history(session: Session = Depends(get_session)):
-    """Returns past triggered price alert history records enriched with real-time quotes and dynamic targets."""
+def get_alert_history(
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    session: Session = Depends(get_session),
+):
+    """Returns immutable historical alert audit records plus optional additive live_price telemetry."""
     logs = session.exec(
-        select(PriceAlertLogDB).order_by(PriceAlertLogDB.triggered_at.desc())
+        select(PriceAlertLogDB).order_by(PriceAlertLogDB.triggered_at.desc()).limit(limit)
     ).all()
     if not logs:
         return []
@@ -39,7 +48,15 @@ def get_alert_history(session: Session = Depends(get_session)):
     from backend.models.db_models import UserWatchlistDB
 
     watchlist_map = {w.symbol.upper(): w for w in session.exec(select(UserWatchlistDB)).all()}
-    unique_syms = list(dict.fromkeys([log.symbol.upper() for log in logs if log.symbol]))
+    unique_syms = list(
+        dict.fromkeys(
+            [
+                log.symbol.upper()
+                for log in logs
+                if log.symbol and log.symbol.upper() not in _SYSTEM_NON_TICKER_SYMBOLS
+            ]
+        )
+    )
     quotes_map = {}
     if unique_syms:
         from concurrent.futures import ThreadPoolExecutor
@@ -49,23 +66,27 @@ def get_alert_history(session: Session = Depends(get_session)):
 
     enriched = []
     for log in logs:
-        sym = log.symbol.upper()
-        stock_data = quotes_map.get(sym) if sym else None
-        curr_p = float(stock_data.get("current_price")) if (stock_data and stock_data.get("current_price")) else float(log.current_price)
+        sym = (log.symbol or "").upper()
+        stock_data = quotes_map.get(sym) if sym in quotes_map else None
+        live_p = round(float(stock_data["current_price"]), 2) if (stock_data and stock_data.get("current_price")) else None
         w_item = watchlist_map.get(sym)
-        target_p = float(w_item.target_buy_price) if (w_item and w_item.target_buy_price) else float(log.target_buy_price)
+        live_target = round(float(w_item.target_buy_price), 2) if (w_item and w_item.target_buy_price) else None
 
-        enriched.append(PriceAlertLogResponseSchema(
-            id=log.id,
-            symbol=log.symbol,
-            company_name=log.company_name,
-            current_price=round(curr_p, 2),
-            target_buy_price=round(target_p, 2),
-            notification_channel=log.notification_channel,
-            status=log.status,
-            message=log.message,
-            triggered_at=log.triggered_at
-        ))
+        enriched.append(
+            PriceAlertLogResponseSchema(
+                id=log.id,
+                symbol=log.symbol,
+                company_name=log.company_name,
+                current_price=round(float(log.current_price), 2),
+                target_buy_price=round(float(log.target_buy_price), 2),
+                live_price=live_p,
+                live_target_price=live_target,
+                notification_channel=log.notification_channel,
+                status=log.status,
+                message=log.message,
+                triggered_at=log.triggered_at,
+            )
+        )
     return enriched
 
 @router.post("/trigger-check")

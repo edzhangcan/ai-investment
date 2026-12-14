@@ -23,6 +23,8 @@ _QUANT_ASSET_SPECS: Tuple[Dict[str, Any], ...] = (
     {
         "symbol": "^NDX",
         "yahoo_symbol": "^NDX",
+        "tickers_us": "QQQ / QLD / TQQQ",
+        "tickers_ca": "QQC.TO / QQU.TO / TQQQ.TO",
         "name_en": "Nasdaq-100 Index",
         "name_zh": "纳斯达克100指数",
         "role_en": "Primary Growth Engine (QLD / TQQQ / QQQ)",
@@ -38,6 +40,8 @@ _QUANT_ASSET_SPECS: Tuple[Dict[str, Any], ...] = (
     {
         "symbol": "GLD",
         "yahoo_symbol": "GLD",
+        "tickers_us": "GLD / IAU",
+        "tickers_ca": "CGL.TO / PHYS.TO",
         "name_en": "SPDR Gold Trust (Trend Hedge)",
         "name_zh": "黄金趋势对冲 (GLD / CGL.TO)",
         "role_en": "Idle-Cash Trend Hedge (20D & 100D Gate)",
@@ -53,6 +57,8 @@ _QUANT_ASSET_SPECS: Tuple[Dict[str, Any], ...] = (
     {
         "symbol": "CBIL.TO / SGOV",
         "yahoo_symbol": "SGOV",
+        "tickers_us": "SGOV / BIL",
+        "tickers_ca": "CBIL.TO / CASH.TO",
         "name_en": "T-Bill Safe Harbor Anchor",
         "name_zh": "短期国债现金底座",
         "role_en": "Dry Powder & Risk-Off Carry (~4.5% Yield)",
@@ -68,6 +74,8 @@ _QUANT_ASSET_SPECS: Tuple[Dict[str, Any], ...] = (
     {
         "symbol": "TLT",
         "yahoo_symbol": "TLT",
+        "tickers_us": "TLT / IEF",
+        "tickers_ca": "ZTL.TO / XTLH.TO",
         "name_en": "20+ Yr US Treasury ETF",
         "name_zh": "20年期以上美债 ETF",
         "role_en": "Long-Duration Rate & Deflation Barometer",
@@ -83,6 +91,8 @@ _QUANT_ASSET_SPECS: Tuple[Dict[str, Any], ...] = (
     {
         "symbol": "CAD=X",
         "yahoo_symbol": "CAD=X",
+        "tickers_us": "USD/CAD Spot",
+        "tickers_ca": "DLR.TO / FX Hedge",
         "name_en": "USD / CAD Spot FX",
         "name_zh": "美元兑加元汇率 (USD/CAD)",
         "role_en": "Unhedged CAD Translation Tailwind/Headwind",
@@ -593,6 +603,8 @@ class MacroEngine:
 
         return {
             "symbol": sym,
+            "tickers_us": spec.get("tickers_us", sym),
+            "tickers_ca": spec.get("tickers_ca", sym),
             "name_en": spec["name_en"],
             "name_zh": spec["name_zh"],
             "role_en": spec["role_en"],
@@ -690,9 +702,20 @@ class MacroEngine:
             eff_vol = max(ndx_rvol, vxn_px)
             drag_est = cls._compute_drag_tiers(eff_vol, fed_funds)
 
+            live_cnt = sum(1 for r in matrix if r.get("is_live"))
+            total_cnt = len(matrix)
+            if not use_live or live_cnt == 0:
+                src_label = "DETERMINISTIC_OFFLINE"
+            elif live_cnt == total_cnt:
+                src_label = "YAHOO_FINANCE_LIVE"
+            else:
+                src_label = "PARTIAL_FALLBACK"
+
             return {
                 "generated_at_utc": datetime.now(timezone.utc).isoformat(),
-                "source": "YAHOO_FINANCE_LIVE" if (use_live and any(r["is_live"] for r in matrix)) else "DETERMINISTIC_OFFLINE",
+                "source": src_label,
+                "live_assets_count": live_cnt,
+                "total_assets_count": total_cnt,
                 "cross_asset_matrix": matrix,
                 "vol_credit_stress": {
                     "vxn": round(vxn_px, 2),

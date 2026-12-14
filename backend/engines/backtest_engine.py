@@ -180,7 +180,7 @@ class BacktestEngine:
         return returns
 
     @classmethod
-    def get_symbol_annual_returns(cls, symbol: str, use_live_data: bool = False) -> Dict[str, float]:
+    def get_symbol_annual_returns(cls, symbol: str, use_live_data: bool = False, meta_out: Optional[Dict[str, Any]] = None) -> Dict[str, float]:
         """
         Retrieves authentic 5-year annual returns for a symbol.
         Checks cache -> universe baseline database -> live Yahoo Finance API -> deterministic model.
@@ -210,6 +210,8 @@ class BacktestEngine:
             return HISTORICAL_RETURNS_DATA[sym_clean]
 
         # 4. Generate deterministic distinct model returns
+        if meta_out is not None:
+            meta_out["is_synthetic_fallback"] = True
         det_rets = cls.generate_deterministic_returns(sym_clean)
         with _CACHE_LOCK:
             _HISTORICAL_CACHE[sym_clean] = det_rets
@@ -242,9 +244,10 @@ class BacktestEngine:
         # Fetch returns for benchmark
         benchmark_returns_map = cls.get_symbol_annual_returns(benchmark, use_live_data=use_live_data)
 
+        synth_meta: Dict[str, Any] = {"is_synthetic_fallback": False}
         # Fetch returns for all requested symbols
         symbol_returns_map = {
-            s: cls.get_symbol_annual_returns(s, use_live_data=use_live_data)
+            s: cls.get_symbol_annual_returns(s, use_live_data=use_live_data, meta_out=synth_meta)
             for s in unique_symbols
         }
 
@@ -498,6 +501,7 @@ class BacktestEngine:
             "max_drawdown_pct": round(max_drawdown_pct, 2),
             "win_rate_pct": win_rate_pct,
             "slippage_bps_applied": slippage_bps,
+            "is_synthetic_fallback": bool(synth_meta.get("is_synthetic_fallback")),
             "survivorship_bias_notice": "Evaluated on current surviving constituent universe; historical delistings excluded.",
             "total_return_pct": round(((curr_port_val / start_capital) - 1.0) * 100.0, 2),
             "benchmark_total_return_pct": round(((curr_bm_val / start_capital) - 1.0) * 100.0, 2),

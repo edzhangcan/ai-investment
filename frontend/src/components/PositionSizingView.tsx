@@ -17,6 +17,7 @@ import {
   fetchStockAnalysis,
   setStockBucketApi,
   calculateKellySizeApi,
+  fetchLiveFxRateApi,
 } from '../api/client';
 import { StockTrackingItem, KellyResult } from '../types';
 import { BuyInHoldingModal } from './BuyInHoldingModal';
@@ -52,7 +53,11 @@ export const PositionSizingView: React.FC<PositionSizingViewProps> = ({
     }
     return 25000;
   });
-  const [currency, setCurrency] = useState<'USD' | 'CAD'>('USD');
+  const [currency, setCurrency] = useState<'USD' | 'CAD'>('CAD');
+  const [tickerCurrency, setTickerCurrency] = useState<'USD' | 'CAD'>(() =>
+    initialTicker.toUpperCase().endsWith('.TO') || initialTicker.toUpperCase().endsWith('.V') ? 'CAD' : 'USD'
+  );
+  const [fxRateUsdcad, setFxRateUsdcad] = useState<number>(1.368);
 
   // Step 2: Ticker & Price Anchor
   const [tickerInput, setTickerInput] = useState<string>(initialTicker.toUpperCase());
@@ -96,7 +101,7 @@ export const PositionSizingView: React.FC<PositionSizingViewProps> = ({
         if (px > 0) {
           setLoadedSymbol(clean);
           setCompanyName(res?.stock?.company_name || clean);
-          setCurrency(clean.endsWith('.TO') || clean.endsWith('.V') ? 'CAD' : 'USD');
+          setTickerCurrency(clean.endsWith('.TO') || clean.endsWith('.V') ? 'CAD' : 'USD');
           setEntryPrice(Number(px.toFixed(2)));
 
           const sma200 = Number((res as any)?.stock?.two_hundred_day_sma || 0);
@@ -126,6 +131,11 @@ export const PositionSizingView: React.FC<PositionSizingViewProps> = ({
     fetchWatchlistApi('ALL')
       .then((list) => setTrackedStocks(list))
       .catch(() => {});
+    fetchLiveFxRateApi(true, false)
+      .then((fx) => {
+        if (fx && Number(fx.rate) > 0.5) setFxRateUsdcad(Number(fx.rate));
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -153,22 +163,31 @@ export const PositionSizingView: React.FC<PositionSizingViewProps> = ({
       };
     }
 
+    const fxToBase =
+      tickerCurrency === currency
+        ? 1.0
+        : tickerCurrency === 'USD' && currency === 'CAD'
+        ? fxRateUsdcad
+        : 1.0 / Math.max(0.01, fxRateUsdcad);
+
     const riskBudgetDollars = accountCapital * (riskPerTradePct / 100);
-    const riskPerShare = entryPrice - stopPrice;
-    const sharesRisk = Math.floor(riskBudgetDollars / riskPerShare);
+    const riskPerShareNative = entryPrice - stopPrice;
+    const riskPerShareInBase = riskPerShareNative * fxToBase;
+    const entryInBase = entryPrice * fxToBase;
+    const sharesRisk = Math.floor(riskBudgetDollars / riskPerShareInBase);
     const capDollars = accountCapital * (maxPositionCapPct / 100);
-    const sharesCap = Math.floor(capDollars / entryPrice);
+    const sharesCap = Math.floor(capDollars / entryInBase);
 
     const recommendedShares = Math.max(0, Math.min(sharesRisk, sharesCap));
     const cappedByMaxPosition = sharesCap < sharesRisk;
-    const positionDollars = recommendedShares * entryPrice;
+    const positionDollars = recommendedShares * entryInBase;
     const positionWeightPct = (positionDollars / accountCapital) * 100;
-    const actualMaxLossDollars = recommendedShares * riskPerShare;
+    const actualMaxLossDollars = recommendedShares * riskPerShareInBase;
     const actualAccountLossPct = (actualMaxLossDollars / accountCapital) * 100;
-    const stopDistPct = (riskPerShare / entryPrice) * 100;
+    const stopDistPct = (riskPerShareNative / entryPrice) * 100;
     const rewardPerShare = Math.max(0, targetPrice - entryPrice);
     const upsideDistPct = (rewardPerShare / entryPrice) * 100;
-    const rewardToRisk = riskPerShare > 0 ? rewardPerShare / riskPerShare : 0;
+    const rewardToRisk = riskPerShareNative > 0 ? rewardPerShare / riskPerShareNative : 0;
 
     return {
       valid: true,
@@ -183,7 +202,7 @@ export const PositionSizingView: React.FC<PositionSizingViewProps> = ({
       rewardToRisk,
       cappedByMaxPosition,
     };
-  }, [accountCapital, entryPrice, stopPrice, targetPrice, riskPerTradePct, maxPositionCapPct]);
+  }, [accountCapital, entryPrice, stopPrice, targetPrice, riskPerTradePct, maxPositionCapPct, currency, tickerCurrency, fxRateUsdcad]);
 
   // Lazy optional Quarter-Kelly reference (only fetched if disclosed)
   useEffect(() => {
@@ -201,7 +220,12 @@ export const PositionSizingView: React.FC<PositionSizingViewProps> = ({
 
   const holdings = useMemo(() => trackedStocks.filter((s) => s.bucket === 'HOLDING'), [trackedStocks]);
   const totalHoldingsDollars = holdings.reduce((sum, h) => {
-    return sum + (h.total_value ?? (h.shares_held || 0) * (h.current_price || h.buy_in_price || 0));
+    const symU = String(h.symbol || '').toUpperCase().trim();
+    const hCurr = symU.endsWith('.TO') || symU.endsWith('.V') ? 'CAD' : 'USD';
+    const fxMult =
+      hCurr === currency ? 1.0 : hCurr === 'USD' && currency === 'CAD' ? fxRateUsdcad : 1.0 / Math.max(0.01, fxRateUsdcad);
+    const rawVal = h.total_value ?? (h.shares_held || 0) * (h.current_price || h.buy_in_price || 0);
+    return sum + rawVal * fxMult;
   }, 0);
   const holdingsSharePct = accountCapital > 0 ? Math.min(100, (totalHoldingsDollars / accountCapital) * 100) : 0;
   const remainingCashDollars = Math.max(0, accountCapital - totalHoldingsDollars - sizing.positionDollars);

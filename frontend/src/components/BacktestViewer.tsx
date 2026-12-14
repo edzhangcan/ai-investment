@@ -65,6 +65,7 @@ interface BacktestResponsePayload {
   summary_note: string;
   equity_curve: EquityPoint[];
   annual_breakdown: AnnualBreakdownItem[];
+  is_synthetic_fallback?: boolean;
   underwater_curve?: UnderwaterPoint[];
   drawdown_events?: DrawdownEvent[];
   rebalancing_simulation?: RebalanceComparison;
@@ -152,6 +153,14 @@ export const BacktestViewer: React.FC<BacktestViewerProps> = ({ symbol }) => {
           </button>
         </div>
       </div>
+
+      {data.is_synthetic_fallback && (
+        <div className="mb-4 p-3 rounded bg-warning-bg border border-warning-border text-xs text-warning-text">
+          {language === 'zh'
+            ? '提示：部分标的历史行情暂离线，本回测包含确定性模型估算年度收益，仅供参考。'
+            : 'Notice: Live 5-year Yahoo history unavailable for one or more symbols; fallback model estimates included.'}
+        </div>
+      )}
 
       {/* Summary Note Banner */}
       <div className="prism-surface-subtle p-4 mb-6 flex items-start gap-2.5">
