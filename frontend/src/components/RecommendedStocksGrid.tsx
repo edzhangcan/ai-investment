@@ -1,8 +1,13 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { StockRecommendation, CategorizedRecommendationsPayload } from '../types';
+import { StockRecommendation, CategorizedRecommendationsPayload, StockPickScorecardResponse } from '../types';
+import {
+  fetchStockPickScorecardApi,
+  captureStockPickScorecardApi,
+  scoreStockPickScorecardApi,
+} from '../api/client';
 import { BilingualHoverCard } from './BilingualHoverCard';
 import { useLanguage } from '../context/LanguageContext';
-import { Sparkles, Award, Coins, Compass, Star, ChevronLeft, ChevronRight, RefreshCw, ArrowLeft, Filter } from 'lucide-react';
+import { Sparkles, Award, Coins, Compass, Star, ChevronLeft, ChevronRight, RefreshCw, ArrowLeft, Filter, ShieldCheck, TrendingUp } from 'lucide-react';
 import { formatStatusTag } from '../utils/formatters';
 
 export { formatStatusTag };
@@ -37,6 +42,10 @@ export const RecommendedStocksGrid: React.FC<RecommendedStocksGridProps> = ({
   const [activeZoneFilter, setActiveZoneFilter] = useState<string>(defaultZoneFilter);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [currentPage, setCurrentPage] = useState<number>(1);
+  const [onlyTrueDiversifiers, setOnlyTrueDiversifiers] = useState<boolean>(false);
+  const [scorecard, setScorecard] = useState<StockPickScorecardResponse | null>(null);
+  const [showScorecardPanel, setShowScorecardPanel] = useState<boolean>(false);
+  const [busyScorecard, setBusyScorecard] = useState<boolean>(false);
 
   const activeCountry: 'US' | 'CA' = selectedCountry || (
     recommendations && !Array.isArray(recommendations) && recommendations.country === 'CA' ? 'CA' : 'US'
@@ -64,6 +73,13 @@ export const RecommendedStocksGrid: React.FC<RecommendedStocksGridProps> = ({
   };
 
   const activePool = getActivePool();
+  const isTrueDiversifier = (r: StockRecommendation): boolean =>
+    r.diversifier_tag === 'TRUE_DIVERSIFIER' ||
+    (typeof r.ndx_correlation_1y === 'number' && r.ndx_correlation_1y < 0.55);
+  const trueDiversifierCount = useMemo(
+    () => activePool.filter(isTrueDiversifier).length,
+    [activePool]
+  );
 
   // Batting zone & action status counts for active pool
   const zoneCounts = useMemo(() => {
@@ -143,10 +159,19 @@ export const RecommendedStocksGrid: React.FC<RecommendedStocksGridProps> = ({
     return list.filter((opt) => opt.key === 'ALL' || opt.count > 0);
   }, [zoneCounts, language]);
 
-  // Reset to page 1 when switching market, category, or filter
+  // Load Equity Lab Forward-Return Scorecard for active jurisdiction
+  useEffect(() => {
+    const ctrl = new AbortController();
+    fetchStockPickScorecardApi(activeCountry, false, ctrl.signal)
+      .then((res) => setScorecard(res))
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [activeCountry]);
+
+  // Reset to page 1 when switching market, category, diversifier mode, or filter
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeCountry, activeCategory, activeZoneFilter]);
+  }, [activeCountry, activeCategory, activeZoneFilter, onlyTrueDiversifiers]);
 
   // Reset filter when switching category or country if current filter has 0 items
   useEffect(() => {
@@ -156,23 +181,24 @@ export const RecommendedStocksGrid: React.FC<RecommendedStocksGridProps> = ({
   }, [activeCategory, activeCountry, zoneCounts, activeZoneFilter]);
 
   const filteredPool = useMemo(() => {
-    if (activeZoneFilter === 'ALL') return activePool;
+    const base = onlyTrueDiversifiers ? activePool.filter(isTrueDiversifier) : activePool;
+    if (activeZoneFilter === 'ALL') return base;
     if (activeZoneFilter === 'SNIPER') {
-      const exact = activePool.filter(
+      const exact = base.filter(
         (r) => r.action_status === 'IN_BUY_ZONE' && r.batting_zone === 'RIGHT_SIDE'
       );
       return exact.length > 0
         ? exact
-        : activePool.filter((r) => r.action_status === 'IN_BUY_ZONE' || r.batting_zone === 'RIGHT_SIDE');
+        : base.filter((r) => r.action_status === 'IN_BUY_ZONE' || r.batting_zone === 'RIGHT_SIDE');
     }
     if (activeZoneFilter === 'RIGHT_SIDE') {
-      return activePool.filter((r) => r.batting_zone === 'RIGHT_SIDE');
+      return base.filter((r) => r.batting_zone === 'RIGHT_SIDE');
     }
     if (activeZoneFilter === 'LEFT_SIDE') {
-      return activePool.filter((r) => r.batting_zone === 'LEFT_SIDE');
+      return base.filter((r) => r.batting_zone === 'LEFT_SIDE');
     }
-    return activePool.filter((r) => r.action_status === activeZoneFilter);
-  }, [activePool, activeZoneFilter]);
+    return base.filter((r) => r.action_status === activeZoneFilter);
+  }, [activePool, activeZoneFilter, onlyTrueDiversifiers]);
 
   // Page size is 16 stocks (2x8 grid layout)
   const PAGE_SIZE = 16;
@@ -201,6 +227,22 @@ export const RecommendedStocksGrid: React.FC<RecommendedStocksGridProps> = ({
       console.warn("Failed to refresh recommendations:", e);
     } finally {
       setTimeout(() => setIsRefreshing(false), 300);
+    }
+  };
+
+  const handleCaptureAndScorePicks = async () => {
+    setBusyScorecard(true);
+    try {
+      await captureStockPickScorecardApi(activeCountry);
+      const scored = await scoreStockPickScorecardApi(activeCountry);
+      if (scored?.scorecard) {
+        setScorecard(scored.scorecard);
+      }
+      setShowScorecardPanel(true);
+    } catch (e) {
+      console.warn('Failed to capture/score stock picks:', e);
+    } finally {
+      setBusyScorecard(false);
     }
   };
 
@@ -498,6 +540,142 @@ export const RecommendedStocksGrid: React.FC<RecommendedStocksGridProps> = ({
             );
           })}
         </div>
+
+        <button
+          type="button"
+          onClick={() => setOnlyTrueDiversifiers((v) => !v)}
+          className={`h-7 px-3 rounded text-xs font-medium transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 shrink-0 ml-auto border ${
+            onlyTrueDiversifiers
+              ? 'bg-positive text-white border-positive'
+              : 'bg-surface-subtle border-border-subtle text-content-primary hover:border-brand'
+          }`}
+          title={
+            language === 'zh'
+              ? '仅显示 1 年日收益与 ^NDX 相关性 < 0.55 的真分散低相关股票'
+              : 'Filter strictly for 1Y ^NDX correlation < 0.55 true diversifiers'
+          }
+        >
+          <ShieldCheck className="w-3.5 h-3.5" />
+          <span>{language === 'zh' ? '真分散低相关 (<0.55)' : 'True Diversifiers Only'}</span>
+          <span className="font-mono text-xs px-1.5 rounded-sm bg-surface text-content-primary border border-border-subtle">
+            {trueDiversifierCount}
+          </span>
+        </button>
+      </div>
+
+      {/* Collapsible 30D / 90D / 180D Forward-Return Alpha Scorecard vs QQQ & SPY */}
+      <div className="rounded border border-border-subtle bg-surface-subtle overflow-hidden">
+        <div className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setShowScorecardPanel((v) => !v)}
+            className="flex items-center gap-2 text-xs font-semibold text-content-primary hover:text-brand cursor-pointer transition-colors"
+          >
+            <TrendingUp className="w-3.5 h-3.5 text-brand" />
+            <span>
+              {language === 'zh'
+                ? '买点快照远期表现计分板 (30D / 90D / 180D 跑赢 QQQ & SPY)'
+                : 'Sniper Pick Forward-Return Alpha Scorecard (30D / 90D / 180D vs QQQ & SPY)'}
+            </span>
+            <span className="prism-badge-neutral font-mono">
+              {scorecard?.summary.total_picks ?? 0} {language === 'zh' ? '条快照' : 'Picks'}
+            </span>
+            <span className="font-mono text-content-muted">
+              {showScorecardPanel ? '▲' : '▼'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleCaptureAndScorePicks}
+            disabled={busyScorecard}
+            className="px-2.5 py-1 rounded bg-surface border border-border-subtle hover:border-brand text-xs font-medium text-content-primary flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3 h-3 text-brand ${busyScorecard ? 'animate-spin' : ''}`} />
+            <span>{language === 'zh' ? '快照并打分当前买点' : 'Capture & Score Sniper Picks'}</span>
+          </button>
+        </div>
+
+        {showScorecardPanel && (
+          <div className="px-3.5 py-3 border-t border-border-subtle bg-surface space-y-3 text-xs">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {(['30d', '90d', '180d'] as const).map((hKey) => {
+                const h = scorecard?.summary.horizons[hKey];
+                return (
+                  <div key={hKey} className="p-3 rounded border border-border-subtle bg-surface-subtle space-y-1">
+                    <div className="flex items-center justify-between font-mono text-xs text-content-muted">
+                      <span className="font-semibold text-content-primary uppercase">{hKey} HORIZON</span>
+                      <span>{h?.scored_count ?? 0} {language === 'zh' ? '已结算' : 'scored'}</span>
+                    </div>
+                    <div className="flex items-baseline justify-between font-mono">
+                      <span className="text-content-secondary">{language === 'zh' ? '平均收益:' : 'Avg Return:'}</span>
+                      <span className="font-semibold text-content-primary">
+                        {h?.avg_return_pct != null ? `${h.avg_return_pct >= 0 ? '+' : ''}${h.avg_return_pct}%` : '--'}
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between font-mono">
+                      <span className="text-content-secondary">{language === 'zh' ? '跑赢 QQQ:' : 'Alpha vs QQQ:'}</span>
+                      <span className={h?.avg_alpha_vs_qqq_pct != null && h.avg_alpha_vs_qqq_pct >= 0 ? 'text-positive-text font-semibold' : 'text-content-primary font-semibold'}>
+                        {h?.avg_alpha_vs_qqq_pct != null ? `${h.avg_alpha_vs_qqq_pct >= 0 ? '+' : ''}${h.avg_alpha_vs_qqq_pct}%` : '--'}
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between font-mono">
+                      <span className="text-content-secondary">{language === 'zh' ? '胜率 (SPY):' : 'Win vs SPY:'}</span>
+                      <span className="text-content-primary">
+                        {h?.win_rate_vs_spy_pct != null ? `${h.win_rate_vs_spy_pct}%` : '--'}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {scorecard && scorecard.snapshots.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-border-subtle text-content-muted uppercase font-mono">
+                      <th className="py-1.5 pr-3">{language === 'zh' ? '日期' : 'Date'}</th>
+                      <th className="py-1.5 pr-3">{language === 'zh' ? '标的' : 'Symbol'}</th>
+                      <th className="py-1.5 pr-3">{language === 'zh' ? '买入价' : 'Entry'}</th>
+                      <th className="py-1.5 pr-3">{language === 'zh' ? 'NDX 相关性' : '^NDX ρ'}</th>
+                      <th className="py-1.5 pr-3">30D α(QQQ)</th>
+                      <th className="py-1.5 pr-3">90D α(QQQ)</th>
+                      <th className="py-1.5 pr-3">180D α(QQQ)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {scorecard.snapshots.slice(0, 12).map((snap) => (
+                      <tr key={snap.id} className="border-b border-border-subtle last:border-b-0">
+                        <td className="py-1.5 pr-3 font-mono text-content-muted">{snap.pick_date}</td>
+                        <td className="py-1.5 pr-3 font-mono font-semibold text-content-primary">{snap.symbol}</td>
+                        <td className="py-1.5 pr-3 font-mono">${snap.entry_price.toFixed(2)} {snap.currency}</td>
+                        <td className="py-1.5 pr-3 font-mono">
+                          {snap.ndx_correlation_1y != null ? snap.ndx_correlation_1y.toFixed(2) : '--'}
+                        </td>
+                        <td className="py-1.5 pr-3 font-mono">
+                          {snap.alpha_vs_qqq_30d_pct != null ? `${snap.alpha_vs_qqq_30d_pct >= 0 ? '+' : ''}${snap.alpha_vs_qqq_30d_pct}%` : 'Pending'}
+                        </td>
+                        <td className="py-1.5 pr-3 font-mono">
+                          {snap.alpha_vs_qqq_90d_pct != null ? `${snap.alpha_vs_qqq_90d_pct >= 0 ? '+' : ''}${snap.alpha_vs_qqq_90d_pct}%` : 'Pending'}
+                        </td>
+                        <td className="py-1.5 pr-3 font-mono">
+                          {snap.alpha_vs_qqq_180d_pct != null ? `${snap.alpha_vs_qqq_180d_pct >= 0 ? '+' : ''}${snap.alpha_vs_qqq_180d_pct}%` : 'Pending'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="text-content-muted font-editorial">
+                {language === 'zh'
+                  ? '尚无已捕获的狙击买点快照。点击右上角「快照并打分当前买点」保存今日 IN_BUY_ZONE + RIGHT_SIDE 信号。'
+                  : 'No sniper snapshots logged yet. Click Capture & Score Sniper Picks above to persist today’s IN_BUY_ZONE + RIGHT_SIDE signals.'}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* 2-Column x 8-Row (2x8) Wider Stock Cards Grid (Up to 16 Stocks) */}
@@ -586,6 +764,23 @@ export const RecommendedStocksGrid: React.FC<RecommendedStocksGridProps> = ({
                         {rec.batting_zone === 'RIGHT_SIDE'
                           ? (language === 'zh' ? '右侧击球区' : 'Right Side')
                           : (language === 'zh' ? '左侧观察' : 'Left Side')}
+                      </span>
+                    )}
+
+                    {/* 1-Year ^NDX Diversifier Badge */}
+                    {typeof rec.ndx_correlation_1y === 'number' && (
+                      <span
+                        className={`text-xs font-mono ${
+                          rec.diversifier_tag === 'TRUE_DIVERSIFIER' || rec.ndx_correlation_1y < 0.55
+                            ? 'prism-badge-positive'
+                            : rec.diversifier_tag === 'HIGH_NDX_OVERLAP' || rec.ndx_correlation_1y >= 0.75
+                            ? 'prism-badge-brand'
+                            : 'prism-badge-neutral'
+                        }`}
+                      >
+                        {language === 'zh'
+                          ? `${rec.diversifier_badge_zh || (rec.ndx_correlation_1y < 0.55 ? '真分散低相关' : rec.ndx_correlation_1y >= 0.75 ? '高纳指重叠' : '中相关')} · ρ=${rec.ndx_correlation_1y.toFixed(2)}`
+                          : `${rec.diversifier_badge_en || (rec.ndx_correlation_1y < 0.55 ? 'TRUE DIVERSIFIER' : rec.ndx_correlation_1y >= 0.75 ? 'HIGH NDX OVERLAP' : 'MODERATE CORR')} · ρ=${rec.ndx_correlation_1y.toFixed(2)}`}
                       </span>
                     )}
 

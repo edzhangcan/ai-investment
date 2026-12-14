@@ -21,6 +21,10 @@ from backend.data_sources.data_provider import DataProviderManager
 from backend.engines.fundamental_engine import FundamentalEngine
 from backend.engines.pricing_engine import PricingEngine
 from backend.data_sources.company_profiles import CompanyProfileEngine
+from backend.services.stock_pick_scorecard import (
+    _fetch_1y_daily_closes,
+    enrich_recommendation_correlation,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -174,6 +178,7 @@ class RecommendationEngine:
                     hydrated["two_hundred_day_sma"] = stock_data["two_hundred_day_sma"]
                 if "fifty_day_sma" in stock_data:
                     hydrated["fifty_day_sma"] = stock_data["fifty_day_sma"]
+                enrich_recommendation_correlation(hydrated, use_live=False)
                 return hydrated
             except Exception as ex:
                 logger.debug(f"Failed to hydrate live pricing for {sym}: {ex}")
@@ -282,7 +287,7 @@ class RecommendationEngine:
 
                 rationale = cls._generate_recommendation_rationale(symbol, cycle_code, fundamental, pricing, info, lang=lang, country=country)
 
-                return {
+                row_payload = {
                     "symbol": symbol,
                     "company_name": stock_raw.get("company_name", symbol),
                     "sector": info.get("sector", "General Equities"),
@@ -331,10 +336,18 @@ class RecommendationEngine:
                         else (fundamental.get("taxonomy") or pricing.get("taxonomy", {})).get("badge_en", "🌲 Tree (Compounder)")
                     )
                 }
+                enrich_recommendation_correlation(
+                    row_payload,
+                    sector=info.get("sector", ""),
+                    ndx_closes=ndx_closes_1y,
+                    use_live=bool(ndx_closes_1y),
+                )
+                return row_payload
             except Exception as e:
                 logger.debug(f"Error scoring symbol '{symbol}': {e}")
                 return None
 
+        ndx_closes_1y = _fetch_1y_daily_closes("^NDX", use_live=True)
         all_scored = []
         with ThreadPoolExecutor(max_workers=8) as executor:
             futures = [executor.submit(_eval_single_stock, s) for s in target_symbols]

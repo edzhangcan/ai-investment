@@ -429,6 +429,10 @@ export interface StockRecommendation {
   ideal_buy_range_max?: number;
   taxonomy?: TaxonomyResult;
   taxonomy_badge?: string;
+  ndx_correlation_1y?: number;
+  diversifier_tag?: 'TRUE_DIVERSIFIER' | 'MODERATE_CORR' | 'HIGH_NDX_OVERLAP';
+  diversifier_badge_en?: string;
+  diversifier_badge_zh?: string;
 }
 
 export interface CategorizedRecommendationsPayload {
@@ -2105,4 +2109,108 @@ export interface UnifiedRiskBudgetResponse {
     beta_vs_ndx: number;
     breaches_4pct_cap: boolean;
   }>;
+}
+
+export interface StockPickHorizonStats {
+  horizon_days: number;
+  scored_count: number;
+  avg_return_pct: number | null;
+  avg_alpha_vs_qqq_pct: number | null;
+  avg_alpha_vs_spy_pct: number | null;
+  win_rate_vs_qqq_pct: number | null;
+  win_rate_vs_spy_pct: number | null;
+}
+
+export interface StockPickSnapshotItem {
+  id: number;
+  pick_date: string;
+  symbol: string;
+  company_name: string;
+  country: 'US' | 'CA';
+  category: string;
+  action_status: string;
+  batting_zone: string;
+  entry_price: number;
+  currency: string;
+  ndx_correlation_1y?: number | null;
+  diversifier_tag: string;
+  return_30d_pct?: number | null;
+  alpha_vs_qqq_30d_pct?: number | null;
+  alpha_vs_spy_30d_pct?: number | null;
+  return_90d_pct?: number | null;
+  alpha_vs_qqq_90d_pct?: number | null;
+  alpha_vs_spy_90d_pct?: number | null;
+  return_180d_pct?: number | null;
+  alpha_vs_qqq_180d_pct?: number | null;
+  alpha_vs_spy_180d_pct?: number | null;
+}
+
+export interface StockPickScorecardResponse {
+  country: string;
+  lookback_days: number;
+  summary: {
+    total_picks: number;
+    true_diversifier_count: number;
+    high_ndx_overlap_count: number;
+    true_diversifier_avg_alpha_30d_vs_qqq_pct: number | null;
+    high_overlap_avg_alpha_30d_vs_qqq_pct: number | null;
+    horizons: {
+      '30d': StockPickHorizonStats;
+      '90d': StockPickHorizonStats;
+      '180d': StockPickHorizonStats;
+    };
+  };
+  snapshots: StockPickSnapshotItem[];
+}
+
+export interface StockPickHorizonStats {
+  horizon_days: number;
+  scored_count: number;
+  avg_return_pct: number | null;
+  avg_alpha_vs_qqq_pct: number | null;
+  avg_alpha_vs_spy_pct: number | null;
+  win_rate_vs_qqq_pct: number | null;
+  win_rate_vs_spy_pct: number | null;
+}
+
+export interface StockPickSnapshotItem {
+  id: number;
+  pick_date: string;
+  symbol: string;
+  company_name: string;
+  country: 'US' | 'CA';
+  category: string;
+  action_status: string;
+  batting_zone: string;
+  entry_price: number;
+  currency: string;
+  ndx_correlation_1y?: number | null;
+  diversifier_tag: string;
+  return_30d_pct?: number | null;
+  alpha_vs_qqq_30d_pct?: number | null;
+  alpha_vs_spy_30d_pct?: number | null;
+  return_90d_pct?: number | null;
+  alpha_vs_qqq_90d_pct?: number | null;
+  alpha_vs_spy_90d_pct?: number | null;
+  return_180d_pct?: number | null;
+  alpha_vs_qqq_180d_pct?: number | null;
+  alpha_vs_spy_180d_pct?: number | null;
+}
+
+export interface StockPickScorecardResponse {
+  country: string;
+  lookback_days: number;
+  summary: {
+    total_picks: number;
+    true_diversifier_count: number;
+    high_ndx_overlap_count: number;
+    true_diversifier_avg_alpha_30d_vs_qqq_pct: number | null;
+    high_overlap_avg_alpha_30d_vs_qqq_pct: number | null;
+    horizons: {
+      '30d': StockPickHorizonStats;
+      '90d': StockPickHorizonStats;
+      '180d': StockPickHorizonStats;
+    };
+  };
+  snapshots: StockPickSnapshotItem[];
 }

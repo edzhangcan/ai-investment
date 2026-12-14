@@ -3,7 +3,9 @@ Macro Economy & Dashboard Router with multi-language support (en, zh, hybrid)
 and multi-jurisdiction US & CA separation (PL-708)
 """
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect, HTTPException, Query, Response
+from sqlmodel import Session
+from backend.database import get_session
 from fastapi.responses import StreamingResponse
 from backend.engines.macro_engine import MacroEngine
 from backend.engines.recommendation_engine import RecommendationEngine
@@ -83,6 +85,63 @@ def refresh_stock_recommendations(req: RefreshRecommendationsRequest):
         lang=req.lang,
         country=req.country
     )
+
+
+@router.get("/recommendations/scorecard")
+def get_stock_recommendations_scorecard(
+    response: Response,
+    country: str = Query(default="ALL"),
+    days: int = Query(default=365, ge=7, le=1095),
+    auto_score: bool = Query(default=True),
+    use_live: bool = Query(default=True),
+    session: Session = Depends(get_session),
+):
+    """Returns Equity Lab forward-return scorecard (30D/90D/180D alpha vs QQQ & SPY)."""
+    from backend.services.stock_pick_scorecard import (
+        get_stock_pick_scorecard_summary,
+        score_due_stock_picks,
+    )
+
+    if auto_score:
+        score_due_stock_picks(session, use_live=use_live)
+    response.headers["Cache-Control"] = "no-store"
+    return get_stock_pick_scorecard_summary(session, country=country, days=days)
+
+
+@router.post("/recommendations/scorecard/capture")
+def capture_stock_recommendations_scorecard(
+    response: Response,
+    country: str = Query(default="US"),
+    use_live: bool = Query(default=True),
+    session: Session = Depends(get_session),
+):
+    """Captures today's IN_BUY_ZONE + RIGHT_SIDE sniper picks alongside QQQ/SPY entries."""
+    from backend.services.stock_pick_scorecard import (
+        capture_daily_sniper_picks,
+        get_stock_pick_scorecard_summary,
+    )
+
+    cap = capture_daily_sniper_picks(session, country=country, use_live=use_live)
+    response.headers["Cache-Control"] = "no-store"
+    return {**cap, "scorecard": get_stock_pick_scorecard_summary(session, country=country)}
+
+
+@router.post("/recommendations/scorecard/score")
+def score_stock_recommendations_scorecard(
+    response: Response,
+    country: str = Query(default="ALL"),
+    use_live: bool = Query(default=True),
+    session: Session = Depends(get_session),
+):
+    """Scores due 30D/90D/180D horizons on StockPickSnapshotDB rows against QQQ & SPY."""
+    from backend.services.stock_pick_scorecard import (
+        get_stock_pick_scorecard_summary,
+        score_due_stock_picks,
+    )
+
+    res = score_due_stock_picks(session, use_live=use_live)
+    response.headers["Cache-Control"] = "no-store"
+    return {**res, "scorecard": get_stock_pick_scorecard_summary(session, country=country)}
 
 # ==============================================================================
 # PL-705: Central Bank Speech Streaming Endpoints (Fed FOMC & Bank of Canada)

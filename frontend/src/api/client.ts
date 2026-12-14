@@ -7,6 +7,7 @@ import {
   CreateExecutionPayload,
   LedgerAttributionResponse,
   UnifiedRiskBudgetResponse,
+  StockPickScorecardResponse,
   RefreshRecommendationsResponse,
   SecFilingsResponse,
   DebateData,
@@ -659,5 +660,38 @@ export async function checkBarbellRiskAlertApi(
     url,
     jsonPostInit({ strategy_profile: strategyProfile, index_equity_cad: indexEquityCad, lang, use_live: true }, signal),
     'Check barbell risk alert failed'
+  );
+}
+
+export async function fetchStockPickScorecardApi(
+  country: string = 'ALL',
+  autoScore: boolean = false,
+  signal?: AbortSignal
+): Promise<StockPickScorecardResponse> {
+  const url = `${getApiBaseUrl()}/api/macro/recommendations/scorecard?country=${encodeURIComponent(country)}&auto_score=${autoScore}`;
+  return requestJson<StockPickScorecardResponse>(url, { signal, cache: 'no-store' }, 'Fetch stock pick scorecard failed');
+}
+
+export async function captureStockPickScorecardApi(
+  country: 'US' | 'CA' = 'US',
+  signal?: AbortSignal
+): Promise<Record<string, unknown> & { scorecard: StockPickScorecardResponse }> {
+  const url = `${getApiBaseUrl()}/api/macro/recommendations/scorecard/capture?country=${country}&use_live=true`;
+  return requestJson<Record<string, unknown> & { scorecard: StockPickScorecardResponse }>(
+    url,
+    { ...jsonPostInit({}, signal), cache: 'no-store' },
+    'Capture sniper stock picks failed'
+  );
+}
+
+export async function scoreStockPickScorecardApi(
+  country: string = 'ALL',
+  signal?: AbortSignal
+): Promise<Record<string, unknown> & { scorecard: StockPickScorecardResponse }> {
+  const url = `${getApiBaseUrl()}/api/macro/recommendations/scorecard/score?country=${encodeURIComponent(country)}&use_live=true`;
+  return requestJson<Record<string, unknown> & { scorecard: StockPickScorecardResponse }>(
+    url,
+    { ...jsonPostInit({}, signal), cache: 'no-store' },
+    'Score forward stock picks failed'
   );
 }
