@@ -104,26 +104,25 @@ def list_executions(
     year: Optional[int] = None,
     strategy_profile: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
-    """Lists logged executions sorted newest-first, optionally filtered."""
-    stmt = select(TradeExecutionLogDB).order_by(TradeExecutionLogDB.trade_date.desc(), TradeExecutionLogDB.id.desc())
-    rows = session.exec(stmt).all()
-    out: List[Dict[str, Any]] = []
+    """Lists logged executions sorted newest-first using SQL WHERE filters."""
+    stmt = select(TradeExecutionLogDB)
     b_filter = account_bucket.strip().upper() if account_bucket and account_bucket.upper() != "ALL" else None
     s_filter = symbol.strip().upper() if symbol and symbol.strip() else None
     p_filter = strategy_profile.strip().upper() if strategy_profile and strategy_profile.upper() != "ALL" else None
     y_prefix = f"{int(year)}-" if year else None
 
-    for r in rows:
-        if b_filter and r.account_bucket != b_filter:
-            continue
-        if s_filter and r.symbol != s_filter:
-            continue
-        if p_filter and r.strategy_profile != p_filter:
-            continue
-        if y_prefix and not str(r.trade_date).startswith(y_prefix):
-            continue
-        out.append(_serialize_log(r))
-    return out
+    if b_filter:
+        stmt = stmt.where(TradeExecutionLogDB.account_bucket == b_filter)
+    if s_filter:
+        stmt = stmt.where(TradeExecutionLogDB.symbol == s_filter)
+    if p_filter:
+        stmt = stmt.where(TradeExecutionLogDB.strategy_profile == p_filter)
+    if y_prefix:
+        stmt = stmt.where(TradeExecutionLogDB.trade_date.like(f"{y_prefix}%"))
+
+    stmt = stmt.order_by(TradeExecutionLogDB.trade_date.desc(), TradeExecutionLogDB.id.desc())
+    rows = session.exec(stmt).all()
+    return [_serialize_log(r) for r in rows]
 
 
 def create_execution(session: Session, payload: Dict[str, Any]) -> Dict[str, Any]:

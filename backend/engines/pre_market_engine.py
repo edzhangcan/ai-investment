@@ -27,17 +27,24 @@ from typing import Dict, Any, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
+from backend.core.market_time import (
+    get_ny_tz,
+    is_us_market_holiday,
+    get_next_trading_day,
+    is_opex_day,
+)
 from backend.core.resilience import BoundedTTLCache, create_ttl_cache, fetch_json_resilient
+from backend.data_sources.market_gateway import MarketDataGateway, _GATEWAY_CHART_CACHE
 
 _PM_LOCK = threading.RLock()
 _MARKET_CACHE_TTL_SECONDS = 180.0     # 3-minute live market TTL
 _CALENDAR_CACHE_TTL_SECONDS = 1800.0  # 30-minute economic calendar TTL
 _EARNINGS_CACHE_TTL_SECONDS = 21600.0 # 6-hour earnings date TTL
 
-_CHART_CACHE: BoundedTTLCache[str, Dict[str, Any]] = BoundedTTLCache(
-    "premarket_yahoo_charts", max_size=256, default_ttl=_MARKET_CACHE_TTL_SECONDS
+_CHART_CACHE = _GATEWAY_CHART_CACHE
+_CALENDAR_CACHE: BoundedTTLCache[str, Dict[str, Any]] = create_ttl_cache(
+    "premarket_calendar", max_size=4, default_ttl=_CALENDAR_CACHE_TTL_SECONDS
 )
-_CALENDAR_CACHE: Dict[str, Any] = {"timestamp": 0.0, "events": [], "status": "UNLOADED"}
 _EARNINGS_CACHE: BoundedTTLCache[str, Optional[str]] = BoundedTTLCache(
     "premarket_earnings", max_size=128, default_ttl=_EARNINGS_CACHE_TTL_SECONDS
 )
@@ -84,86 +91,7 @@ _HIGH_RISK_EVENT_PATTERN = re.compile(
 )
 
 
-def _get_ny_tz() -> datetime.tzinfo:
-    try:
-        return ZoneInfo("America/New_York")
-    except ZoneInfoNotFoundError:
-        return datetime.timezone(datetime.timedelta(hours=-5))
-
-
-def _observed_date(d: datetime.date) -> datetime.date:
-    if d.weekday() == 5:  # Saturday -> Friday
-        return d - datetime.timedelta(days=1)
-    if d.weekday() == 6:  # Sunday -> Monday
-        return d + datetime.timedelta(days=1)
-    return d
-
-
-def _nth_weekday_of_month(year: int, month: int, weekday: int, n: int) -> datetime.date:
-    first = datetime.date(year, month, 1)
-    offset = (weekday - first.weekday()) % 7
-    return first + datetime.timedelta(days=offset + (n - 1) * 7)
-
-
-def _last_weekday_of_month(year: int, month: int, weekday: int) -> datetime.date:
-    if month == 12:
-        last = datetime.date(year, 12, 31)
-    else:
-        last = datetime.date(year, month + 1, 1) - datetime.timedelta(days=1)
-    offset = (last.weekday() - weekday) % 7
-    return last - datetime.timedelta(days=offset)
-
-
-def _easter_sunday(year: int) -> datetime.date:
-    """Anonymous Gregorian algorithm for Easter Sunday."""
-    a = year % 19
-    b = year // 100
-    c = year % 100
-    d = b // 4
-    e = b % 4
-    f = (b + 8) // 25
-    g = (b - f + 1) // 3
-    h = (19 * a + b - d - g + 15) % 30
-    i = c // 4
-    k = c % 4
-    l = (32 + 2 * e + 2 * i - h - k) % 7
-    m = (a + 11 * h + 22 * l) // 451
-    month = (h + l - 7 * m + 114) // 31
-    day = ((h + l - 7 * m + 114) % 31) + 1
-    return datetime.date(year, month, day)
-
-
-def is_us_market_holiday(target_date: datetime.date) -> bool:
-    """Returns True if `target_date` is an observed NYSE/NASDAQ full market holiday."""
-    y = target_date.year
-    holidays = {
-        _observed_date(datetime.date(y, 1, 1)),          # New Year's Day
-        _nth_weekday_of_month(y, 1, 0, 3),               # MLK Jr. Day (3rd Mon Jan)
-        _nth_weekday_of_month(y, 2, 0, 3),               # Washington's Birthday (3rd Mon Feb)
-        _easter_sunday(y) - datetime.timedelta(days=2),  # Good Friday
-        _last_weekday_of_month(y, 5, 0),                 # Memorial Day (Last Mon May)
-        _observed_date(datetime.date(y, 6, 19)),         # Juneteenth
-        _observed_date(datetime.date(y, 7, 4)),          # Independence Day
-        _nth_weekday_of_month(y, 9, 0, 1),               # Labor Day (1st Mon Sep)
-        _nth_weekday_of_month(y, 11, 3, 4),              # Thanksgiving (4th Thu Nov)
-        _observed_date(datetime.date(y, 12, 25)),        # Christmas Day
-    }
-    return target_date in holidays
-
-
-def get_next_trading_day(ref_date: datetime.date) -> datetime.date:
-    """Advances ref_date forward to the next non-weekend, non-holiday US market session."""
-    d = ref_date + datetime.timedelta(days=1)
-    while d.weekday() >= 5 or is_us_market_holiday(d):
-        d += datetime.timedelta(days=1)
-    return d
-
-
-def is_opex_day(target_date: datetime.date) -> Tuple[bool, bool]:
-    """Returns (is_monthly_opex, is_triple_witching) for 3rd Friday of the month."""
-    is_opex = target_date.weekday() == 4 and 15 <= target_date.day <= 21
-    is_triple = is_opex and target_date.month in (3, 6, 9, 12)
-    return is_opex, is_triple
+_get_ny_tz = get_ny_tz
 
 
 # Static Tier-1 USD Macro Fallback Schedule (2026-2027) consulted only when
@@ -285,20 +213,14 @@ class PreMarketEngine:
         timeout: float = 5.0,
         force_refresh: bool = False,
     ) -> Optional[Dict[str, Any]]:
-        cache_key = f"{symbol}|{query_string}"
-        buster = f"&_ts={int(time.time() * 1000)}" if force_refresh else ""
-        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(symbol)}?{query_string}{buster}"
-
-        def _load() -> Optional[Dict[str, Any]]:
-            data = fetch_json_resilient(
-                url, host_key="yahoo_chart", timeout=timeout, retries=1, force_refresh=force_refresh
-            )
-            if not isinstance(data, dict):
-                return None
-            results = data.get("chart", {}).get("result", [])
-            return results[0] if results else None
-
-        return _CHART_CACHE.get_or_load(cache_key, _load, ttl=_MARKET_CACHE_TTL_SECONDS, force_refresh=force_refresh)
+        return MarketDataGateway.fetch_chart_query(
+            symbol,
+            query_string,
+            ttl_seconds=_MARKET_CACHE_TTL_SECONDS,
+            timeout=timeout,
+            force_refresh=force_refresh,
+            use_live=True,
+        )
 
     @classmethod
     def _fetch_index_snapshot(
@@ -653,11 +575,10 @@ class PreMarketEngine:
             ]
             return sample, "DETERMINISTIC_OFFLINE"
 
-        now_ts = time.time()
         if now_override is None and not force_refresh:
-            with _PM_LOCK:
-                if _CALENDAR_CACHE["status"] == "LIVE" and (now_ts - _CALENDAR_CACHE["timestamp"]) < _CALENDAR_CACHE_TTL_SECONDS:
-                    return list(_CALENDAR_CACHE["events"]), "FOREXFACTORY_LIVE"
+            cal_entry = _CALENDAR_CACHE.get("ff_events")
+            if isinstance(cal_entry, dict) and cal_entry.get("status") == "LIVE":
+                return list(cal_entry.get("events") or []), "FOREXFACTORY_LIVE"
 
         next_td = get_next_trading_day(now_et.date())
         need_next_week = next_td.isocalendar()[:2] != now_et.date().isocalendar()[:2]
@@ -730,10 +651,11 @@ class PreMarketEngine:
 
         events.sort(key=lambda e: (e["date_et"], e["time_et"], 0 if e["impact"] == "High" else 1))
         if now_override is None:
-            with _PM_LOCK:
-                _CALENDAR_CACHE["timestamp"] = now_ts
-                _CALENDAR_CACHE["events"] = events
-                _CALENDAR_CACHE["status"] = "LIVE"
+            _CALENDAR_CACHE.set(
+                "ff_events",
+                {"events": events, "status": "LIVE"},
+                ttl=_CALENDAR_CACHE_TTL_SECONDS,
+            )
         return events, "FOREXFACTORY_LIVE"
 
     @classmethod

@@ -37,7 +37,9 @@ logger = logging.getLogger(__name__)
 _ENGINE_LOCK = threading.Lock()
 _NDX_LIVE_CACHE: Dict[str, Any] = {"timestamp": 0.0, "bars": [], "is_live_source": False}
 _NDX_OFFLINE_CACHE: List[Tuple[str, float]] = []
-from backend.core.resilience import BoundedTTLCache, create_ttl_cache, fetch_json_resilient
+from backend.core.market_time import get_ny_tz, is_us_early_close_day
+from backend.core.resilience import BoundedTTLCache, create_ttl_cache, fetch_json_resilient, register_diagnostics_provider
+from backend.data_sources.market_gateway import MarketDataGateway
 
 _ETF_PRICE_CACHE: BoundedTTLCache[str, float] = create_ttl_cache("toobusy_etf_prices", max_size=64, default_ttl=30.0)
 _FUTURES_GAP_CACHE: BoundedTTLCache[str, Dict[str, Any]] = create_ttl_cache("toobusy_futures_gap", max_size=16, default_ttl=30.0)
@@ -51,12 +53,19 @@ _LIVE_NEWS_TTL_SECONDS = 300.0
 _BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 
 
-def _get_ny_tz() -> datetime.tzinfo:
-    """Returns US/Eastern tzinfo, falling back to fixed UTC-5 if Windows lacks tzdata."""
-    try:
-        return ZoneInfo("America/New_York")
-    except ZoneInfoNotFoundError:
-        return datetime.timezone(datetime.timedelta(hours=-5))
+_get_ny_tz = get_ny_tz
+
+
+def _too_busy_aux_diagnostics() -> Dict[str, Any]:
+    with _ENGINE_LOCK:
+        return {
+            "ndx_live_bars": len(_NDX_LIVE_CACHE.get("bars") or []),
+            "ndx_live_source": bool(_NDX_LIVE_CACHE.get("is_live_source")),
+            "market_news_items": len(_MARKET_NEWS_CACHE.get("items") or []),
+        }
+
+
+register_diagnostics_provider("too_busy_auxiliary_caches", _too_busy_aux_diagnostics)
 
 
 class TooBusyEngine:
@@ -695,18 +704,7 @@ class TooBusyEngine:
 
     @staticmethod
     def _is_us_early_close_day(dt: datetime.datetime) -> bool:
-        """Detects NYSE/NASDAQ 13:00 EST early-close sessions (Black Friday, Christmas Eve, July 3rd)."""
-        weekday = dt.weekday()
-        if weekday >= 5:
-            return False
-        # Black Friday: Friday after the 4th Thursday of November (Nov 23..29)
-        if dt.month == 11 and weekday == 4 and 23 <= dt.day <= 29:
-            return True
-        if dt.month == 12 and dt.day == 24:
-            return True
-        if dt.month == 7 and dt.day == 3:
-            return True
-        return False
+        return is_us_early_close_day(dt)
 
     @classmethod
     def get_execution_clock_status(cls, now_est: Optional[datetime.datetime] = None) -> Dict[str, Any]:
@@ -763,21 +761,15 @@ class TooBusyEngine:
         timeout: float = 4.0,
         force_refresh: bool = False,
     ) -> Optional[Dict[str, Any]]:
-        """Shared Yahoo Finance v8 chart JSON fetcher with cache-busting support on manual refresh."""
-        buster = f"&_ts={int(time.time() * 1000)}" if force_refresh else ""
-        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(symbol)}?{query_string}{buster}"
-        headers = {"User-Agent": _BROWSER_UA}
-        if force_refresh:
-            headers["Cache-Control"] = "no-cache"
-            headers["Pragma"] = "no-cache"
-
-        data = fetch_json_resilient(
-            url, host_key="yahoo_chart", timeout=timeout, retries=1, extra_headers=headers, force_refresh=force_refresh
+        """Delegates Yahoo Finance v8 chart lookups through the unified single-flight MarketDataGateway."""
+        return MarketDataGateway.fetch_chart_query(
+            symbol,
+            query_string,
+            ttl_seconds=180.0,
+            timeout=timeout,
+            force_refresh=force_refresh,
+            use_live=True,
         )
-        if not isinstance(data, dict):
-            return None
-        results = data.get("chart", {}).get("result", [])
-        return results[0] if results else None
 
     # Horizons ETFs rebranded 2x Nasdaq-100 TSX tickers on Yahoo Finance from HQU.TO/HQD.TO to QQU.TO/QQD.TO
     _YAHOO_TICKER_ALIASES: Dict[str, str] = {
@@ -2049,14 +2041,15 @@ class TooBusyEngine:
 
         buster = f"&_ts={int(now * 1000)}" if force_refresh else ""
         url = f"https://query1.finance.yahoo.com/v1/finance/search?q=QQQ&newsCount=6&quotesCount=0{buster}"
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": _BROWSER_UA})
-            with urllib.request.urlopen(req, timeout=3.5) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                raw_news = data.get("news", [])
-        except Exception as exc:
-            logger.debug("TooBusyEngine Yahoo news fetch failed: %s", exc)
-            raw_news = []
+        data = fetch_json_resilient(
+            url,
+            host_key="yahoo_search",
+            timeout=3.5,
+            retries=1,
+            extra_headers={"User-Agent": _BROWSER_UA},
+            force_refresh=force_refresh,
+        )
+        raw_news = data.get("news", []) if isinstance(data, dict) else []
 
         items: List[Dict[str, Any]] = []
         bull_re = re.compile(

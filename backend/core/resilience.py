@@ -57,6 +57,7 @@ class BoundedTTLCache(Generic[K, V]):
         self.default_ttl = max(1.0, float(default_ttl))
         self._lock = threading.RLock()
         self._store: "OrderedDict[K, Tuple[float, V]]" = OrderedDict()
+        self._created_at: Dict[K, float] = {}
         self._inflight: Dict[K, threading.Event] = {}
         self.hits = 0
         self.misses = 0
@@ -75,10 +76,15 @@ class BoundedTTLCache(Generic[K, V]):
                 return None
             expires_at, val = entry
             if ttl_override is not None:
-                # Re-evaluate against override only if shorter than stored expiry
-                pass
-            if now >= expires_at:
+                stored_at = self._created_at.get(key)
+                if stored_at is not None and (now - stored_at) >= max(0.0, float(ttl_override)):
+                    self._store.pop(key, None)
+                    self._created_at.pop(key, None)
+                    self.misses += 1
+                    return None
+            elif now >= expires_at:
                 self._store.pop(key, None)
+                self._created_at.pop(key, None)
                 self.misses += 1
                 return None
             self._store.move_to_end(key)
@@ -92,16 +98,20 @@ class BoundedTTLCache(Generic[K, V]):
             if key in self._store:
                 self._store.move_to_end(key)
             self._store[key] = (expires_at, value)
+            self._created_at[key] = time.monotonic()
             while len(self._store) > self.max_size:
-                self._store.popitem(last=False)
+                ev_k, _ = self._store.popitem(last=False)
+                self._created_at.pop(ev_k, None)
                 self.evictions += 1
 
     def invalidate(self, key: Optional[K] = None) -> None:
         with self._lock:
             if key is None:
                 self._store.clear()
+                self._created_at.clear()
             else:
                 self._store.pop(key, None)
+                self._created_at.pop(key, None)
 
     def get_or_load(
         self,
@@ -295,6 +305,51 @@ def fetch_json_resilient(
     if cache is not None and cache_key is not None:
         return cache.get_or_load(cache_key, _do_fetch, ttl=ttl, force_refresh=force_refresh)
     return _do_fetch()
+
+
+def fetch_bytes_resilient(
+    url: str,
+    host_key: str = "external_http",
+    timeout: float = 5.0,
+    retries: int = 1,
+    extra_headers: Optional[Dict[str, str]] = None,
+) -> Optional[bytes]:
+    """Shared resilient raw-bytes HTTP fetcher with CircuitBreaker & retry/jitter."""
+    breaker = get_circuit_breaker(host_key)
+    if not breaker.allow_request():
+        logger.debug("CircuitBreaker[%s] rejected bytes request to %s", host_key, url[:80])
+        return None
+
+    headers = {"User-Agent": BROWSER_USER_AGENT}
+    if extra_headers:
+        headers.update(extra_headers)
+
+    attempts = max(1, retries + 1)
+    for attempt in range(attempts):
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                if getattr(resp, "status", 200) != 200:
+                    return None
+                payload = resp.read()
+            breaker.record_success()
+            return payload
+        except urllib.error.HTTPError as exc:
+            if exc.code in (400, 404):
+                return None
+            if exc.code in (429, 500, 502, 503, 504) and attempt < attempts - 1:
+                time.sleep(0.15 + random.uniform(0.0, 0.15))
+                continue
+            breaker.record_failure()
+            return None
+        except Exception as exc:
+            if attempt < attempts - 1:
+                time.sleep(0.12 + random.uniform(0.0, 0.12))
+                continue
+            logger.debug("Resilient bytes error [%s] %s: %s", host_key, url[:80], exc)
+            breaker.record_failure()
+            return None
+    return None
 
 
 def register_diagnostics_provider(name: str, provider: Callable[[], Dict[str, Any]]) -> None:

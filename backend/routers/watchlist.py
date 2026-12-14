@@ -103,9 +103,7 @@ def enrich_item_quote(
             stock_data = None
 
     if not stock_data or not stock_data.get("is_valid", True):
-        with DataProviderManager._LOCK:
-            if norm in DataProviderManager._CACHE:
-                stock_data = DataProviderManager._CACHE[norm].copy()
+        stock_data = DataProviderManager.get_cached_quote(norm)
 
     if not stock_data and norm in FALLBACK_STOCK_DATA:
         stock_data = FALLBACK_STOCK_DATA[norm].copy()
@@ -246,10 +244,7 @@ def validate_watchlist_symbol(symbol: str = Query(..., min_length=1, max_length=
     norm = symbol.strip().upper()
     if not _re.match(r"^[A-Z0-9.\-^]{1,15}$", norm):
         return {"valid": False, "symbol": norm, "reason": "Invalid ticker symbol characters."}
-    data = None
-    with DataProviderManager._LOCK:
-        if norm in DataProviderManager._CACHE:
-            data = DataProviderManager._CACHE[norm]
+    data = DataProviderManager.get_cached_quote(norm)
     if not data and norm in FALLBACK_STOCK_DATA:
         data = FALLBACK_STOCK_DATA[norm]
     if not data or float(data.get("current_price") or 0.0) <= 0:
@@ -343,10 +338,7 @@ def get_stock_bucket_status(symbol: str, session: Session = Depends(get_session)
         default_target = None
         try:
             from backend.data_sources.data_provider import DataProviderManager, FALLBACK_STOCK_DATA
-            quote = None
-            with DataProviderManager._LOCK:
-                if norm in DataProviderManager._CACHE:
-                    quote = DataProviderManager._CACHE[norm]
+            quote = DataProviderManager.get_cached_quote(norm)
             if not quote and norm in FALLBACK_STOCK_DATA:
                 quote = FALLBACK_STOCK_DATA[norm]
             if quote:
@@ -397,10 +389,7 @@ def set_stock_bucket(payload: SetBucketSchema, session: Session = Depends(get_se
     import re as _re
     if not norm or not _re.match(r"^[A-Z0-9.\-^]{1,15}$", norm):
         raise HTTPException(status_code=400, detail=f"Invalid ticker symbol format: '{payload.symbol}'.")
-    quote = None
-    with DataProviderManager._LOCK:
-        if norm in DataProviderManager._CACHE:
-            quote = DataProviderManager._CACHE[norm]
+    quote = DataProviderManager.get_cached_quote(norm)
     if not quote and norm in FALLBACK_STOCK_DATA:
         quote = FALLBACK_STOCK_DATA[norm]
     if not quote and (not payload.buy_in_price or target_bucket == "WATCHLIST"):
@@ -667,10 +656,7 @@ def sell_holding(payload: SellHoldingSchema, session: Session = Depends(get_sess
 
     if post_bucket == "WATCHLIST":
         # Re-anchor target buy price to 95% ceiling using cached quote
-        quote = None
-        with DataProviderManager._LOCK:
-            if norm in DataProviderManager._CACHE:
-                quote = DataProviderManager._CACHE[norm]
+        quote = DataProviderManager.get_cached_quote(norm)
         if not quote and norm in FALLBACK_STOCK_DATA:
             quote = FALLBACK_STOCK_DATA[norm]
         if not quote:
@@ -720,10 +706,29 @@ def sync_watchlist_targets(session: Session = Depends(get_session)):
     custom_mos = settings_rec.global_mos_pct if settings_rec else None
     anchor_mode = settings_rec.technical_anchor_mode if settings_rec else "adaptive_balanced"
 
+    from concurrent.futures import ThreadPoolExecutor
+
     items = session.exec(select(UserWatchlistDB)).all()
+    quotes_by_symbol: dict[str, dict] = {}
+    if items:
+        with ThreadPoolExecutor(max_workers=min(8, max(1, len(items)))) as pool:
+            futures = {
+                item.symbol: pool.submit(data_provider_manager.get_stock_quote, item.symbol)
+                for item in items
+            }
+            for sym, fut in futures.items():
+                try:
+                    q = fut.result(timeout=12.0)
+                    if isinstance(q, dict):
+                        quotes_by_symbol[sym] = q
+                except Exception:
+                    pass
+
     for item in items:
         try:
-            quote = data_provider_manager.get_stock_quote(item.symbol)
+            quote = quotes_by_symbol.get(item.symbol)
+            if not quote:
+                continue
             pricing = PricingEngine.evaluate_pricing_and_entry_zone(
                 quote,
                 custom_mos_pct=custom_mos,

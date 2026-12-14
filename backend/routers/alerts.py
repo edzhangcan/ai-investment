@@ -90,9 +90,11 @@ def get_alert_history(
     return enriched
 
 @router.post("/trigger-check")
-async def trigger_price_alert_check(session: Session = Depends(get_session)):
-    """Manually evaluates watchlist target buy prices against live market quotes."""
-    results = await alert_engine.evaluate_watchlist_alerts(session)
+def trigger_price_alert_check(session: Session = Depends(get_session)):
+    """Manually evaluates watchlist target buy prices against live market quotes (offloaded off event loop)."""
+    import asyncio
+
+    results = asyncio.run(alert_engine.evaluate_watchlist_alerts(session))
     return {
         "status": "ok",
         "alerts_triggered_count": len(results),
@@ -108,11 +110,12 @@ class FalsificationNotifyRequest(BaseModel):
     lang: Optional[str] = "en"
 
 @router.post("/notify-falsification")
-async def notify_falsification(payload: FalsificationNotifyRequest, session: Session = Depends(get_session)):
+def notify_falsification(payload: FalsificationNotifyRequest, session: Session = Depends(get_session)):
     """Dispatches an immediate Falsification Trigger alert to in-app log and Discord webhook."""
+    import asyncio
     from backend.services.notification_dispatcher import dispatcher
     from backend.models.db_models import get_utc_now
-    
+
     # Save log entry
     log_entry = PriceAlertLogDB(
         symbol=payload.symbol.upper(),
@@ -128,14 +131,14 @@ async def notify_falsification(payload: FalsificationNotifyRequest, session: Ses
     session.commit()
     session.refresh(log_entry)
 
-    dispatch_res = await dispatcher.dispatch_price_alert(
+    dispatch_res = asyncio.run(dispatcher.dispatch_price_alert(
         symbol=payload.symbol.upper(),
         company_name=payload.company_name or payload.symbol.upper(),
         current_price=payload.current_price,
         target_buy_price=payload.bottom_threshold,
         session=session,
         alert_type="FALSIFICATION"
-    )
+    ))
 
     return {
         "status": "ok",

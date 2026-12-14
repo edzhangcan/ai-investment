@@ -54,8 +54,7 @@ def _run_universe_refresh_sync():
         from backend.engines.recommendation_engine import RecommendationEngine
         logging.info("Worker thread scanning US & Canadian stock universes for macro recommendation refresh...")
         for c in ["US", "CA"]:
-            for l in ["en", "zh", "hybrid"]:
-                RecommendationEngine.refresh_stock_universe_job(force=True, lang=l, country=c)
+            RecommendationEngine.refresh_country_all_langs(force=True, country=c, langs=("en", "zh", "hybrid"))
         logging.info("Worker thread US & CA stock universe scan complete. Next background refresh in 2 hours.")
     except Exception as e:
         logging.error(f"Error in stock universe refresh daemon thread: {e}")
@@ -90,6 +89,14 @@ async def run_universe_refresh_daemon():
         await asyncio.to_thread(_run_universe_refresh_sync)
 
 
+def _run_alert_cycle_sync():
+    """Executes one alert scheduler cycle inside a worker thread so FastAPI's event loop never blocks."""
+    from backend.services.alert_engine import alert_engine
+
+    with Session(engine) as session:
+        return asyncio.run(alert_engine.evaluate_scheduled_and_conditional_alerts(session))
+
+
 async def run_alerts_scheduler_daemon():
     """
     Background Async Alert Scheduler Daemon:
@@ -101,9 +108,7 @@ async def run_alerts_scheduler_daemon():
     logging.info("Starting Automated Scheduled & Conditional Alerts Daemon (120s loop)...")
     while True:
         try:
-            from backend.services.alert_engine import alert_engine
-            with Session(engine) as session:
-                await alert_engine.evaluate_scheduled_and_conditional_alerts(session)
+            await asyncio.to_thread(_run_alert_cycle_sync)
         except Exception as e:
             logging.error(f"Error in scheduled alerts daemon: {e}")
         await asyncio.sleep(120)

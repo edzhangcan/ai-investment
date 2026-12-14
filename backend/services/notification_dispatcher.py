@@ -135,13 +135,16 @@ class NotificationDispatcher:
                         {"name": "Trigger Price", "value": f"${current_price}", "inline": True},
                         {"name": "Target Price", "value": f"${target_buy_price}", "inline": True}
                     ]
-                    discord_result = PushNotifier.send_discord_alert(
+                    import asyncio
+
+                    discord_result = await asyncio.to_thread(
+                        PushNotifier.send_discord_alert,
                         webhook_url=config.discord_webhook_url,
                         title=title,
                         description=description,
                         color=color,
                         fields=fields,
-                        footer_text=footer
+                        footer_text=footer,
                     )
             except Exception as e:
                 logger.error(f"Failed to check Discord alert config: {e}")
