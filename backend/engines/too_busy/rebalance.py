@@ -1,0 +1,441 @@
+"""_facade().TooBusyEngine rebalance domain logic."""
+
+import datetime
+import json
+import logging
+import math
+import re
+import sys
+import time
+import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, Dict, List, Optional, Tuple
+
+from backend.core.market_time import get_ny_tz, is_us_early_close_day
+from backend.core.resilience import fetch_json_resilient
+from backend.data_sources.market_gateway import MarketDataGateway
+from backend.engines.too_busy_guide import (
+    build_beginner_decision_guide as build_guide_payload,
+    build_equivalent_etf_matrix,
+    build_sub_strategy_cards,
+)
+
+
+def _facade():
+    return sys.modules["backend.engines.too_busy_engine"]
+
+
+def _audit_small_account_frictions(
+    opened_intraday_today: bool,
+    has_sells: bool,
+    total_equity: float,
+    account_type: str,
+    market: str,
+    has_usd_subaccount: bool,
+    long_sym: str,
+) -> Tuple[str, List[Dict[str, str]]]:
+    """Checks PDT compliance (<$25K), taxable wash-sale drag, and Canadian 1.5% FX conversion traps."""
+    warnings: List[Dict[str, str]] = []
+    if opened_intraday_today and has_sells and total_equity < 25000.0:
+        pdt_status = "PDT_DAY_TRADE_WARNING"
+        warnings.append({
+            "code": "PDT_SAME_DAY_ROUNDTRIP",
+            "severity": "HIGH",
+            "message_en": "PDT Warning (<$25K Account): Selling a position opened earlier today counts as 1 day trade. Trade only at 15:50 EST so every hold is overnight.",
+            "message_zh": "PDT 日内交易预警 (<$25,000 账户)：卖出今日早盘新建的仓位将计入 1 次日内交易。请严格仅在每日 15:50 EST 尾盘窗口操作以保持隔夜持仓。",
+        })
+    else:
+        pdt_status = "PDT_SAFE_OVERNIGHT_HOLD"
+
+    acct_upper = (account_type or "ROTH_IRA").upper().strip()
+    if acct_upper == "TAXABLE":
+        warnings.append({
+            "code": "TAXABLE_WASH_SALE_DRAG",
+            "severity": "MEDIUM",
+            "message_en": "Taxable Account Notice: Frequent rotations generate short-term capital gains and potential IRS 30-day Wash-Sale disallowances. Prefer Roth IRA / TFSA / RRSP.",
+            "message_zh": "应税账户摩擦提示：频繁调仓会产生短期资本利得税及 IRS 30天洗售规则 (Wash-Sale) 限制，强烈建议在 Roth IRA、TFSA 或 RRSP 中运行。",
+        })
+
+    if market.upper() == "CA" and not has_usd_subaccount and long_sym in ("TQQQ", "QLD", "QQQ"):
+        warnings.append({
+            "code": "CAD_USD_FX_FEE_TRAP",
+            "severity": "HIGH",
+            "message_en": "Canadian FX Trap: Trading USD-listed TQQQ in a CAD account incurs ~1.5% FX spread per trade. Use CAD BetaPro ETFs (TQQQ.TO + CASH.TO) or a USD sub-account.",
+            "message_zh": "加元兑美元换汇损耗预警：无美元子账户交易美股 TQQQ 每次损失约 1.5% 换汇费，建议切换为加元原生 TQQQ.TO + CASH.TO。",
+        })
+    return pdt_status, warnings
+
+def compute_rebalance_ticket(
+    cls,
+    strategy_mode: str = "TOO_BUSY_LONG_ONLY",
+    market: str = "US",
+    account_type: str = "ROTH_IRA",
+    has_usd_subaccount: bool = True,
+    cash_balance: float = 2000.0,
+    current_long_shares: int = 50,
+    current_short_shares: int = 0,
+    current_cash_etf_shares: int = 20,
+    hysteresis_pct: float = 10.0,
+    opened_intraday_today: bool = False,
+    custom_long_price: Optional[float] = None,
+    custom_short_price: Optional[float] = None,
+    custom_cash_etf_price: Optional[float] = None,
+    override_target_long_pct: Optional[float] = None,
+    override_target_short_pct: Optional[float] = None,
+    lang: str = "en",
+    use_live: bool = False,
+    force_refresh: bool = False,
+    vol_throttle_mode: str = "OFF",
+    event_guardrail_enabled: bool = True,
+    profit_lock_mode: str = "OFF",
+    avg_long_entry_price: Optional[float] = None,
+    strategy_profile: Optional[str] = None,
+    current_gold_shares: int = 0,
+    custom_gold_price: Optional[float] = None,
+) -> Dict[str, Any]:
+    """Calculates exact whole-share <$10K EOD orders with 10% hysteresis and SELL-before-BUY sequencing."""
+    pl_mode = cls._normalize_profit_lock_mode(profit_lock_mode)
+    profile_cfg = cls.resolve_strategy_profile(strategy_profile)
+    regime = cls.evaluate_live_regime(
+        strategy_mode=strategy_mode,
+        market=market,
+        lang=lang,
+        use_live=use_live,
+        force_refresh=force_refresh,
+        vol_throttle_mode=vol_throttle_mode,
+        event_guardrail_enabled=event_guardrail_enabled,
+        profit_lock_mode=pl_mode,
+        strategy_profile=strategy_profile,
+    )
+    v = regime["vehicles"]
+    long_sym, short_sym, cash_sym = v["long_etf"], v["short_etf"], v["cash_etf"]
+    gold_sym = v.get("gold_etf") or ("CGL.TO" if market.upper() == "CA" else "GLD")
+
+    p_long = float(custom_long_price) if (custom_long_price and custom_long_price > 0) else float(regime["live_etf_prices"][long_sym])
+    p_short = float(custom_short_price) if (custom_short_price and custom_short_price > 0) else float(regime["live_etf_prices"][short_sym])
+    p_cash = float(custom_cash_etf_price) if (custom_cash_etf_price and custom_cash_etf_price > 0) else float(regime["live_etf_prices"][cash_sym])
+    p_gold = (
+        float(custom_gold_price)
+        if (custom_gold_price and custom_gold_price > 0)
+        else float(regime["live_etf_prices"].get(gold_sym) or cls.DEFAULT_ETF_PRICES.get(gold_sym, 244.0))
+    )
+
+    n_long, n_short, n_cash = max(0, int(current_long_shares)), max(0, int(current_short_shares)), max(0, int(current_cash_etf_shares))
+    n_gold = max(0, int(current_gold_shares))
+    raw_cash = max(0.0, float(cash_balance))
+
+    val_long = n_long * p_long
+    val_short = n_short * p_short if short_sym != cash_sym else 0.0
+    val_gold = n_gold * p_gold
+    val_cash_etf = n_cash * p_cash
+    total_equity = round(raw_cash + val_long + val_short + val_gold + val_cash_etf, 2) or 1000.0
+
+    curr_long_pct = round((val_long / total_equity) * 100.0, 2)
+    curr_short_pct = round((val_short / total_equity) * 100.0, 2)
+    curr_gold_pct = round((val_gold / total_equity) * 100.0, 2)
+    curr_cash_pct = max(0.0, round(100.0 - curr_long_pct - curr_short_pct - curr_gold_pct, 2))
+
+    target_long_pct = float(override_target_long_pct) if override_target_long_pct is not None else float(regime["target_long_pct"])
+    target_short_pct = float(override_target_short_pct) if override_target_short_pct is not None else float(regime["target_short_pct"])
+    if regime["strategy_mode"] != "TOO_BUSY_DUAL":
+        target_short_pct = 0.0
+    if pl_mode != "OFF" and avg_long_entry_price is not None and float(avg_long_entry_price) > 0.0 and n_long > 0 and override_target_long_pct is None:
+        pre_pl = float((regime.get("profit_lock") or {}).get("pre_lock_long_pct") or regime["target_long_pct"])
+        user_gain_pct = ((p_long / float(avg_long_entry_price)) - 1.0) * 100.0
+        post_user_pl, updated_pl = cls._apply_profit_lock(
+            pre_pl,
+            profit_lock_mode=pl_mode,
+            leverage=float(v.get("leverage", 3.0)),
+            current_gain_pct=user_gain_pct,
+            peak_gain_pct=user_gain_pct,
+            anchor_source="USER_AVG_ENTRY",
+            long_etf=long_sym,
+            cash_etf=cash_sym,
+        )
+        target_long_pct = post_user_pl
+        regime["profit_lock"] = updated_pl
+
+    target_gold_pct = 0.0
+    if profile_cfg is not None:
+        g_sleeve = regime.get("gold_sleeve") or {}
+        g_on = bool(g_sleeve.get("trend_on", True))
+        g_cap = float(profile_cfg.get("gold_idle_cap_pct") or 0.0)
+        idle_cash = max(0.0, 100.0 - target_long_pct - target_short_pct)
+        target_gold_pct = round(min(idle_cash, g_cap) if (g_on and g_cap > 0.0) else 0.0, 2)
+    target_cash_pct = max(0.0, round(100.0 - target_long_pct - target_short_pct - target_gold_pct, 2))
+
+    hyst = max(0.0, min(30.0, float(hysteresis_pct)))
+    rebalance_required = bool(
+        abs(target_long_pct - curr_long_pct) >= hyst
+        or abs(target_short_pct - curr_short_pct) >= hyst
+        or abs(target_gold_pct - curr_gold_pct) >= hyst
+    )
+
+    if not rebalance_required:
+        target_long_shares, target_short_shares, target_gold_shares, target_cash_shares = n_long, n_short, n_gold, n_cash
+    else:
+        target_long_shares = int(math.floor((total_equity * (target_long_pct / 100.0)) / p_long))
+        target_short_shares = int(math.floor((total_equity * (target_short_pct / 100.0)) / p_short)) if (target_short_pct > 0 and short_sym != cash_sym) else 0
+        target_gold_shares = int(math.floor((total_equity * (target_gold_pct / 100.0)) / p_gold)) if (target_gold_pct > 0 and p_gold > 0) else 0
+        rem_equity = max(0.0, total_equity - (target_long_shares * p_long) - (target_short_shares * p_short) - (target_gold_shares * p_gold))
+        target_cash_shares = int(math.floor(rem_equity / p_cash))
+
+    sell_orders: List[Dict[str, Any]] = []
+    buy_orders: List[Dict[str, Any]] = []
+
+    if rebalance_required:
+        order_specs = [
+            (long_sym, target_long_shares - n_long, p_long, "GROWTH_ETF"),
+            (short_sym, (target_short_shares - n_short) if short_sym != cash_sym else 0, p_short, "INVERSE_ETF"),
+            (gold_sym, target_gold_shares - n_gold, p_gold, "GOLD_HEDGE_ETF"),
+            (cash_sym, target_cash_shares - n_cash, p_cash, "TBILL_CASH_ETF"),
+        ]
+        for sym, diff, price, role in order_specs:
+            if diff == 0:
+                continue
+            action = "BUY" if diff > 0 else "SELL"
+            shares_abs = abs(diff)
+            est_dollars = round(shares_abs * price, 2)
+            step = {
+                "action": action,
+                "symbol": sym,
+                "role": role,
+                "shares": shares_abs,
+                "estimated_price": price,
+                "estimated_amount": est_dollars,
+                "instruction_en": f"{action} {shares_abs} shares of {sym} @ ~${price:.2f} (~${est_dollars:,.2f})",
+                "instruction_zh": f"在 15:50 EST {'买入' if action == 'BUY' else '卖出'} {shares_abs} 股 {sym} @ ~${price:.2f} (约 ${est_dollars:,.2f})",
+            }
+            (sell_orders if action == "SELL" else buy_orders).append(step)
+
+    # Sequence SELL orders strictly before BUY orders so small cash-account funds settle cleanly
+    ordered_steps = sell_orders + buy_orders
+    for idx, step in enumerate(ordered_steps, start=1):
+        step["step_number"] = idx
+
+    acct_upper = (account_type or "ROTH_IRA").upper().strip()
+    pdt_status, friction_warnings = cls._audit_small_account_frictions(
+        opened_intraday_today, len(sell_orders) > 0, total_equity, acct_upper, market, has_usd_subaccount, long_sym
+    )
+    ev_guard = regime.get("event_guardrail") or {}
+    if ev_guard.get("is_triggered"):
+        friction_warnings.append({
+            "code": "BINARY_MACRO_EVENT_TOMORROW",
+            "severity": "HIGH",
+            "message_en": ev_guard.get("note_en", "Tier-1 Macro Binary Event tomorrow — cap overnight leverage at <=20%."),
+            "message_zh": ev_guard.get("note_zh", "明日盘前存在美国一级重磅数据发布 — 建议过夜仓位封顶 <=20%。"),
+        })
+    elif ev_guard.get("status") == "UNVERIFIED_CALENDAR":
+        friction_warnings.append({
+            "code": "CALENDAR_UNVERIFIED",
+            "severity": "MEDIUM",
+            "message_en": ev_guard.get("note_en", "Live economic calendar is unverified — double-check Fed speakers/macro schedule manually."),
+            "message_zh": ev_guard.get("note_zh", "实时财经日历源暂离线 — 调仓前请人工核对明日宏观日程。"),
+        })
+    daily_risk_warning = cls._compute_daily_risk_warning(
+        target_long_pct=target_long_pct,
+        rvol_10_pct=(regime.get("features") or {}).get("rvol_10_pct"),
+        leverage=float(v.get("leverage", 3.0)),
+        total_equity=total_equity,
+        long_etf=long_sym,
+    )
+    if daily_risk_warning.get("is_triggered"):
+        friction_warnings.append({
+            "code": "DAILY_RISK_WARNING_1_5SIGMA",
+            "severity": "HIGH" if daily_risk_warning["level"] == "HIGH_RISK" else "MEDIUM",
+            "message_en": daily_risk_warning["note_en"],
+            "message_zh": daily_risk_warning["note_zh"],
+        })
+    mental_reset = regime.get("mental_reset") or cls._compute_mental_reset_guard(regime.get("features") or {})
+
+    gold_frag_en = f", {target_gold_pct:.0f}% {gold_sym}" if target_gold_pct > 0 else ""
+    gold_frag_zh = f"、{gold_sym} 至 {target_gold_pct:.0f}%" if target_gold_pct > 0 else ""
+    return {
+        "strategy_profile": regime.get("strategy_profile"),
+        "strategy_mode": regime["strategy_mode"],
+        "market": market.upper(),
+        "account_type": acct_upper,
+        "total_equity": total_equity,
+        "is_small_account_under_10k": bool(total_equity <= 10000.0),
+        "hysteresis_pct": hyst,
+        "rebalance_required": rebalance_required,
+        "pdt_status": pdt_status,
+        "current_allocation": {
+            "long_etf": long_sym,
+            "long_shares": n_long,
+            "long_value": round(val_long, 2),
+            "long_pct": curr_long_pct,
+            "short_etf": short_sym,
+            "short_shares": n_short,
+            "short_value": round(val_short, 2),
+            "short_pct": curr_short_pct,
+            "gold_etf": gold_sym,
+            "gold_shares": n_gold,
+            "gold_value": round(val_gold, 2),
+            "gold_pct": curr_gold_pct,
+            "cash_etf": cash_sym,
+            "cash_etf_shares": n_cash,
+            "uninvested_cash": round(raw_cash, 2),
+            "cash_total_pct": curr_cash_pct,
+        },
+        "target_allocation": {
+            "target_long_pct": target_long_pct,
+            "target_short_pct": target_short_pct,
+            "target_gold_pct": target_gold_pct,
+            "target_cash_pct": target_cash_pct,
+            "target_long_shares": target_long_shares,
+            "target_short_shares": target_short_shares,
+            "target_gold_shares": target_gold_shares,
+            "target_cash_etf_shares": target_cash_shares,
+        },
+        "gold_sleeve": regime.get("gold_sleeve"),
+        "order_steps": ordered_steps,
+        "risk_hardening": regime.get("risk_hardening"),
+        "event_guardrail": regime.get("event_guardrail"),
+        "vol_throttle": regime.get("vol_throttle"),
+        "profit_lock": regime.get("profit_lock"),
+        "daily_risk_warning": daily_risk_warning,
+        "mental_reset": mental_reset,
+        "friction_warnings": friction_warnings,
+        "action_summary_en": (
+            f"Execute {len(ordered_steps)} EOD order(s) at 15:50 EST to align {long_sym} to {target_long_pct:.0f}%{gold_frag_en} and {cash_sym} to {target_cash_pct:.0f}%."
+            if rebalance_required
+            else f"HOLD — Current allocation ({curr_long_pct:.1f}% {long_sym}) is within the {hyst:.0f}% hysteresis band of target ({target_long_pct:.0f}%)."
+        ),
+        "action_summary_zh": (
+            f"请在 15:50 EST 尾盘执行 {len(ordered_steps)} 笔整数股调仓指令：将 {long_sym} 调整至 {target_long_pct:.0f}%{gold_frag_zh}，{cash_sym} 国债现金调整至 {target_cash_pct:.0f}%。"
+            if rebalance_required
+            else f"按兵不动 (HOLD) — 当前仓位 ({curr_long_pct:.1f}% {long_sym}) 与目标仓位 ({target_long_pct:.0f}%) 的偏差小于 {hyst:.0f}% 迟滞过滤阈值，无需交易。"
+        ),
+        "_regime": regime,
+    }
+
+def get_daily_launch_advice(
+    cls,
+    strategy_mode: str = "TOO_BUSY_LONG_ONLY",
+    market: str = "US",
+    account_type: str = "ROTH_IRA",
+    has_usd_subaccount: bool = True,
+    cash_balance: float = 2000.0,
+    current_long_shares: int = 50,
+    current_short_shares: int = 0,
+    current_cash_etf_shares: int = 20,
+    hysteresis_pct: float = 10.0,
+    opened_intraday_today: bool = False,
+    override_target_long_pct: Optional[float] = None,
+    lang: str = "en",
+    use_live: bool = True,
+    force_refresh: bool = False,
+    now_est: Optional[datetime.datetime] = None,
+    vol_throttle_mode: str = "OFF",
+    event_guardrail_enabled: bool = True,
+    profit_lock_mode: str = "OFF",
+    avg_long_entry_price: Optional[float] = None,
+    strategy_profile: Optional[str] = None,
+    current_gold_shares: int = 0,
+) -> Dict[str, Any]:
+    """Generates the App-Launch Daily Advice Banner banner payload with live clock & beginner verdict."""
+    ticket = cls.compute_rebalance_ticket(
+        strategy_mode=strategy_mode,
+        market=market,
+        account_type=account_type,
+        has_usd_subaccount=has_usd_subaccount,
+        cash_balance=cash_balance,
+        current_long_shares=current_long_shares,
+        current_short_shares=current_short_shares,
+        current_cash_etf_shares=current_cash_etf_shares,
+        hysteresis_pct=hysteresis_pct,
+        opened_intraday_today=opened_intraday_today,
+        override_target_long_pct=override_target_long_pct,
+        lang=lang,
+        use_live=use_live,
+        force_refresh=force_refresh,
+        vol_throttle_mode=vol_throttle_mode,
+        event_guardrail_enabled=event_guardrail_enabled,
+        profit_lock_mode=profit_lock_mode,
+        avg_long_entry_price=avg_long_entry_price,
+        strategy_profile=strategy_profile,
+        current_gold_shares=current_gold_shares,
+    )
+    regime = ticket.pop("_regime")
+    clock = cls.get_execution_clock_status(now_est=now_est)
+    long_sym, short_sym, cash_sym = ticket["current_allocation"]["long_etf"], ticket["current_allocation"]["short_etf"], ticket["current_allocation"]["cash_etf"]
+    curr_long_pct = ticket["current_allocation"]["long_pct"]
+    tgt_long_pct = ticket["target_allocation"]["target_long_pct"]
+    tgt_short_pct = ticket["target_allocation"]["target_short_pct"]
+    tgt_gold_pct = ticket["target_allocation"].get("target_gold_pct", 0.0)
+    tgt_cash_pct = ticket["target_allocation"]["target_cash_pct"]
+    gold_sym = ticket["current_allocation"].get("gold_etf", "GLD")
+    regime_code = regime["regime_code"]
+
+    if not ticket["rebalance_required"]:
+        action_signal = "HOLD_NO_ACTION"
+        sig_en, sig_zh = f"HOLD — No Trade Today ({curr_long_pct:.0f}% {long_sym})", f"今日观望持仓 — 无需调仓 (当前 {curr_long_pct:.0f}% {long_sym})"
+        adv_en = f"Your portfolio is aligned with today's {regime['regime_label_en']} regime (target {tgt_long_pct:.0f}% {long_sym} / {tgt_cash_pct:.0f}% {cash_sym}). Keep holding."
+        adv_zh = f"当前持仓与今日趋势一致（{regime['regime_label_zh']}，目标 {tgt_long_pct:.0f}% {long_sym} / {tgt_cash_pct:.0f}% {cash_sym}），无需操作。"
+    elif tgt_short_pct > 0.0:
+        action_signal = "ROTATE_TO_BEAR_SHORT"
+        sig_en, sig_zh = f"BEAR SHORT ACTIVE ({tgt_short_pct:.0f}% {short_sym} / {tgt_cash_pct:.0f}% {cash_sym})", f"开启熊市反向做空 ({tgt_short_pct:.0f}% {short_sym} / {tgt_cash_pct:.0f}% {cash_sym})"
+        adv_en = f"Dual Attack detected a confirmed bear downtrend while RSI(10) >= 30. Rotate into {tgt_short_pct:.0f}% {short_sym} + {tgt_cash_pct:.0f}% {cash_sym} at 15:50 EST."
+        adv_zh = f"双工激进引擎检测到确诊熊市下跌（且 RSI_10 >= 30 无暴弹风险），请在 15:50 EST 配置 {tgt_short_pct:.0f}% {short_sym} + {tgt_cash_pct:.0f}% {cash_sym}。"
+    elif tgt_long_pct == 0.0:
+        action_signal = "ROTATE_TO_CASH_SHIELD"
+        sig_en, sig_zh = f"MOVE TO T-BILL SHIELD (0% {long_sym} / 100% {cash_sym})", f"切换国债避险护盾 (0% {long_sym} / 100% {cash_sym})"
+        adv_en = f"^NDX broke below its 50D & 250D SMAs. Protect capital by rotating 100% into {cash_sym} T-Bills at 15:50 EST."
+        adv_zh = f"纳指100跌破50日与250日生命线，请在 15:50 EST 尾盘清空 {long_sym} 并 100% 转入 {cash_sym} 国债现金避险生息。"
+    elif tgt_long_pct < curr_long_pct or regime_code == "BULL_OVEREXTENDED_TRIM":
+        action_signal = "TRIM_TAKE_PROFIT"
+        sig_en, sig_zh = f"TRIM & LOCK PROFIT ({tgt_long_pct:.0f}% {long_sym} / {tgt_cash_pct:.0f}% {cash_sym})", f"减速止盈降仓 ({tgt_long_pct:.0f}% {long_sym} / {tgt_cash_pct:.0f}% {cash_sym})"
+        adv_en = f"Trend velocity is overextended & decelerating ({regime['features']['ext_50_pct']:+.1f}% vs 50D SMA). Trim {long_sym} down to {tgt_long_pct:.0f}% at 15:50 EST."
+        adv_zh = f"趋势超涨且5日动量减速（偏离50日线 {regime['features']['ext_50_pct']:+.1f}%），请在 15:50 EST 减仓 {long_sym} 至 {tgt_long_pct:.0f}% 锁利。"
+    elif tgt_long_pct >= 90.0:
+        action_signal = "STRONG_BUY_RISK_ON"
+        sig_en, sig_zh = f"RISK-ON EXPANSION ({tgt_long_pct:.0f}% {long_sym})", f"主升浪满仓进攻 ({tgt_long_pct:.0f}% {long_sym})"
+        adv_en = f"^NDX is in a healthy bull expansion above 50D & 250D SMAs. Scale {long_sym} up to {tgt_long_pct:.0f}% at 15:50 EST."
+        adv_zh = f"纳指100处于50日与250日均线上方健康主升浪，请在 15:50 EST 将 {long_sym} 加仓至 {tgt_long_pct:.0f}%。"
+    else:
+        action_signal = "ACCUMULATE_DIP_OR_PIVOT"
+        sig_en, sig_zh = f"BUY PULLBACK / PIVOT ({tgt_long_pct:.0f}% {long_sym})", f"回调低吸 / 拐点加仓 ({tgt_long_pct:.0f}% {long_sym})"
+        adv_en = f"Bull pullback or 20D SMA reclaim detected ({regime['regime_label_en']}). Set {long_sym} to {tgt_long_pct:.0f}% at 15:50 EST."
+        adv_zh = f"触发回调低吸或20日线拐点信号（{regime['regime_label_zh']}），请在 15:50 EST 将 {long_sym} 调整至 {tgt_long_pct:.0f}%。"
+
+    return {
+        "as_of_date": regime["as_of_date"],
+        "strategy_profile": regime.get("strategy_profile"),
+        "strategy_mode": regime["strategy_mode"],
+        "market": regime["market"],
+        "action_signal": action_signal,
+        "signal_label_en": sig_en,
+        "signal_label_zh": sig_zh,
+        "daily_advice_en": adv_en,
+        "daily_advice_zh": adv_zh,
+        "regime_code": regime_code,
+        "regime_label_en": regime["regime_label_en"],
+        "regime_label_zh": regime["regime_label_zh"],
+        "target_long_pct": tgt_long_pct,
+        "target_gold_pct": tgt_gold_pct,
+        "target_cash_pct": tgt_cash_pct,
+        "target_short_pct": tgt_short_pct,
+        "long_etf": long_sym,
+        "gold_etf": gold_sym,
+        "cash_etf": cash_sym,
+        "gold_sleeve": regime.get("gold_sleeve"),
+        "rebalance_required": ticket["rebalance_required"],
+        "order_steps": ticket["order_steps"],
+        "friction_warnings": ticket["friction_warnings"],
+        "execution_clock": clock,
+        "total_equity": ticket["total_equity"],
+        "pdt_status": ticket["pdt_status"],
+        "risk_hardening": regime.get("risk_hardening"),
+        "event_guardrail": regime.get("event_guardrail"),
+        "vol_throttle": regime.get("vol_throttle"),
+        "profit_lock": regime.get("profit_lock"),
+        "daily_risk_warning": ticket.get("daily_risk_warning"),
+        "mental_reset": ticket.get("mental_reset"),
+        "data_freshness": regime.get("data_freshness"),
+        "beginner_decision_guide": regime.get("beginner_decision_guide"),
+    }
+
+# ------------------------------------------------------------------
+# Multi-Decade Realistic Leveraged Backtest (Shares _score_sub_strategies)
+# ------------------------------------------------------------------

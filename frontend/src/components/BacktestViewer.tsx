@@ -7,8 +7,6 @@ import {
   TrendingUp,
   ShieldAlert,
   RefreshCw,
-  Activity,
-  Layers,
   ArrowDownRight
 } from 'lucide-react';
 import { PrismSvgChart } from './charts/PrismSvgChart';

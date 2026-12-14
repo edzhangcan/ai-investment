@@ -100,7 +100,11 @@ def test_tc_756_05_conditional_modals_and_visibility_polling_discipline():
     assert "setIsSoulCheckOpen(false)" in app_txt
     assert "lazy(() => import('./components/MacroDashboard')" in app_txt
 
-    wl_txt = (SRC_DIR / "components" / "WatchlistAlertsView.tsx").read_text(encoding="utf-8")
+    wl_txt = (
+        (SRC_DIR / "components" / "WatchlistAlertsView.tsx").read_text(encoding="utf-8")
+        + "\n"
+        + (SRC_DIR / "components" / "portfolio" / "useWatchlistWorkspace.ts").read_text(encoding="utf-8")
+    )
     assert "dirtyDraftSymbolsRef" in wl_txt
     assert "useVisibilityPolling" in wl_txt
     assert "activeBucketTab === 'DISCOVERY'" in wl_txt

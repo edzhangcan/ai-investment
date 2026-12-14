@@ -327,7 +327,7 @@ export const PrismSvgChart: React.FC<PrismSvgChartProps> = ({
         })}
 
         {/* Area Fills + Series Lines */}
-        {computed.paths.map((item, idx) => {
+        {computed.paths.map((item) => {
           const fillIndex = series.filter((s) => s.fillArea).findIndex((s) => s.key === item.series.key);
           return (
             <g key={item.series.key}>

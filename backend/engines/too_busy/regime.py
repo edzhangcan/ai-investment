@@ -1,0 +1,1296 @@
+"""_facade().TooBusyEngine regime domain logic."""
+
+import datetime
+import json
+import logging
+import math
+import re
+import sys
+import time
+import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, Dict, List, Optional, Tuple
+
+from backend.core.market_time import get_ny_tz, is_us_early_close_day
+from backend.core.resilience import fetch_json_resilient
+from backend.data_sources.market_gateway import MarketDataGateway
+from backend.engines.too_busy_guide import (
+    build_beginner_decision_guide as build_guide_payload,
+    build_equivalent_etf_matrix,
+    build_sub_strategy_cards,
+)
+
+
+def _facade():
+    return sys.modules["backend.engines.too_busy_engine"]
+
+
+def classify_trend_cross(features: Dict[str, Any]) -> Dict[str, Any]:
+    """Distinguishes intact Golden Cross from lagging Late-Bull Breakdown (50D > 250D while Price & 20D < 250D)."""
+    curr = float(features.get("current_close") or 0.0)
+    sma_20 = float(features.get("sma_20") or curr)
+    sma_50 = float(features.get("sma_50") or curr)
+    sma_250 = float(features.get("sma_250") or curr)
+    sma_50_slope = float(features.get("sma_50_slope_5d_pct") or 0.0)
+    is_fast_death_cross = bool(sma_20 <= sma_250)
+
+    if sma_50 > sma_250:
+        if curr > sma_250:
+            return {
+                "state": "GOLDEN_INTACT",
+                "is_golden_cross": True,
+                "is_fast_death_cross": is_fast_death_cross,
+                "label_en": "Golden Cross Intact (50D > 250D · Price > 250D)",
+                "label_zh": "宏观金叉完好 (50日 > 250日 · 站稳年线)",
+            }
+        if is_fast_death_cross or sma_50_slope < 0.0:
+            return {
+                "state": "LATE_BULL_BREAKDOWN",
+                "is_golden_cross": True,
+                "is_fast_death_cross": is_fast_death_cross,
+                "label_en": "Late-Bull Breakdown (50D > 250D Lagging · Price & 20D < 250D)",
+                "label_zh": "牛末破位警戒 (50日滞后金叉 · 现价与20日均线跌破年线)",
+            }
+        return {
+            "state": "GOLDEN_SHAKEOUT",
+            "is_golden_cross": True,
+            "is_fast_death_cross": is_fast_death_cross,
+            "label_en": "Golden-Cross Shakeout (50D > 250D · Dip Below 250D)",
+            "label_zh": "金叉深蹲回踩 (50日 > 250日 · 短线回踩年线下方)",
+        }
+
+    if curr > sma_50:
+        return {
+            "state": "EARLY_RECOVERY",
+            "is_golden_cross": False,
+            "is_fast_death_cross": is_fast_death_cross,
+            "label_en": "Early Recovery (Death Cross Lagging · Reclaimed 50D)",
+            "label_zh": "底部右侧修复 (50日滞后死叉 · 已收复50日线)",
+        }
+    return {
+        "state": "DEATH_CROSS",
+        "is_golden_cross": False,
+        "is_fast_death_cross": is_fast_death_cross,
+        "label_en": "Confirmed Death Cross (50D <= 250D)",
+        "label_zh": "确认宏观死叉 (50日 <= 250日)",
+    }
+
+def _score_sub_strategies(
+    features: Dict[str, Any],
+    mode: str,
+    vol_throttle_mode: str = "OFF",
+    event_guardrail_enabled: bool = True,
+    vol_scale_target: Optional[float] = None,
+) -> Dict[str, Any]:
+    """
+    Single source of truth for S1-S7 sub-strategy scoring and 10%-step weight quantization.
+    Shared identically between live 15:50 EST evaluation and historical backtesting.
+    """
+    c = float(features["current_close"])
+    sma_20 = float(features["sma_20"])
+    sma_50 = float(features["sma_50"])
+    sma_250 = float(features["sma_250"])
+    ext_50 = float(features["ext_50_pct"])
+    ext_250 = float(features["ext_250_pct"])
+    roc_1 = float(features["roc_1_pct"])
+    roc_5 = float(features["roc_5_pct"])
+    roc_10 = float(features["roc_10_pct"])
+    roc_20 = float(features["roc_20_pct"])
+    d_roc_5 = float(features["d_roc_5_pct"])
+    z_bb_20 = float(features["z_bb_20"])
+    rsi_5 = float(features["rsi_5"])
+    rsi_10 = float(features["rsi_10"])
+    ema_10 = float(features.get("ema_10", sma_20))
+    # Fail closed above the 52% crash-vol ceiling if a legacy caller omits rvol_10_pct
+    rvol_10_pct = float(features.get("rvol_10_pct", 99.0))
+
+    is_golden_cross = bool(sma_50 > sma_250)
+
+    # S1: Core trend-following floor (+70% in clean bull, +30% in controlled pullback or early recovery)
+    s1_weight = 0.0
+    if c > sma_250 and c > sma_50:
+        s1_weight, s1_state = 70.0, "ACTIVE"
+    elif (c > sma_250 and c <= sma_50) or (c <= sma_250 and c > sma_50 and roc_10 > 0.0):
+        s1_weight, s1_state = 30.0, "ACTIVE"
+    else:
+        s1_state = "STANDBY"
+
+    # S2: Momentum turbo (+30% when trend + short-term velocity agree)
+    if (c > sma_50 and c > sma_20 and roc_10 >= 1.5 and d_roc_5 >= -0.5) or (c <= sma_250 and c > sma_50 and c > sma_20 and roc_10 > 0.0):
+        s2_weight, s2_state = 30.0, "ACTIVE"
+    else:
+        s2_weight, s2_state = 0.0, "STANDBY"
+
+    # S3: Bull-Market Pullback (+30% above 250D) & Golden-Cross 250D Shakeout Rebound (+40% when 50D > 250D, dROC_5 > 0, and RSI_10 < 45 or Ext_50 <= -6% with RSI_10 < 48)
+    if c > sma_250 and c <= sma_50 and (rsi_10 < 40.0 or roc_5 <= -3.5):
+        s3_weight, s3_state = 30.0, "ACTIVE"
+    elif is_golden_cross and c <= sma_250 and (rsi_10 < 45.0 or (ext_50 <= -6.0 and rsi_10 < 48.0)) and d_roc_5 > 0.0:
+        s3_weight, s3_state = 40.0, "ACTIVE"
+    else:
+        s3_weight, s3_state = 0.0, "STANDBY"
+
+    # S4: Right-side 20D reclaim (+30%), extreme panic capitulation V-bounce (+50%),
+    # or Golden-Cross Vol-Gated Rebound Bridge (+30% EMA_10 continuation / +40% 20D reclaim when RVol_10 <= 52%)
+    is_panic_flush = bool(
+        rsi_5 < 18.0 or (rsi_10 < 24.5 and roc_5 <= -7.0 and z_bb_20 <= -2.2)
+    )
+    is_vol_controlled = bool(rvol_10_pct <= 52.0)
+    s4_bridge_tier: Optional[str] = None
+    s4_vol_blocked = False
+
+    if c > sma_250 and c <= sma_50 and c > sma_20 and roc_5 >= 1.0:
+        s4_weight, s4_state = 30.0, "ACTIVE"
+    elif c <= sma_250 and c <= sma_50 and is_panic_flush:
+        s4_weight, s4_state = 50.0, "ACTIVE"
+    elif is_golden_cross and c <= sma_250 and c <= sma_50 and s3_weight == 0.0:
+        meets_20d_bridge = bool(c > sma_20 and roc_5 > 0.0 and d_roc_5 > 0.0)
+        meets_ema10_bridge = bool(c > ema_10 and roc_5 >= 2.0 and d_roc_5 > 0.0 and rsi_10 < 58.0)
+        if meets_20d_bridge or meets_ema10_bridge:
+            if is_vol_controlled:
+                if meets_20d_bridge:
+                    s4_weight, s4_state, s4_bridge_tier = 40.0, "ACTIVE", "GC_20D_RECLAIM"
+                else:
+                    s4_weight, s4_state, s4_bridge_tier = 30.0, "ACTIVE", "GC_EMA10_CONTINUATION"
+            else:
+                s4_weight, s4_state, s4_vol_blocked = 0.0, "STANDBY", True
+        else:
+            s4_weight, s4_state = 0.0, "STANDBY"
+    else:
+        s4_weight, s4_state = 0.0, "STANDBY"
+
+    raw_long_pct = min(100.0, s1_weight + s2_weight + s3_weight + s4_weight)
+
+    # S5: Velocity deceleration trimmer protects parabolic gains before snapbacks
+    s5_cap_pct: Optional[float] = None
+    if c > sma_250 and c > sma_50:
+        if (ext_50 > 10.0 or ext_250 > 22.0) and d_roc_5 < 0.0 and roc_5 < 0.0:
+            s5_cap_pct = 30.0
+        elif ext_50 > 7.0 and rsi_10 > 76.0 and d_roc_5 < 0.0:
+            s5_cap_pct = 60.0
+
+    if s5_cap_pct is not None and raw_long_pct > s5_cap_pct:
+        target_long_pct, s5_state, s5_effect = s5_cap_pct, "ACTIVE_TRIM", f"Trimmed to {int(s5_cap_pct)}%"
+    else:
+        target_long_pct, s5_state, s5_effect = raw_long_pct, "STANDBY", "No Trim (Trend Healthy)"
+
+    # S6/S7: Tactical bear shorts (only active in TOO_BUSY_DUAL during a confirmed Death Cross: sma_50 <= sma_250).
+    # Over 40 years of ^NDX history, shorting below 250D while 50D > 250D (Golden Cross shakeout) has negative expectancy (46.4% win rate).
+    s6_weight = 0.0
+    s7_weight = 0.0
+    if not is_golden_cross and c <= sma_250 and c <= sma_50 and not is_panic_flush:
+        if c >= sma_20 and rsi_5 > 65.0 and d_roc_5 < 0.0:
+            s6_weight = 40.0
+        if (
+            c < sma_20
+            and roc_10 <= -1.5
+            and d_roc_5 < 0.0
+            and ext_50 >= -9.0
+            and rsi_10 >= 35.0
+            and rsi_5 >= 28.0
+        ):
+            s7_weight = 50.0 if (roc_20 <= -6.0 and ext_50 >= -7.5) else 30.0
+
+    raw_short_pct = min(50.0, s6_weight + s7_weight)
+    would_short_pct = round(raw_short_pct / 10.0) * 10.0 if raw_long_pct == 0.0 else 0.0
+    target_short_pct = raw_short_pct if (mode == "TOO_BUSY_DUAL" and target_long_pct == 0.0) else 0.0
+
+    # Quantize final allocations cleanly to 10% discrete steps for <$10K accounts
+    target_long_pct = round(target_long_pct / 10.0) * 10.0
+    target_short_pct = 0.0 if target_long_pct > 0.0 else round(target_short_pct / 10.0) * 10.0
+    target_cash_pct = max(0.0, round(100.0 - target_long_pct - target_short_pct, 1))
+
+    # Extract ^VXN / ^VIX once for Below-50D implied-vol hardening and opt-in Vol Throttle
+    vxn_raw = features.get("vxn_level")
+    vix_raw = features.get("vix_level")
+    vxn_level = round(float(vxn_raw), 2) if vxn_raw is not None else None
+    vix_level = round(float(vix_raw), 2) if vix_raw is not None else None
+
+    # Rules H1 & H2: Core Structural Hardening (250D Buffer + Below-50D Inverse-RVol_10 & Extreme IV Cap)
+    # Exempts CORE_1X and extreme S4 panic-flush capitulation (G-747-01).
+    pre_hardening_long_pct = float(target_long_pct)
+    has_rvol_explicit = ("rvol_10_pct" in features and features["rvol_10_pct"] is not None)
+    rv10_explicit: Optional[float] = float(features["rvol_10_pct"]) if has_rvol_explicit else None
+    rvol_cap_pct: Optional[float] = None
+    buffer_250d_triggered = False
+    rvol_cap_triggered = False
+    vxn_stress_cap_triggered = False
+
+    if mode != "CORE_1X" and c <= sma_50 and not is_panic_flush:
+        prev_above_250 = bool(features.get("prev_above_250", True))
+        if c > sma_250 and ext_250 < _facade().TooBusyEngine.RECLAIM_250D_BUFFER_PCT and not prev_above_250:
+            if target_long_pct > 30.0:
+                target_long_pct = 30.0
+                buffer_250d_triggered = True
+        if rv10_explicit is not None and rv10_explicit >= _facade().TooBusyEngine.BELOW_50D_RVOL_TRIGGER_PCT:
+            rvol_cap_pct = max(
+                20.0,
+                min(50.0, round((_facade().TooBusyEngine.BELOW_50D_VOL_TARGET_NUMERATOR / rv10_explicit) * 10.0) * 10.0),
+            )
+            if pre_hardening_long_pct > rvol_cap_pct:
+                rvol_cap_triggered = True
+            if target_long_pct > rvol_cap_pct:
+                target_long_pct = rvol_cap_pct
+        is_extreme_iv_stress = bool(
+            (vxn_level is not None and vxn_level >= _facade().TooBusyEngine.BELOW_50D_EXTREME_VXN_CAP_THRESHOLD)
+            or (vix_level is not None and vix_level >= _facade().TooBusyEngine.BELOW_50D_EXTREME_VIX_CAP_THRESHOLD)
+        )
+        if is_extreme_iv_stress and target_long_pct > _facade().TooBusyEngine.BELOW_50D_EXTREME_VOL_CAP_PCT:
+            target_long_pct = _facade().TooBusyEngine.BELOW_50D_EXTREME_VOL_CAP_PCT
+            vxn_stress_cap_triggered = True
+
+    if buffer_250d_triggered or rvol_cap_triggered or vxn_stress_cap_triggered:
+        target_cash_pct = max(0.0, round(100.0 - target_long_pct - target_short_pct, 1))
+    post_hardening_long_pct = float(target_long_pct)
+
+    # Continuous Inverse-Vol Sizing (Vol18 target for active strategy profiles; exempts CORE_1X & panic flush)
+    vol_scale_factor = 1.0
+    vol_scale_triggered = False
+    if vol_scale_target is not None and float(vol_scale_target) > 0 and mode != "CORE_1X" and not is_panic_flush:
+        rv_eff = rv10_explicit if rv10_explicit is not None else 15.0
+        vxn_eff = float(vxn_level) if vxn_level is not None else rv_eff
+        eff_vol = max(vxn_eff, float(rv_eff), 12.0)
+        vol_scale_factor = min(1.0, float(vol_scale_target) / eff_vol)
+        if vol_scale_factor < 1.0 and target_long_pct > 0.0:
+            scaled_long = round((target_long_pct * vol_scale_factor) / 10.0) * 10.0
+            if scaled_long < target_long_pct:
+                target_long_pct = max(0.0, scaled_long)
+                target_cash_pct = max(0.0, round(100.0 - target_long_pct - target_short_pct, 1))
+                vol_scale_triggered = True
+
+    # Opt-in ^VXN / ^VIX Volatility-Regime Sizing Throttle (strictly OFF by default; leveraged tracks only)
+    vol_mode = _facade().TooBusyEngine._normalize_vol_throttle_mode(vol_throttle_mode)
+    cap_pct: Optional[float] = 60.0 if vol_mode == "CAP_60" else (50.0 if vol_mode == "CAP_50" else None)
+    pre_throttle_long_pct = float(target_long_pct)
+    vol_throttle_triggered = False
+    vol_regime_high = bool(
+        (vxn_level is not None and vxn_level >= _facade().TooBusyEngine.VOL_THROTTLE_VXN_THRESHOLD)
+        or (vix_level is not None and vix_level >= _facade().TooBusyEngine.VOL_THROTTLE_VIX_THRESHOLD)
+    )
+    if cap_pct is not None and mode != "CORE_1X" and vol_regime_high and target_long_pct > cap_pct:
+        target_long_pct = cap_pct
+        target_cash_pct = max(0.0, round(100.0 - target_long_pct - target_short_pct, 1))
+        vol_throttle_triggered = True
+
+    # Rule H3: Macro Binary-Event Overnight Cap (NFP / CPI / FOMC / Core PCE)
+    next_events = list(features.get("next_session_high_risk_events") or [])
+    pre_event_long_pct = float(target_long_pct)
+    event_status = "CLEAR"
+    event_triggered = False
+    event_cap_pct: Optional[float] = None
+    recommended_entry_window = "STANDARD_1550_ET"
+    is_fragile_regime = bool(
+        (c <= sma_50)
+        or (rv10_explicit is not None and rv10_explicit >= 28.0)
+        or (vxn_level is not None and vxn_level >= 25.0)
+        or (vix_level is not None and vix_level >= 22.0)
+    )
+    if event_guardrail_enabled and next_events and mode != "CORE_1X":
+        recommended_entry_window = "POST_EVENT_0945_ET"
+        if is_fragile_regime and not is_panic_flush:
+            event_status = "BINARY_EVENT_CAP_ACTIVE"
+            event_triggered = True
+            event_cap_pct = _facade().TooBusyEngine.EVENT_GUARDRAIL_FRAGILE_CAP_PCT
+            if target_long_pct > event_cap_pct:
+                target_long_pct = event_cap_pct
+            if target_short_pct > event_cap_pct:
+                target_short_pct = event_cap_pct
+            target_cash_pct = max(0.0, round(100.0 - target_long_pct - target_short_pct, 1))
+        else:
+            event_status = "EVENT_WATCH_ADVISORY"
+
+    return {
+        "s1_state": s1_state, "s1_weight": s1_weight,
+        "s2_state": s2_state, "s2_weight": s2_weight,
+        "s3_state": s3_state, "s3_weight": s3_weight,
+        "s4_state": s4_state, "s4_weight": s4_weight,
+        "s4_bridge_tier": s4_bridge_tier, "s4_vol_blocked": s4_vol_blocked,
+        "s5_state": s5_state, "s5_cap_pct": s5_cap_pct, "s5_effect": s5_effect,
+        "s6_weight": s6_weight, "s7_weight": s7_weight,
+        "would_allocate_short_pct": would_short_pct,
+        "target_long_pct": target_long_pct,
+        "target_short_pct": target_short_pct,
+        "target_cash_pct": target_cash_pct,
+        "risk_hardening_triggered": bool(buffer_250d_triggered or rvol_cap_triggered or vxn_stress_cap_triggered),
+        "buffer_250d_triggered": buffer_250d_triggered,
+        "rvol_cap_triggered": rvol_cap_triggered,
+        "vxn_stress_cap_triggered": vxn_stress_cap_triggered,
+        "rvol_10_explicit": round(rv10_explicit, 2) if rv10_explicit is not None else None,
+        "rvol_cap_pct": rvol_cap_pct,
+        "pre_hardening_long_pct": pre_hardening_long_pct,
+        "post_hardening_long_pct": post_hardening_long_pct,
+        "vol_throttle_mode": vol_mode,
+        "vol_throttle_vxn_level": vxn_level,
+        "vol_throttle_vix_level": vix_level,
+        "vol_throttle_cap_pct": cap_pct,
+        "vol_throttle_triggered": vol_throttle_triggered,
+        "pre_throttle_long_pct": pre_throttle_long_pct,
+        "vol_scale_target": float(vol_scale_target) if vol_scale_target is not None else None,
+        "vol_scale_factor": round(vol_scale_factor, 4),
+        "vol_scale_triggered": vol_scale_triggered,
+        "event_guardrail_enabled": bool(event_guardrail_enabled),
+        "event_status": event_status,
+        "event_triggered": event_triggered,
+        "event_cap_pct": event_cap_pct,
+        "pre_event_long_pct": pre_event_long_pct,
+        "post_event_long_pct": target_long_pct,
+        "recommended_entry_window": recommended_entry_window,
+        "next_session_events": next_events,
+    }
+
+def _classify_market_regime(features: Dict[str, Any], scores: Dict[str, Any]) -> Tuple[str, str, str]:
+    """Returns (regime_code, regime_label_en, regime_label_zh) from trend averages & S4/S5 states."""
+    c, sma_50, sma_250 = float(features["current_close"]), float(features["sma_50"]), float(features["sma_250"])
+
+    if c > sma_250 and c > sma_50:
+        if scores["s5_state"] == "ACTIVE_TRIM":
+            return ("BULL_OVEREXTENDED_TRIM", "Bull Overextended (Velocity Trim to 30%–60%)", "牛市超涨减速（速率衰减降仓锁利至 30%–60%）")
+        return ("PRIMARY_BULL_EXPANSION", "Primary Bull Expansion (Above 50D & 250D SMA)", "主升浪牛市趋势（站稳 50日 与 250日均线上方）")
+    if c > sma_250 and c <= sma_50:
+        return ("BULL_PULLBACK_ACCUMULATION", "Bull Pullback Zone (Above 250D SMA, Dip Below 50D)", "牛市回调蓄势区（250日均线上方，回踩50日均线低吸）")
+    if c <= sma_250 and c > sma_50:
+        return ("RECOVERY_PIVOT", "Early Recovery Pivot (Reclaimed 50D Below 250D SMA)", "底部右侧复苏拐点（250日下方率先收复50日均线）")
+    if scores.get("s4_bridge_tier") is not None:
+        w_int = int(scores["s4_weight"])
+        return (
+            "GOLDEN_CROSS_REBOUND_BRIDGE",
+            f"Golden-Cross Right-Side Rebound Bridge (+{w_int}% Tactical Long, Vol Controlled)",
+            f"牛市金叉右侧修复过渡（波动率受控，回补 +{w_int}% 仓位）",
+        )
+    if scores["s4_weight"] > 0:
+        return ("CAPITULATION_FLUSH_BOUNCE", "Extreme Oversold Flush Bounce (RSI Capitulation)", "极度超卖恐慌急跌反弹（RSI 极值博弈右侧反抽）")
+    if scores["s3_weight"] > 0:
+        return ("GOLDEN_CROSS_SHAKEOUT_REBOUND", "Golden-Cross 250D Shakeout Rebound (+40% Tactical Long)", "牛市金叉深蹲企稳反弹（50日>250日均线，动量转正右侧回补 +40%）")
+    return ("BEAR_CASH_SHIELD", "Bear Market T-Bill Cash Shield (Below 50D & 250D SMA)", "熊市国债现金护盾期（跌破 50日与250日均线，100% 避险生息）")
+
+def evaluate_from_features(
+    cls,
+    features: Dict[str, Any],
+    strategy_mode: str = "TOO_BUSY_LONG_ONLY",
+    market: str = "US",
+    lang: str = "en",
+    vol_throttle_mode: str = "OFF",
+    event_guardrail_enabled: bool = True,
+    profit_lock_mode: str = "OFF",
+    profit_lock_state: Optional[Dict[str, Any]] = None,
+    strategy_profile: Optional[str] = None,
+    gold_trend_state: Optional[Dict[str, Any]] = None,
+    vol_scale_target: Optional[float] = None,
+) -> Dict[str, Any]:
+    """Evaluates S1-S7 rules + risk hardening, macro guardrails, profit-lock & risk telemetry."""
+    if "trend_cross_state" not in features:
+        cross_info = cls.classify_trend_cross(features)
+        features = dict(features)
+        features["is_fast_death_cross"] = cross_info["is_fast_death_cross"]
+        features["trend_cross_state"] = cross_info["state"]
+        features["trend_cross_label_en"] = cross_info["label_en"]
+        features["trend_cross_label_zh"] = cross_info["label_zh"]
+    profile_cfg = cls.resolve_strategy_profile(strategy_profile)
+    mode = cls._normalize_mode(strategy_mode)
+    vol_mode = cls._normalize_vol_throttle_mode(vol_throttle_mode)
+    pl_mode = cls._normalize_profit_lock_mode(profit_lock_mode)
+    vehicles = cls.get_vehicle_map(mode, market, strategy_profile=strategy_profile)
+    mode = str(vehicles.get("effective_strategy_mode") or mode)
+    eff_vol_scale = profile_cfg.get("vol_scale_target") if (vol_scale_target is None and profile_cfg is not None) else vol_scale_target
+    scores = cls._score_sub_strategies(
+        features,
+        mode,
+        vol_throttle_mode=vol_mode,
+        event_guardrail_enabled=event_guardrail_enabled,
+        vol_scale_target=eff_vol_scale,
+    )
+    pl_st = profit_lock_state or {}
+    eff_lev = float(pl_st.get("leverage") or vehicles.get("leverage", 3.0))
+    post_pl_long, profit_lock_info = cls._apply_profit_lock(
+        scores["target_long_pct"],
+        profit_lock_mode=pl_mode,
+        leverage=eff_lev,
+        current_gain_pct=pl_st.get("current_gain_pct"),
+        peak_gain_pct=pl_st.get("peak_gain_pct"),
+        t1_hit=bool(pl_st.get("t1_hit", False)),
+        t2_hit=bool(pl_st.get("t2_hit", False)),
+        entry_date=pl_st.get("entry_date"),
+        anchor_source=str(pl_st.get("anchor_source") or ("REGIME_ENTRY" if pl_st.get("current_gain_pct") is not None else "NONE")),
+        long_etf=vehicles["long_etf"],
+        cash_etf=vehicles["cash_etf"],
+    )
+    if pl_mode != "OFF" and post_pl_long != scores["target_long_pct"]:
+        scores["target_long_pct"] = post_pl_long
+        scores["target_cash_pct"] = max(0.0, round(100.0 - post_pl_long - scores["target_short_pct"], 1))
+
+    target_gold_pct = 0.0
+    gold_sleeve: Optional[Dict[str, Any]] = None
+    if profile_cfg is not None:
+        gold_cap = float(profile_cfg.get("gold_idle_cap_pct") or 0.0)
+        g_state = gold_trend_state or cls.fetch_gold_trend_state(market=market, use_live=False)
+        gold_on = bool(g_state.get("trend_on", True))
+        idle_cash = max(0.0, 100.0 - float(scores["target_long_pct"]) - float(scores["target_short_pct"]))
+        target_gold_pct = round(min(idle_cash, gold_cap) if (gold_on and gold_cap > 0.0) else 0.0, 1)
+        scores["target_cash_pct"] = max(
+            0.0,
+            round(100.0 - float(scores["target_long_pct"]) - float(scores["target_short_pct"]) - target_gold_pct, 1),
+        )
+        gold_sym = str(vehicles.get("gold_etf") or g_state.get("symbol") or "GLD")
+        gold_sleeve = {
+            "symbol": gold_sym,
+            "reference_symbol": g_state.get("reference_symbol", "GLD"),
+            "trend_on": gold_on,
+            "target_gold_pct": target_gold_pct,
+            "idle_cap_pct": gold_cap,
+            "price": g_state.get("price"),
+            "sma_20": g_state.get("sma_20"),
+            "sma_100": g_state.get("sma_100"),
+            "source": g_state.get("source", "OFFLINE_DETERMINISTIC"),
+            "note_en": (
+                f"Trend-Gated Gold ON (GLD Close > 100D SMA & 20D > 100D): allocating {target_gold_pct:.0f}% idle cash into {gold_sym} (cap {gold_cap:.0f}%)."
+                if gold_on
+                else f"Trend-Gated Gold OFF (GLD below 100D SMA): 0% {gold_sym}; parking idle reserves in {vehicles['cash_etf']}."
+            ),
+            "note_zh": (
+                f"黄金趋势门控开启（GLD 站稳100日均线且20日>100日）：闲置现金配置 {target_gold_pct:.0f}% {gold_sym}（上限 {gold_cap:.0f}%）。"
+                if gold_on
+                else f"黄金趋势门控关闭（GLD 跌破100日均线）：{gold_sym} 清零，全部退回 {vehicles['cash_etf']} 收息。"
+            ),
+        }
+    regime_code, label_en, label_zh = cls._classify_market_regime(features, scores)
+
+    vxn_lvl = scores["vol_throttle_vxn_level"]
+    vix_lvl = scores["vol_throttle_vix_level"]
+    cap_pct = scores["vol_throttle_cap_pct"]
+    is_trig = bool(scores["vol_throttle_triggered"])
+    pre_l = scores["pre_throttle_long_pct"]
+    post_l = scores["target_long_pct"]
+    trigger_parts = []
+    if vxn_lvl is not None and vxn_lvl >= cls.VOL_THROTTLE_VXN_THRESHOLD:
+        trigger_parts.append(f"^VXN {vxn_lvl:.1f} >= {cls.VOL_THROTTLE_VXN_THRESHOLD:.0f}")
+    if vix_lvl is not None and vix_lvl >= cls.VOL_THROTTLE_VIX_THRESHOLD:
+        trigger_parts.append(f"^VIX {vix_lvl:.1f} >= {cls.VOL_THROTTLE_VIX_THRESHOLD:.0f}")
+    sensor_txt = " & ".join(trigger_parts) if trigger_parts else "Volatility Regime"
+    if vol_mode == "OFF":
+        note_en = "Volatility-Regime Throttle is OFF (standard S1–S7 rules active)."
+        note_zh = "高波动态限仓已关闭 (当前按标准 S1–S7 规则执行)。"
+    elif is_trig and cap_pct is not None:
+        gold_msg_en = f"{int(target_gold_pct)}% {vehicles.get('gold_etf', 'GLD')} + " if target_gold_pct > 0 else ""
+        gold_msg_zh = f"{int(target_gold_pct)}% {vehicles.get('gold_etf', 'GLD')} + " if target_gold_pct > 0 else ""
+        note_en = (
+            f"Volatility Throttle active ({sensor_txt}): capped {vehicles['long_etf']} weight from "
+            f"{int(pre_l)}% to {int(post_l)}% (freed reserve → {gold_msg_en}{int(scores['target_cash_pct'])}% {vehicles['cash_etf']})."
+        )
+        note_zh = (
+            f"高波动态限仓触发 ({sensor_txt})：{vehicles['long_etf']} 目标权重由 "
+            f"{int(pre_l)}% 约束至 {int(post_l)}%（腾出资金 → {gold_msg_zh}{int(scores['target_cash_pct'])}% {vehicles['cash_etf']}）。"
+        )
+    elif mode == "CORE_1X":
+        note_en = f"Volatility Throttle ({vol_mode}) applies to 2x/3x leveraged sleeves; 1x Core spot ETF remains unthrottled."
+        note_zh = f"高波动态限仓 ({vol_mode}) 仅作用于 2x/3x 杠杆主引擎，1x 现货核心不触发限仓。"
+    else:
+        note_en = (
+            f"Volatility Throttle ({vol_mode}) on standby: caps {vehicles['long_etf']} <= {int(cap_pct or 60)}% "
+            f"if ^VXN >= {cls.VOL_THROTTLE_VXN_THRESHOLD:.0f} or ^VIX >= {cls.VOL_THROTTLE_VIX_THRESHOLD:.0f}."
+        )
+        note_zh = (
+            f"高波动态限仓 ({vol_mode}) 待命：当 ^VXN >= {cls.VOL_THROTTLE_VXN_THRESHOLD:.0f} 或 ^VIX >= "
+            f"{cls.VOL_THROTTLE_VIX_THRESHOLD:.0f} 时，将 {vehicles['long_etf']} 仓位上限锁定为 {int(cap_pct or 60)}%。"
+        )
+    vol_throttle_info = {
+        "mode": vol_mode,
+        "vxn_level": vxn_lvl,
+        "vix_level": vix_lvl,
+        "vxn_threshold": cls.VOL_THROTTLE_VXN_THRESHOLD,
+        "vix_threshold": cls.VOL_THROTTLE_VIX_THRESHOLD,
+        "cap_pct": cap_pct,
+        "is_triggered": is_trig,
+        "pre_throttle_long_pct": pre_l,
+        "post_throttle_long_pct": post_l,
+        "note_en": note_en,
+        "note_zh": note_zh,
+    }
+
+    h_buf = bool(scores["buffer_250d_triggered"])
+    h_rvol = bool(scores["rvol_cap_triggered"])
+    h_vxn_stress = bool(scores.get("vxn_stress_cap_triggered"))
+    h_trig = bool(scores["risk_hardening_triggered"])
+    h_pre = scores["pre_hardening_long_pct"]
+    h_post = scores["post_hardening_long_pct"]
+    h_rv10 = scores["rvol_10_explicit"]
+    h_reasons_en, h_reasons_zh = [], []
+    if h_buf:
+        h_reasons_en.append(f"250D reclaim unconfirmed (< +{cls.RECLAIM_250D_BUFFER_PCT:.2f}% / 1d probe)")
+        h_reasons_zh.append(f"250日线首日微幅突破尚待确认 (< +{cls.RECLAIM_250D_BUFFER_PCT:.2f}%)")
+    if h_rvol and h_rv10 is not None:
+        h_reasons_en.append(f"Below-50D RVol_10 {h_rv10:.1f}% >= 30% (inverse-vol cap {int(scores['rvol_cap_pct'] or 30)}%)")
+        h_reasons_zh.append(f"50日均线下 10日波动率达 {h_rv10:.1f}% >= 30% (反比限仓 {int(scores['rvol_cap_pct'] or 30)}%)")
+    if h_vxn_stress:
+        h_reasons_en.append(f"Below-50D Extreme IV Stress (^VXN {vxn_lvl or '--'} / ^VIX {vix_lvl or '--'} -> cap <= {int(cls.BELOW_50D_EXTREME_VOL_CAP_PCT)}%)")
+        h_reasons_zh.append(f"50日线下极端隐含波动率高压 (^VXN {vxn_lvl or '--'} / ^VIX {vix_lvl or '--'} -> 上限 <= {int(cls.BELOW_50D_EXTREME_VOL_CAP_PCT)}%)")
+    if h_trig:
+        rh_note_en = (
+            f"Risk Hardening active ({' & '.join(h_reasons_en)}): capped {vehicles['long_etf']} from "
+            f"{int(h_pre)}% to {int(h_post)}%."
+        )
+        rh_note_zh = (
+            f"风控加固触发 ({' 且 '.join(h_reasons_zh)})：{vehicles['long_etf']} 权重由 "
+            f"{int(h_pre)}% 收紧至 {int(h_post)}%."
+        )
+    else:
+        rh_note_en = "Structural trend & realized-vol hardeners clear (no below-50D probe cap applied)."
+        rh_note_zh = "均线确认与实际波动率风控通过，无额外降仓约束。"
+    risk_hardening_info = {
+        "is_triggered": h_trig,
+        "buffer_250d_triggered": h_buf,
+        "rvol_cap_triggered": h_rvol,
+        "vxn_stress_cap_triggered": h_vxn_stress,
+        "rvol_10_pct": h_rv10,
+        "rvol_cap_pct": scores["rvol_cap_pct"],
+        "pre_hardening_long_pct": h_pre,
+        "post_hardening_long_pct": h_post,
+        "note_en": rh_note_en,
+        "note_zh": rh_note_zh,
+    }
+
+    ev_list = scores["next_session_events"]
+    ev_names = ", ".join(f"{e.get('title')} ({e.get('time_et', '08:30')} ET)" for e in ev_list[:2])
+    ev_date = features.get("next_session_date_et") or (ev_list[0].get("date_et") if ev_list else None)
+    cal_source = str(features.get("calendar_source") or "DETERMINISTIC_OFFLINE")
+    cal_verified = bool(features["calendar_verified"]) if "calendar_verified" in features else (cal_source not in ("UNAVAILABLE", "STATIC_FALLBACK"))
+    ev_status_out = scores["event_status"]
+
+    if scores["event_triggered"]:
+        src_hint_en = " [Static Tier-1 Schedule Fallback — Live Feed Offline]" if not cal_verified else ""
+        src_hint_zh = " [内置一级日程兜底 — 实时日历暂离线]" if not cal_verified else ""
+        ev_note_en = (
+            f"BINARY MACRO EVENT CAP ({ev_date or 'Next Session'}: {ev_names}): Fragile setup (<50D SMA / elevated vol) — "
+            f"capped {vehicles['long_etf']} overnight at {int(scores['post_event_long_pct'])}% (from {int(scores['pre_event_long_pct'])}%). "
+            f"Hold/trim at 15:50 ET; wait for 09:45–10:00 ET post-print confirmation before sizing up.{src_hint_en}"
+        )
+        ev_note_zh = (
+            f"宏观重磅数据过夜限仓 ({ev_date or '下一交易日'}: {ev_names})：当前处于 50日线下/高波脆弱期，"
+            f"{vehicles['long_etf']} 过夜仓位硬封顶 {int(scores['post_event_long_pct'])}%（原 {int(scores['pre_event_long_pct'])}%）。"
+            f"15:50 ET 保守轻仓过夜，待明日 09:45–10:00 ET 数据公布企稳后再评估加仓。{src_hint_zh}"
+        )
+    elif ev_status_out == "EVENT_WATCH_ADVISORY":
+        ev_note_en = (
+            f"Tier-1 Macro Event Watch ({ev_date or 'Next Session'}: {ev_names}): Primary bull trend intact above 50D SMA; "
+            f"hold core exposure, defer new cash additions until 09:45 ET post-print."
+        )
+        ev_note_zh = (
+            f"宏观事件提示 ({ev_date or '下一交易日'}: {ev_names})：当前主趋势站稳 50日线且波动平稳，原仓位延续，新资金建议 09:45 ET 后介入。"
+        )
+    elif not event_guardrail_enabled:
+        ev_note_en = "Macro Binary-Event Guardrail is manually disabled."
+        ev_note_zh = "宏观事件过夜保护已手动关闭。"
+    elif (not cal_verified) or cal_source == "UNAVAILABLE":
+        ev_status_out = "UNVERIFIED_CALENDAR"
+        ev_note_en = (
+            "Live ForexFactory economic calendar is unavailable/unverified (checking static Tier-1 FOMC/CPI/NFP schedule only). "
+            "Verify tomorrow's secondary macro releases & Fed speakers manually before sizing overnight risk."
+        )
+        ev_note_zh = (
+            "实时财经日历源暂不可用（仅启用内置 FOMC/CPI/非农一级静态日程兜底）：请人工二次核对明日美联储官员讲话或次级经济数据后再决定隔夜仓位。"
+        )
+    else:
+        ev_note_en = "No Tier-1 USD binary macro releases (NFP/CPI/FOMC/PCE) scheduled next session."
+        ev_note_zh = "下一交易日无美国一级重磅数据 (非农/CPI/议息/PCE) 隔夜风险。"
+    event_guardrail_info = {
+        "enabled": bool(event_guardrail_enabled),
+        "status": ev_status_out,
+        "is_triggered": bool(scores["event_triggered"]),
+        "calendar_source": cal_source,
+        "calendar_verified": bool(cal_verified),
+        "target_date_et": ev_date,
+        "events": ev_list,
+        "cap_pct": scores["event_cap_pct"],
+        "pre_event_long_pct": scores["pre_event_long_pct"],
+        "post_event_long_pct": scores["post_event_long_pct"],
+        "recommended_entry_window": scores["recommended_entry_window"],
+        "note_en": ev_note_en,
+        "note_zh": ev_note_zh,
+    }
+    daily_risk_warning_info = cls._compute_daily_risk_warning(
+        target_long_pct=scores["target_long_pct"],
+        rvol_10_pct=features.get("rvol_10_pct"),
+        leverage=float(vehicles.get("leverage", 3.0)),
+        total_equity=None,
+        long_etf=vehicles["long_etf"],
+    )
+    mental_reset_info = cls._compute_mental_reset_guard(features)
+
+    return {
+        "strategy_profile": profile_cfg["id"] if profile_cfg is not None else None,
+        "strategy_profile_label_en": profile_cfg["label_en"] if profile_cfg is not None else None,
+        "strategy_profile_label_zh": profile_cfg["label_zh"] if profile_cfg is not None else None,
+        "strategy_mode": mode,
+        "market": market.upper(),
+        "regime_code": regime_code,
+        "regime_label": label_zh if lang == "zh" else label_en,
+        "regime_label_en": label_en,
+        "regime_label_zh": label_zh,
+        "target_long_pct": scores["target_long_pct"],
+        "target_short_pct": scores["target_short_pct"],
+        "target_gold_pct": target_gold_pct,
+        "target_cash_pct": scores["target_cash_pct"],
+        "gold_sleeve": gold_sleeve,
+        "would_allocate_short_pct": scores["would_allocate_short_pct"],
+        "risk_hardening": risk_hardening_info,
+        "event_guardrail": event_guardrail_info,
+        "vol_throttle": vol_throttle_info,
+        "profit_lock": profit_lock_info,
+        "daily_risk_warning": daily_risk_warning_info,
+        "mental_reset": mental_reset_info,
+        "vehicles": vehicles,
+        "features": features,
+        "sub_strategies": build_sub_strategy_cards(features, scores, vehicles, mode),
+        "execution_window_est": "15:50 - 16:00 EST (Last 10 Minutes Before Market Close)",
+        "pdt_exemption_note_en": "100% PDT-Exempt: Orders placed once daily at 15:50 EST are held overnight (0 intraday round-trips).",
+        "pdt_exemption_note_zh": "100% 豁免 $25K PDT 日内交易限制：每日仅在收盘前10分钟 (15:50 EST) 调仓一次并隔夜持有（0 次日内回转）。",
+    }
+
+# ------------------------------------------------------------------
+# Public Facades for Guides, Cross-Border Barbell, and Live Evaluation
+# ------------------------------------------------------------------
+
+def get_equivalent_etf_matrix(cls) -> Dict[str, Any]:
+    """Returns 5 global ETF execution families plus US vs. Canada structural constraints."""
+    return build_equivalent_etf_matrix()
+
+def build_beginner_decision_guide(
+    cls,
+    regime: Dict[str, Any],
+    is_live_intraday: bool = False,
+    latest_bar_date: str = "",
+    market_news: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """Builds plain-English recommendation tracks, timeline explainer, action verdict, proposal rationale, and 4 key signals."""
+    return build_guide_payload(regime, market_news=market_news)
+
+def _merge_today_intraday_bar(
+    cls,
+    bars: List[Tuple[str, float]],
+    live_ndx: float,
+    ny_now: datetime.datetime,
+    is_live_source: bool,
+) -> Tuple[List[float], str]:
+    """Ensures today's live intraday ^NDX quote replaces or appends today's observation cleanly."""
+    closes = [b[1] for b in bars]
+    today_est = ny_now.strftime("%Y-%m-%d")
+    latest_bar_date = bars[-1][0] if bars else today_est
+
+    is_trading_day = ny_now.weekday() < 5
+    after_open = (ny_now.hour > 9) or (ny_now.hour == 9 and ny_now.minute >= 30)
+    if is_live_source and is_trading_day and after_open and live_ndx > 0 and bars:
+        if bars[-1][0] == today_est:
+            closes[-1] = float(live_ndx)
+            latest_bar_date = today_est
+        elif bars[-1][0] < today_est:
+            closes.append(float(live_ndx))
+            latest_bar_date = today_est
+
+    return closes, latest_bar_date
+
+def fetch_live_futures_gap(
+    cls,
+    last_ndx_close: float,
+    use_live: bool = True,
+    force_refresh: bool = False,
+    features: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """
+    Triangulates real-time NASDAQ extended-hours TQQQ (16:00-20:00 & 04:00-09:30 ET),
+    CME Globex NQ=F (23h overnight), and ^VIX/^VXN implied vol against today's 16:00 ET
+    settled close and structural trend rails (250D SMA upside vs 20D SMA / 10D EMA support).
+    """
+    if not use_live:
+        return {
+            "symbol": "NQ=F",
+            "futures_price": round(last_ndx_close, 2),
+            "reference_close": round(last_ndx_close, 2),
+            "futures_change_pct": 0.0,
+            "implied_ndx_open": round(last_ndx_close, 2),
+            "implied_tqqq_gap_pct": 0.0,
+            "implied_sqqq_gap_pct": 0.0,
+            "tqqq_regular_close": None,
+            "tqqq_extended_price": None,
+            "tqqq_extended_change_pct": None,
+            "vix_live": None,
+            "vxn_live": None,
+            "posture_code": "NEUTRAL_NOISE",
+            "posture_badge_en": "FLAT AFTER-HOURS",
+            "posture_badge_zh": "盘后平稳震荡",
+            "rail_status_en": "Offline simulation mode.",
+            "rail_status_zh": "离线模拟模式。",
+            "squeeze_warning_active": False,
+            "warning_en": "Offline deterministic mode — no live NQ=F futures divergence.",
+            "warning_zh": "离线模拟模式 — 无实时纳指期货偏离。",
+        }
+
+    gap_cache_key = f"{round(last_ndx_close, 1)}|{round(float((features or {}).get('sma_20') or 0.0), 1)}"
+    if not force_refresh:
+        cached_gap = _facade()._FUTURES_GAP_CACHE.get(gap_cache_key)
+        if cached_gap is not None:
+            return dict(cached_gap)
+
+    chart = cls._fetch_yahoo_chart_json(
+        "NQ=F", "range=5d&interval=5m&includePrePost=true", timeout=4.0, force_refresh=force_refresh
+    )
+    nq_live = last_ndx_close
+    nq_ref = last_ndx_close
+    nq_last_dt: Optional[datetime.datetime] = None
+    ny_tz = _facade()._get_ny_tz()
+    now_et = _facade().datetime.datetime.now(ny_tz)
+    now_hhmm = now_et.hour * 100 + now_et.minute
+    now_close_hhmm = 1300 if cls._is_us_early_close_day(now_et) else 1600
+    is_cash_open = (now_et.weekday() < 5) and (930 <= now_hhmm < now_close_hhmm)
+
+    if chart:
+        meta_p = chart.get("meta", {}).get("regularMarketPrice")
+        ts_list = chart.get("timestamp") or []
+        raw_closes = chart.get("indicators", {}).get("quote", [{}])[0].get("close") or []
+        valid_bars: List[Tuple[datetime.datetime, float]] = []
+        for ts, c in zip(ts_list, raw_closes):
+            if c is not None and float(c) > 0:
+                dt_bar = _facade().datetime.datetime.fromtimestamp(int(ts), datetime.timezone.utc).astimezone(ny_tz)
+                valid_bars.append((dt_bar, float(c)))
+
+        if valid_bars:
+            nq_last_dt = valid_bars[-1][0]
+        if meta_p and float(meta_p) > 0:
+            nq_live = float(meta_p)
+        elif valid_bars:
+            nq_live = valid_bars[-1][1]
+
+        if is_cash_open:
+            nq_ref = nq_live
+        elif valid_bars:
+            # Yahoo CME NQ=F bars are delayed; the bar stamped at the cash close (16:00 / 13:00 ET) best matches
+            # the settled ^NDX close + futures basis, so include it (<=) when anchoring the after-hours reference.
+            reg_close_bars: List[Tuple[datetime.datetime, float]] = []
+            for dt_bar, c_val in valid_bars:
+                if dt_bar.weekday() >= 5:
+                    continue
+                bar_hhmm = dt_bar.hour * 100 + dt_bar.minute
+                bar_close_hhmm = 1300 if cls._is_us_early_close_day(dt_bar) else 1600
+                if 930 <= bar_hhmm <= bar_close_hhmm:
+                    reg_close_bars.append((dt_bar, c_val))
+            if reg_close_bars:
+                nq_ref = reg_close_bars[-1][1]
+            else:
+                nq_ref = nq_live
+
+    # Real-time NASDAQ Extended-Hours TQQQ quote (zero CME 10m lag during 16:00-20:00 & 04:00-09:30 ET)
+    tqqq_reg_close: Optional[float] = None
+    tqqq_ext_px: Optional[float] = None
+    tqqq_ext_chg_pct: Optional[float] = None
+    tqqq_last_dt: Optional[datetime.datetime] = None
+    if not is_cash_open:
+        tqqq_chart = cls._fetch_yahoo_chart_json(
+            "TQQQ", "range=2d&interval=5m&includePrePost=true", timeout=3.5, force_refresh=force_refresh
+        )
+        if tqqq_chart:
+            t_meta = tqqq_chart.get("meta", {})
+            if t_meta.get("regularMarketPrice"):
+                tqqq_reg_close = round(float(t_meta["regularMarketPrice"]), 2)
+            t_ts = tqqq_chart.get("timestamp") or []
+            t_closes = tqqq_chart.get("indicators", {}).get("quote", [{}])[0].get("close") or []
+            ext_bars: List[Tuple[datetime.datetime, float]] = []
+            reg_t_bars: List[Tuple[datetime.datetime, float]] = []
+            for ts, c in zip(t_ts, t_closes):
+                if c is None or float(c) <= 0:
+                    continue
+                dt_b = _facade().datetime.datetime.fromtimestamp(int(ts), datetime.timezone.utc).astimezone(ny_tz)
+                hhmm_b = dt_b.hour * 100 + dt_b.minute
+                c_hhmm = 1300 if cls._is_us_early_close_day(dt_b) else 1600
+                if dt_b.weekday() < 5 and 930 <= hhmm_b < c_hhmm:
+                    reg_t_bars.append((dt_b, float(c)))
+                else:
+                    ext_bars.append((dt_b, float(c)))
+            if tqqq_reg_close is None and reg_t_bars:
+                tqqq_reg_close = round(reg_t_bars[-1][1], 2)
+            if ext_bars and (not reg_t_bars or ext_bars[-1][0] > reg_t_bars[-1][0]):
+                tqqq_last_dt = ext_bars[-1][0]
+                tqqq_ext_px = round(ext_bars[-1][1], 2)
+                if tqqq_reg_close and tqqq_reg_close > 0:
+                    tqqq_ext_chg_pct = round(((tqqq_ext_px / tqqq_reg_close) - 1.0) * 100.0, 2)
+
+    # Fetch live VIX & VXN forward implied vol sensors
+    vix_live: Optional[float] = None
+    vxn_live: Optional[float] = None
+    try:
+        vix_live = cls.fetch_live_price("^VIX", use_live=True, force_refresh=False)
+        vxn_live = cls.fetch_live_price("^VXN", use_live=True, force_refresh=False)
+    except Exception:
+        pass
+
+    nq_chg_pct = round(((nq_live / nq_ref) - 1.0) * 100.0, 2) if nq_ref > 0 else 0.0
+    # Only let TQQQ extended-hours override NQ=F when TQQQ extended-hours is fresh (within 15m of NQ=F).
+    # Once NASDAQ extended-hours closes at 20:00 ET, overnight Asia/Europe NQ=F becomes authoritative.
+    tqqq_ext_is_fresh = bool(
+        tqqq_ext_chg_pct is not None
+        and tqqq_last_dt is not None
+        and (nq_last_dt is None or tqqq_last_dt >= nq_last_dt - datetime.timedelta(minutes=15))
+    )
+    effective_ndx_gap_pct = nq_chg_pct
+    if tqqq_ext_is_fresh and tqqq_ext_chg_pct is not None and abs(tqqq_ext_chg_pct / 3.0) > abs(nq_chg_pct):
+        effective_ndx_gap_pct = round(tqqq_ext_chg_pct / 3.0, 2)
+
+    implied_ndx = round(last_ndx_close * (1.0 + effective_ndx_gap_pct / 100.0), 2)
+    imp_tqqq = (
+        tqqq_ext_chg_pct
+        if (tqqq_ext_is_fresh and tqqq_ext_chg_pct is not None)
+        else round(nq_chg_pct * 3.0, 2)
+    )
+    imp_sqqq = round(-imp_tqqq, 2)
+    squeeze_warn = bool(effective_ndx_gap_pct >= 0.5)
+
+    # Rail Distance & Actionable Long/Short Posture
+    sma_20 = float((features or {}).get("sma_20") or 0.0)
+    ema_10 = float((features or {}).get("ema_10") or 0.0)
+    sma_250 = float((features or {}).get("sma_250") or 0.0)
+
+    dist_20d_pct = round(((implied_ndx / sma_20) - 1.0) * 100.0, 2) if sma_20 > 0 else None
+    dist_250d_pct = round(((implied_ndx / sma_250) - 1.0) * 100.0, 2) if sma_250 > 0 else None
+
+    if sma_250 > 0 and implied_ndx > sma_250 >= last_ndx_close:
+        posture_code = "BULLISH_BREAKOUT_WATCH"
+        posture_en = "UPSIDE 250D BREAKOUT WATCH"
+        posture_zh = "盘后突破 250D 年线观察"
+    elif sma_20 > 0 and implied_ndx <= sma_20:
+        posture_code = "RAIL_THREAT_DEFENSE_WATCH"
+        posture_en = "DOWNSIDE 20D RAIL THREAT"
+        posture_zh = "跌破 20D 支撑线预警"
+    elif effective_ndx_gap_pct >= 0.25:
+        posture_code = "BULLISH_DRIFT"
+        posture_en = "BULLISH AFTER-HOURS BID"
+        posture_zh = "盘后温和偏多"
+    elif effective_ndx_gap_pct <= -0.15:
+        posture_code = "SOFT_PULLBACK_RAILS_INTACT"
+        posture_en = "MILD PULLBACK · RAILS INTACT"
+        posture_zh = "盘后小幅回踩 · 均线支撑完好"
+    else:
+        posture_code = "NEUTRAL_NOISE"
+        posture_en = "FLAT / NORMAL NOISE"
+        posture_zh = "盘后窄幅微震 · 无需动作"
+
+    rail_en = ""
+    rail_zh = ""
+    if sma_20 > 0 and sma_250 > 0:
+        rail_en = (
+            f"Implied ^NDX ~{implied_ndx:,.0f} vs 20D SMA {sma_20:,.0f} ({dist_20d_pct:+.2f}% cushion) "
+            f"& 250D SMA {sma_250:,.0f} ({dist_250d_pct:+.2f}%)."
+        )
+        rail_zh = (
+            f"隐含开盘 ^NDX ~{implied_ndx:,.0f} | 距下方 20D 支撑 {sma_20:,.0f} ({dist_20d_pct:+.2f}% 安全垫) "
+            f"| 距上方 250D 年线 {sma_250:,.0f} ({dist_250d_pct:+.2f}%)。"
+        )
+
+    tqqq_str_en = (
+        f"Real-time TQQQ Ext ${tqqq_ext_px:.2f} ({tqqq_ext_chg_pct:+.2f}% vs ${tqqq_reg_close:.2f} close) · "
+        if (tqqq_ext_px is not None and tqqq_reg_close is not None and tqqq_ext_chg_pct is not None)
+        else ""
+    )
+    tqqq_str_zh = (
+        f"TQQQ 实时盘后 ${tqqq_ext_px:.2f}（较收盘 ${tqqq_reg_close:.2f} 变动 {tqqq_ext_chg_pct:+.2f}%）· "
+        if (tqqq_ext_px is not None and tqqq_reg_close is not None and tqqq_ext_chg_pct is not None)
+        else ""
+    )
+    vix_str = f" · VIX {vix_live:.2f} / VXN {vxn_live:.2f}" if (vix_live and vxn_live) else ""
+
+    extended_session_phase = "REGULAR"
+    try:
+        from backend.engines.pre_market_engine import PreMarketEngine
+        phase_map = {
+            "REGULAR_SESSION": "REGULAR",
+            "CLEARING_RANGE_OPEN": "REGULAR",
+            "AFTER_HOURS": "AFTER_HOURS",
+            "CLEARING_PAUSE_23_5": "CLEARING_PAUSE_23_5",
+            "OVERNIGHT_23_5": "OVERNIGHT_23_5",
+            "PRE_MARKET_SCAN": "PRE_MARKET",
+            "BRIEFING_WINDOW_LIVE": "PRE_MARKET",
+            "WEEKEND_OR_HOLIDAY": "WEEKEND_CLOSED",
+        }
+        pm_phase = PreMarketEngine.get_market_session_phase(now_et).get("phase", "REGULAR_SESSION")
+        extended_session_phase = phase_map.get(pm_phase, "REGULAR")
+    except Exception:
+        extended_session_phase = "REGULAR" if is_cash_open else "AFTER_HOURS"
+
+    overnight_caution_en = (
+        " [23/5 Overnight 21:00–04:00 ET: Limit orders only — thin books; use strictly as emergency circuit breaker.]"
+        if extended_session_phase == "OVERNIGHT_23_5"
+        else ""
+    )
+    overnight_caution_zh = (
+        " [23/5 隔夜夜盘 21:00–04:00 ET：仅限限价单、流动性较薄，仅作极端黑天鹅应急刹车使用。]"
+        if extended_session_phase == "OVERNIGHT_23_5"
+        else ""
+    )
+
+    gap_payload = {
+        "symbol": "NQ=F",
+        "extended_session_phase": extended_session_phase,
+        "futures_price": round(nq_live, 2),
+        "reference_close": round(nq_ref, 2),
+        "futures_change_pct": nq_chg_pct,
+        "implied_ndx_open": implied_ndx,
+        "implied_tqqq_gap_pct": imp_tqqq,
+        "implied_sqqq_gap_pct": imp_sqqq,
+        "tqqq_regular_close": tqqq_reg_close,
+        "tqqq_extended_price": tqqq_ext_px,
+        "tqqq_extended_change_pct": tqqq_ext_chg_pct,
+        "vix_live": vix_live,
+        "vxn_live": vxn_live,
+        "posture_code": posture_code,
+        "posture_badge_en": posture_en,
+        "posture_badge_zh": posture_zh,
+        "rail_status_en": rail_en,
+        "rail_status_zh": rail_zh,
+        "squeeze_warning_active": squeeze_warn,
+        "warning_en": (
+            f"{tqqq_str_en}NQ=F {nq_live:,.2f} ({nq_chg_pct:+.2f}% vs 16:00 bell {nq_ref:,.2f}){vix_str}. {rail_en}{overnight_caution_en}"
+        ),
+        "warning_zh": (
+            f"{tqqq_str_zh}NQ=F {nq_live:,.2f}（较 16:00 收盘瞬间 {nq_ref:,.2f} 变动 {nq_chg_pct:+.2f}%）{vix_str}。{rail_zh}{overnight_caution_zh}"
+        ),
+    }
+    _facade()._FUTURES_GAP_CACHE.set(gap_cache_key, gap_payload, ttl=_facade()._LIVE_PRICE_TTL_SECONDS)
+    return dict(gap_payload)
+
+def fetch_market_news(cls, use_live: bool = True, force_refresh: bool = False) -> List[Dict[str, Any]]:
+    """
+    Fetches live Nasdaq-100 / QQQ / macro market news headlines from Yahoo Finance (300s TTL)
+    with catalyst & sentiment classification, falling back to deterministic items when offline.
+    """
+    fallback_items = [
+        {
+            "title": "Nasdaq-100 Rebounds Into Weekend Close as AI & Mega-Cap Tech Momentum Stabilizes",
+            "publisher": "Market Desk",
+            "published_at_est": "Recent Session",
+            "sentiment": "BULLISH",
+            "catalyst_en": "AI & Tech Momentum Inflection",
+            "catalyst_zh": "AI 与科技龙头动能企稳回升",
+            "link": "https://finance.yahoo.com/quote/QQQ",
+        },
+        {
+            "title": "Month-End & Early-December Institutional Flows Support Large-Cap Growth Benchmarks",
+            "publisher": "Quantitative Research",
+            "published_at_est": "Seasonal Window",
+            "sentiment": "BULLISH",
+            "catalyst_en": "Late-Nov / Early-Dec Seasonal Inflows",
+            "catalyst_zh": "11月末至12月初机构季节性资金流入",
+            "link": "https://finance.yahoo.com/quote/%5ENDX",
+        },
+    ]
+    if not use_live:
+        return fallback_items
+
+    now = time.time()
+    if not force_refresh:
+        with _facade()._ENGINE_LOCK:
+            if _facade()._MARKET_NEWS_CACHE["items"] and (now - _facade()._MARKET_NEWS_CACHE["timestamp"]) < _facade()._LIVE_NEWS_TTL_SECONDS:
+                return list(_facade()._MARKET_NEWS_CACHE["items"])
+
+    buster = f"&_ts={int(now * 1000)}" if force_refresh else ""
+    url = f"https://query1.finance.yahoo.com/v1/finance/search?q=QQQ&newsCount=6&quotesCount=0{buster}"
+    data = fetch_json_resilient(
+        url,
+        host_key="yahoo_search",
+        timeout=3.5,
+        retries=1,
+        extra_headers={"User-Agent": _facade()._BROWSER_UA},
+        force_refresh=force_refresh,
+    )
+    raw_news = data.get("news", []) if isinstance(data, dict) else []
+
+    items: List[Dict[str, Any]] = []
+    bull_re = re.compile(
+        r"\b(?:higher|advance|best week|comeback|optimism|adds|buying|buy|surge|surges|rally|rallies|rebound|rebounds|gains?)\b",
+        re.I,
+    )
+    bear_re = re.compile(
+        r"\b(?:worst|drop|drops|fall|falls|falling|crash|sell|selloff|warning|down|bear|bearish|slump|fear|plunge|plunges)\b",
+        re.I,
+    )
+    ny_tz = _facade()._get_ny_tz()
+
+    for n in raw_news[:5]:
+        title = str(n.get("title") or "").strip()
+        if not title:
+            continue
+        has_bear = bool(bear_re.search(title))
+        has_bull = bool(bull_re.search(title))
+        if has_bear and not has_bull:
+            sentiment = "CAUTION"
+            cat_en, cat_zh = "Macro Volatility / Caution Watch", "宏观波动 / 风险警示关注"
+        elif has_bull and not has_bear:
+            sentiment = "BULLISH"
+            cat_en, cat_zh = "Bullish Tech / Institutional Flow Catalyst", "科技多头 / 机构资金流入催化"
+        elif has_bear:
+            sentiment = "CAUTION"
+            cat_en, cat_zh = "Macro Volatility / Caution Watch", "宏观波动 / 风险警示关注"
+        else:
+            sentiment = "NEUTRAL"
+            cat_en, cat_zh = "Index & ETF Constituent Update", "指数成分与 ETF 动态"
+
+        ts = n.get("providerPublishTime")
+        if isinstance(ts, (int, float)) and ts > 0:
+            pub_str = _facade().datetime.datetime.fromtimestamp(ts, ny_tz).strftime("%Y-%m-%d %H:%M EST")
+        else:
+            pub_str = "Latest Session"
+
+        items.append({
+            "title": title,
+            "publisher": str(n.get("publisher") or "Yahoo Finance"),
+            "published_at_est": pub_str,
+            "sentiment": sentiment,
+            "catalyst_en": cat_en,
+            "catalyst_zh": cat_zh,
+            "link": str(n.get("link") or "https://finance.yahoo.com/quote/QQQ"),
+        })
+
+    if items:
+        with _facade()._ENGINE_LOCK:
+            _facade()._MARKET_NEWS_CACHE["timestamp"] = now
+            _facade()._MARKET_NEWS_CACHE["items"] = items
+        return items
+    return fallback_items
+
+def evaluate_live_regime(
+    cls,
+    strategy_mode: str = "TOO_BUSY_LONG_ONLY",
+    market: str = "US",
+    lang: str = "en",
+    use_live: bool = True,
+    force_refresh: bool = False,
+    vol_throttle_mode: str = "OFF",
+    event_guardrail_enabled: bool = True,
+    profit_lock_mode: str = "OFF",
+    strategy_profile: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Evaluates today's live market state, ETF quotes, freshness provenance, and beginner guide."""
+    bars = cls.get_ndx_daily_bars(use_live=use_live, force_refresh=force_refresh)
+    live_ndx = cls.fetch_live_price("^NDX", use_live=use_live, force_refresh=force_refresh) if use_live else bars[-1][1]
+    ny_now = _facade().datetime.datetime.now(_facade()._get_ny_tz())
+
+    with _facade()._ENGINE_LOCK:
+        is_live_source = bool(use_live and _facade()._NDX_LIVE_CACHE.get("is_live_source"))
+
+    closes, latest_bar_date = cls._merge_today_intraday_bar(bars, live_ndx, ny_now, is_live_source)
+    features = cls.compute_index_features(closes, live_price=live_ndx)
+    if use_live:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            fut_vxn = pool.submit(cls.fetch_live_price, "^VXN", True, force_refresh)
+            fut_vix = pool.submit(cls.fetch_live_price, "^VIX", True, force_refresh)
+            features["vxn_level"] = fut_vxn.result()
+            features["vix_level"] = fut_vix.result()
+    else:
+        features["vxn_level"] = cls.fetch_live_price("^VXN", use_live=False)
+        features["vix_level"] = cls.fetch_live_price("^VIX", use_live=False)
+    if use_live and event_guardrail_enabled:
+        try:
+            from backend.engines.pre_market_engine import PreMarketEngine
+            ev_info = PreMarketEngine.get_next_session_macro_events(
+                now_et=ny_now, use_live=True, force_refresh=False
+            )
+            features["next_session_high_risk_events"] = ev_info.get("high_risk_events") or []
+            features["next_session_date_et"] = ev_info.get("target_date_et")
+            features["calendar_source"] = ev_info.get("calendar_source", "UNAVAILABLE")
+            features["calendar_verified"] = bool(ev_info.get("calendar_verified", False))
+        except Exception:
+            features["next_session_high_risk_events"] = []
+            features["calendar_source"] = "UNAVAILABLE"
+            features["calendar_verified"] = False
+    else:
+        features.setdefault("next_session_high_risk_events", [])
+        features.setdefault("calendar_source", "DETERMINISTIC_OFFLINE")
+        features.setdefault("calendar_verified", True)
+    profile_cfg = cls.resolve_strategy_profile(strategy_profile)
+    gold_trend_state = (
+        cls.fetch_gold_trend_state(market=market, use_live=use_live, force_refresh=force_refresh)
+        if profile_cfg is not None
+        else None
+    )
+    v_map = cls.get_vehicle_map(strategy_mode, market, strategy_profile=strategy_profile)
+    eff_mode = str(v_map.get("effective_strategy_mode") or strategy_mode)
+    pl_mode = cls._normalize_profit_lock_mode(profit_lock_mode)
+    pl_state = None
+    if pl_mode != "OFF":
+        pl_bars = list(bars)
+        if len(closes) > len(bars) and latest_bar_date:
+            pl_bars.append((latest_bar_date, float(live_ndx)))
+        elif pl_bars:
+            pl_bars[-1] = (pl_bars[-1][0], float(live_ndx))
+        pl_state = cls._compute_synthetic_swing_state(
+            pl_bars,
+            strategy_mode=eff_mode,
+            vol_throttle_mode=vol_throttle_mode,
+            profit_lock_mode=pl_mode,
+            leverage=float(v_map.get("leverage", 3.0)),
+            vol_scale_target=profile_cfg.get("vol_scale_target") if profile_cfg is not None else None,
+        )
+    res = cls.evaluate_from_features(
+        features,
+        strategy_mode=strategy_mode,
+        market=market,
+        lang=lang,
+        vol_throttle_mode=vol_throttle_mode,
+        event_guardrail_enabled=event_guardrail_enabled,
+        profit_lock_mode=pl_mode,
+        profit_lock_state=pl_state,
+        strategy_profile=strategy_profile,
+        gold_trend_state=gold_trend_state,
+    )
+
+    v = res["vehicles"]
+    lp_l, prov_l = cls.fetch_live_price_with_provenance(v["long_etf"], use_live=use_live, force_refresh=force_refresh)
+    lp_c, prov_c = cls.fetch_live_price_with_provenance(v["cash_etf"], use_live=use_live, force_refresh=force_refresh)
+    lp_s, prov_s = cls.fetch_live_price_with_provenance(v["short_etf"], use_live=use_live, force_refresh=force_refresh)
+    live_prices = {v["long_etf"]: lp_l, v["cash_etf"]: lp_c, v["short_etf"]: lp_s}
+    price_provenance = {v["long_etf"]: prov_l, v["cash_etf"]: prov_c, v["short_etf"]: prov_s}
+    if v.get("gold_etf"):
+        gold_px = (gold_trend_state or {}).get("price")
+        live_prices[v["gold_etf"]] = (
+            float(gold_px)
+            if (gold_px and float(gold_px) > 0)
+            else cls.fetch_live_price(v["gold_etf"], use_live=use_live, force_refresh=force_refresh)
+        )
+    res["live_etf_prices"] = live_prices
+    res["price_provenance"] = price_provenance
+    res["as_of_date"] = latest_bar_date
+    res["execution_clock"] = cls.get_execution_clock_status(now_est=ny_now)
+    res["after_hours_futures"] = cls.fetch_live_futures_gap(
+        last_ndx_close=float(features["current_close"]), use_live=use_live, force_refresh=force_refresh, features=features
+    )
+    res["market_news"] = cls.fetch_market_news(use_live=use_live, force_refresh=force_refresh)
+
+    today_est = ny_now.strftime("%Y-%m-%d")
+    prev_c = features.get("previous_close", live_ndx)
+    chg_pts = features.get("day_change_pts", 0.0)
+    chg_pct = features.get("roc_1_pct", 0.0)
+    is_weekend_or_closed_day = latest_bar_date != today_est
+    res["data_freshness"] = {
+        "source": "YAHOO_FINANCE_LIVE" if is_live_source else "OFFLINE_DETERMINISTIC_FALLBACK",
+        "is_live_intraday": is_live_source,
+        "last_updated_est": ny_now.strftime("%Y-%m-%d %H:%M:%S EST"),
+        "latest_bar_date": latest_bar_date,
+        "signal_basis_en": (
+            (
+                f"Weekend / Post-Close Lock ({latest_bar_date} Official Close): ^NDX settled at ${live_ndx:,.2f} "
+                f"({chg_pts:+,.2f} pts / {chg_pct:+.2f}% vs prior ${prev_c:,.2f} close). No weekend stock trades — signal locked for next session."
+                if is_weekend_or_closed_day
+                else f"Live today ({today_est}) ^NDX: ${live_ndx:,.2f} ({chg_pts:+,.2f} pts / {chg_pct:+.2f}% vs yesterday's ${prev_c:,.2f} close) — recalculated in real time."
+            )
+            if is_live_source
+            else "Using deterministic offline simulation bars (use_live=False or feed fallback)."
+        ),
+        "signal_basis_zh": (
+            (
+                f"周末/休市信号已锁定（基于 {latest_bar_date} 官方最终收盘结算价）：^NDX 收于 ${live_ndx:,.2f}"
+                f"（较前收盘 ${prev_c:,.2f} 变动 {chg_pts:+,.2f} 点 / {chg_pct:+.2f}%）。周末无股票交易，信号已稳定锁定。"
+                if is_weekend_or_closed_day
+                else f"今日 ({today_est}) ^NDX 实时现价: ${live_ndx:,.2f}（较昨日收盘 ${prev_c:,.2f} 变动 {chg_pts:+,.2f} 点 / {chg_pct:+.2f}%）— 全量指标已按当前最新行情实时重算。"
+            )
+            if is_live_source
+            else "当前展示为离线确定性模拟行情（use_live=False 或网络降级）。"
+        ),
+        "timing_why_1550_en": "Measured at 15:50 EST using TODAY's settled institutional price action to position for tonight's overnight gap & TOMORROW's session.",
+        "timing_why_1550_zh": "每日 15:50 EST 基于今日最新实时收盘前走势评估，旨在将资金布局到今晚隔夜跳空与明天的市场行情中。",
+    }
+    res["beginner_decision_guide"] = cls.build_beginner_decision_guide(
+        res, is_live_intraday=is_live_source, latest_bar_date=latest_bar_date, market_news=res["market_news"]
+    )
+    res["equivalent_etf_matrix"] = cls.get_equivalent_etf_matrix()
+    res["cross_border_duet"] = cls.compute_cross_border_duet(
+        usd_equity=4000.0, cad_equity=4000.0, regime=res, lang=lang, use_live=use_live, force_refresh=False, vol_throttle_mode=vol_throttle_mode
+    )
+    return res
+
+def compute_cross_border_duet(
+    cls,
+    usd_equity: float = 4000.0,
+    cad_equity: float = 4000.0,
+    regime: Optional[Dict[str, Any]] = None,
+    lang: str = "en",
+    use_live: bool = True,
+    force_refresh: bool = False,
+    vol_throttle_mode: str = "OFF",
+) -> Dict[str, Any]:
+    """
+    Cross-Border Two-Account Barbell Calculator:
+    - US Pod (USD): 3x Dual Attack (TQQQ + SQQQ + SGOV) without FX friction.
+    - Canada Pod (CAD): 2x Long-Only (HQU.TO + CASH.TO) keeping CAD native in TFSA/RRSP.
+    """
+    usd_val, cad_val = max(0.0, float(usd_equity)), max(0.0, float(cad_equity))
+    total_combined = max(1.0, usd_val + cad_val)
+    usd_share, cad_share = usd_val / total_combined, cad_val / total_combined
+
+    if regime is not None and regime.get("features") and not force_refresh:
+        features = regime["features"]
+    else:
+        bars = cls.get_ndx_daily_bars(use_live=use_live, force_refresh=force_refresh)
+        live_ndx = cls.fetch_live_price("^NDX", use_live=use_live, force_refresh=force_refresh) if use_live else bars[-1][1]
+        ny_now = _facade().datetime.datetime.now(_facade()._get_ny_tz())
+        with _facade()._ENGINE_LOCK:
+            is_live_src = bool(use_live and _facade()._NDX_LIVE_CACHE.get("is_live_source"))
+        closes, _ = cls._merge_today_intraday_bar(bars, live_ndx, ny_now, is_live_src)
+        features = cls.compute_index_features(closes, live_price=live_ndx)
+
+    us_dual = cls.evaluate_from_features(features, strategy_mode="TOO_BUSY_DUAL", market="US", lang=lang, vol_throttle_mode=vol_throttle_mode)
+    ca_long = cls.evaluate_from_features(features, strategy_mode="TOO_BUSY_LONG_ONLY", market="CA", lang=lang, vol_throttle_mode=vol_throttle_mode)
+
+    us_l, us_s, us_c = float(us_dual["target_long_pct"]), float(us_dual["target_short_pct"]), float(us_dual["target_cash_pct"])
+    ca_l, ca_c = float(ca_long["target_long_pct"]), float(ca_long["target_cash_pct"])
+
+    max_bull_lev = round(3.0 * usd_share + 2.0 * cad_share, 2)
+    max_bear_lev = round(-3.0 * 0.8 * usd_share, 2)
+    today_net_lev = round(((us_l - us_s) / 100.0) * 3.0 * usd_share + ((ca_l / 100.0) * 2.0 * cad_share), 2)
+
+    us_alloc = f"{int(us_l)}% TQQQ / {int(us_s)}% SQQQ / {int(us_c)}% SGOV" if us_s > 0 else f"{int(us_l)}% TQQQ / {int(us_c)}% SGOV"
+    ca_alloc = f"{int(ca_l)}% TQQQ.TO / {int(ca_c)}% CASH.TO"
+
+    return {
+        "usd_account_equity": round(usd_val, 2),
+        "cad_account_equity": round(cad_val, 2),
+        "usd_pod": {
+            "role_en": "3x Dual Alpha Spear (Bull + Bear)",
+            "role_zh": "3倍双向攻击尖刀 (美股牛熊通吃)",
+            "strategy_mode": "TOO_BUSY_DUAL",
+            "vehicles": "TQQQ (+3x) / SQQQ (-3x) / SGOV (T-Bills)",
+            "target_long_pct": us_l,
+            "target_short_pct": us_s,
+            "target_cash_pct": us_c,
+            "allocation_summary_en": us_alloc,
+            "allocation_summary_zh": us_alloc,
+            "rationale_en": f"Uses native USD zero-FX 3x liquidity. Today Dual mode sets {us_alloc} under the RSI_10 >= 30 anti-squeeze floor.",
+            "rationale_zh": f"利用美股零换汇成本与最高 3倍流动性。今日双工策略目标配置 {us_alloc}（含 RSI_10 >= 30 防轧空保护）。",
+        },
+        "cad_pod": {
+            "role_en": "3x Native CAD Shield Anchor",
+            "role_zh": "3倍加元稳健护盾锚 (免换汇零损耗)",
+            "strategy_mode": "TOO_BUSY_LONG_ONLY",
+            "vehicles": "TQQQ.TO (+3x) / CASH.TO (High-Yield CAD)",
+            "target_long_pct": ca_l,
+            "target_short_pct": 0.0,
+            "target_cash_pct": ca_c,
+            "allocation_summary_en": ca_alloc,
+            "allocation_summary_zh": ca_alloc,
+            "rationale_en": f"Keeps CAD inside TFSA/RRSP with zero 1.5% FX conversion fee. Today Long-Only holds {ca_alloc}.",
+            "rationale_zh": f"加元资金留在原生 TSX/Cboe (TFSA/RRSP)，彻底规避 1.5% 换汇手续费。今日目标配置 {ca_alloc}。",
+        },
+        "blended_summary": {
+            "effective_bull_leverage": f"+{max_bull_lev:.2f}x",
+            "effective_bear_leverage": f"{max_bear_lev:.2f}x",
+            "today_effective_leverage": (
+                f"{today_net_lev:+.2f}x Net Short" if today_net_lev < 0
+                else (f"+{today_net_lev:.2f}x Net Long" if today_net_lev > 0 else "0.00x Capital Shield")
+            ),
+            "synergy_note_en": (
+                f"With USD ${usd_val:,.0f} + CAD ${cad_val:,.0f}, combined cross-border exposure is {today_net_lev:+.2f}x today: "
+                f"USD runs dual alpha ({us_alloc}) while CAD avoids FX drag ({ca_alloc})."
+            ),
+            "synergy_note_zh": (
+                f"按 USD ${usd_val:,.0f} + CAD ${cad_val:,.0f} 合并计算，今日跨市场实际净杠杆敞口为 {today_net_lev:+.2f}x："
+                f"美元账户执行高机动双向策略 ({us_alloc})，加元账户零换汇稳健防守 ({ca_alloc})。"
+            ),
+        },
+    }
+
+# ------------------------------------------------------------------
+# <$10K Whole-Share EOD Rebalance Ticket Solver & Regulatory Audits
+# ------------------------------------------------------------------

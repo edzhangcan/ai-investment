@@ -137,4 +137,7 @@ def test_tc_750_06_frontend_quant_first_ia_and_simplification_structure():
     assert 'defaultZoneFilter="SNIPER"' in eq_txt
 
     wl_txt = Path("frontend/src/components/WatchlistAlertsView.tsx").read_text(encoding="utf-8")
-    assert "Holdings 5-Day Catalyst & Risk Strip" in wl_txt
+    portfolio_txts = wl_txt + "\n" + "\n".join(
+        p.read_text(encoding="utf-8") for p in Path("frontend/src/components/portfolio").glob("*.ts*")
+    )
+    assert "Holdings 5-Day Catalyst & Risk Strip" in portfolio_txts

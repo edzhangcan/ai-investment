@@ -27,7 +27,7 @@ export const BilingualHoverCard: React.FC<BilingualHoverCardProps> = ({
   customEn,
   customZh,
   children,
-  isPlainTalk = false
+  isPlainTalk: _isPlainTalk = false
 }) => {
   const { language, t } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);

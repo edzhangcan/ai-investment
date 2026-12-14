@@ -1,6 +1,6 @@
 import React from 'react';
 import { DataProvenance } from '../types';
-import { CheckCircle2, Clock, AlertTriangle, ShieldAlert } from 'lucide-react';
+import { CheckCircle2, Clock, AlertTriangle } from 'lucide-react';
 
 interface ProvenanceBadgeProps {
   provenance?: DataProvenance | null;

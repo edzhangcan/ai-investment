@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Sparkles, HelpCircle, Star, X } from 'lucide-react';
+import { Search, Sparkles, Star, X } from 'lucide-react';
 
 interface CommandPaletteProps {
   isOpen: boolean;
