@@ -239,23 +239,18 @@ def test_portfolio_router_endpoints():
     assert res_k.status_code == 200
     assert res_k.json()["is_positive_edge"] is True
 
-    # Efficient Frontier endpoint
-    res_ef = client.post("/api/portfolio/efficient-frontier", json={
-        "symbols": ["SPY", "QQQ", "GLD", "TLT"],
-        "lookback_days": 756
-    })
-    assert res_ef.status_code == 200
-    assert len(res_ef.json()["frontier_points"]) > 0
+    # Efficient Frontier engine computation
+    ef_res = PortfolioEngine.compute_efficient_frontier(symbols=["SPY", "QQQ", "GLD", "TLT"], lookback_days=756)
+    assert len(ef_res["frontier_points"]) > 0
 
-    # Liability Stress endpoint
-    res_ls = client.post("/api/portfolio/liability-stress", json={
-        "total_capital": 100000.0,
-        "est_max_drawdown_pct": 20.0,
-        "monthly_living_expense": 3000.0,
-        "annual_passive_income": 9000.0
-    })
-    assert res_ls.status_code == 200
-    assert res_ls.json()["runway_months"] > 0
+    # Liability Stress engine computation
+    ls_res = PortfolioEngine.evaluate_liability_stress_test(
+        total_capital=100000.0,
+        est_max_drawdown_pct=20.0,
+        monthly_living_expense=3000.0,
+        annual_passive_income=9000.0,
+    )
+    assert ls_res["runway_months"] > 0
 
 # ==========================================
 # Phase 4 Tests: Discipline Engine (纪律原则), Trend Temperature & Decision Journal

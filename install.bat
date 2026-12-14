@@ -43,7 +43,7 @@ if not exist "backend\venv" (
 
 echo [*] Installing backend Python packages (FastAPI, SQLModel, Uvicorn)...
 call backend\venv\Scripts\pip install --upgrade pip >nul 2>&1
-call backend\venv\Scripts\pip install -r backend\requirements.txt
+call backend\venv\Scripts\pip install -r backend\requirements-dev.txt
 if %errorlevel% neq 0 (
     echo [X] Failed to install backend dependencies. Please check network connection.
     pause

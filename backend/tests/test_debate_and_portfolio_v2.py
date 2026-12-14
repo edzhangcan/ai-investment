@@ -138,32 +138,17 @@ def test_us07_debate_rest_endpoint_and_db_persistence():
         assert latest.falsification_price_level is not None
         assert latest.falsification_trigger_condition is not None
 
-def test_us07_debate_sse_stream_endpoint():
-    """Verify GET /api/debate/{symbol}/stream yields SSE text/event-stream chunks across stages."""
-    with client.stream("GET", "/api/debate/MSFT/stream?lang=en") as response:
-        assert response.status_code == 200
-        assert "text/event-stream" in response.headers.get("content-type", "")
-
-        lines = [line for line in response.iter_lines() if line.startswith("data:")]
-        assert len(lines) >= 3  # opening, rebuttal, complete stages
-
-        # First line is opening
-        import json
-        stage1 = json.loads(lines[0][len("data:"):])
-        assert stage1["stage"] == "opening"
-        assert "bull_argument" in stage1
-
-        # Second line is rebuttal
-        stage2 = json.loads(lines[1][len("data:"):])
-        assert stage2["stage"] == "rebuttal"
-        assert "bull_rebuttal" in stage2
-        assert "bear_rebuttal" in stage2
-
-        # Third line is complete
-        stage3 = json.loads(lines[2][len("data:"):])
-        assert stage3["stage"] == "complete"
-        assert "cio_verdict" in stage3
-        assert "falsification_price_level" in stage3
+def test_us07_debate_rest_endpoint():
+    """Verify POST /api/debate/{symbol} returns structured opening, rebuttal, and CIO verdict."""
+    response = client.post("/api/debate/MSFT?lang=en")
+    assert response.status_code == 200
+    data = response.json()
+    assert "bull_argument" in data
+    assert "bear_argument" in data
+    assert "bull_rebuttal" in data
+    assert "bear_rebuttal" in data
+    assert "cio_verdict" in data
+    assert "falsification_price_level" in data
 
 def test_pl716_debate_and_stock_force_refresh_ground_truth_verification():
     """Verify that force_refresh=true parameter bypasses cache and upgrades debate to verified filing ground truth."""

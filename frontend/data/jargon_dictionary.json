@@ -65,50 +65,6 @@
     "favor_explanation_en": "Higher discount is favorable (15%–30%+ below DCF Fair Value). A wider margin of safety minimizes downside capital loss while providing substantial upside potential.",
     "favor_explanation_zh": "折价幅度越大越有利（较内在价值折价 15%-30% 以上）：充裕的安全边际能够有效吸收宏观意外冲击，大幅降低永久性亏损风险，并在价值回归时提供显著超额收益。"
   },
-  "YieldCurveTransition": {
-    "term_en": "Yield Curve Transition (Late-Cycle Phase)",
-    "term_zh": "收益率曲线过渡 (经济晚期阶段)",
-    "definition_en": "Macroeconomic transition phase where long-term and short-term bond yield spreads invert or un-invert, signaling a shift from peak interest rate hikes toward an economic slowdown.",
-    "definition_zh": "长短期国债收益率利差发生倒挂或解挂的宏观阶段，标志着经济从央行加息顶峰向增速放缓转折。",
-    "analogy_en": "The engine temperature warning dashboard light blinking on a long highway road trip — signaling it's time to ease off the gas pedal and inspect the brakes before a slowdown.",
-    "analogy_zh": "就像长途自驾游时仪表盘发动机水温警报灯开始闪烁，提醒司机该踩刹车减速、检查车况，防范前方路段坑洼。",
-    "favor_direction": "stable",
-    "favor_explanation_en": "A normal upward-sloping yield curve is favorable for economic growth and bank lending. Deep inversion indicates late-cycle recession risks and warrants defensive posture.",
-    "favor_explanation_zh": "收益率曲线正常陡峭向上最有利（支持银行信贷扩张与实体投资）；若出现深度倒挂或倒挂后快速解挂，则提示经济进入晚期滞胀或衰退风险，需转向防守与高现金流标的。"
-  },
-  "YieldSpread": {
-    "term_en": "10Y-2Y Treasury Yield Spread",
-    "term_zh": "10年-2年期国债收益率利差 (收益率倒挂)",
-    "definition_en": "The interest rate difference between 10-year long-term benchmark bonds and 2-year short-term Treasury notes. Negative spread indicates yield curve inversion.",
-    "definition_zh": "基准 10 年期长期国债与 2 年期短期国债收益率的利差。负利差代表‘倒挂’，属于历史可靠的经济衰退前兆。",
-    "analogy_en": "Comparing a 10-year fixed mortgage interest rate against a 2-year short-term bank deposit rate. Normally long loans pay higher interest; when short rates pay higher, money is inverted.",
-    "analogy_zh": "对比 10 年期长期房贷利率与 2 年期短期存款利率。正常情况下借钱时间越长利息越高，如果存短期的利息比借长期的还高，说明市场资金‘颠倒错乱’。",
-    "favor_direction": "positive",
-    "favor_explanation_en": "Positive spread (> 0 bps) is favorable: Long-term yields exceed short-term rates, supporting healthy bank intermediation and sustainable macroeconomic growth.",
-    "favor_explanation_zh": "利差为正数（> 0%）最有利：长期收益率高于短期利率，商业银行存贷利差健康，实体经济信贷供给顺畅；负数倒挂则为宏观警报信号。"
-  },
-  "MDA": {
-    "term_en": "MD&A (Management Discussion & Analysis)",
-    "term_zh": "MD&A (管理层讨论与分析)",
-    "definition_en": "Section 7 of the SEC 10-K filing where corporate C-suite executives explain operating results, risk factors, liquidity, and future business guidance in plain narrative text.",
-    "definition_zh": "SEC 10-K 财报第 7 章节，由公司 CEO 与 CFO 等高管亲自撰写，详细说明经营成败原因、资金流动性与未来风险隐患。",
-    "analogy_en": "The company CEO's honest annual diary entry and report card explanation, detailing what went right, what went wrong, and potential storm clouds ahead.",
-    "analogy_zh": "公司 CEO 的年度自白书与体检问诊单，由高管亲笔交代这一年哪儿赚了钱、哪儿踩了坑以及后面有什么隐患。",
-    "favor_direction": "transparent",
-    "favor_explanation_en": "Consistent, transparent executive commentary without evasive disclaimer shifts is favorable. Subtle additions of supply-chain or demand warnings signal operational headwinds.",
-    "favor_explanation_zh": "前瞻表述稳定、坦诚透明且无避责免责声明突变最有利；若连续数年财报中新增‘利润率挤压’、‘宏观不确定性’等免责词汇，通常预示未来业绩承压。"
-  },
-  "ROIC": {
-    "term_en": "Return on Invested Capital (ROIC)",
-    "term_zh": "资本回报率 (ROIC / 造血效率)",
-    "definition_en": "Measures how efficiently a company allocates capital to generate net operating profit. ROIC above 15% indicates superior capital efficiency and moat strength.",
-    "definition_zh": "衡量公司将投入的资本转化为净营业利润的造血效率。ROIC > 15% 代表资金效率极高，护城河稳固。",
-    "analogy_en": "Getting $20 back in clear profit every single year for every $100 you invested into building a lemonade stand.",
-    "analogy_zh": "你每给奶茶店投入 100 块钱本金，店里每年能净赚回 20 块钱利润，造血回报率就是 20%。",
-    "favor_direction": "higher",
-    "favor_explanation_en": "Higher is favorable (> 15%+): Indicates high capital efficiency, strong pricing power, and durable economic moats that compound shareholder wealth.",
-    "favor_explanation_zh": "数值越高越有利（> 15% 为优秀）：表明企业每投入一元本金所产生的净营业利润极高，拥有强定价权与坚固护城河，能为股东持续创造超额复合回报。"
-  },
   "FCF": {
     "term_en": "Free Cash Flow (FCF)",
     "term_zh": "自由现金流 (口袋净现金)",
@@ -130,17 +86,6 @@
     "favor_direction": "lower_relative",
     "favor_explanation_en": "Lower relative to EPS growth is favorable (PEG < 1.5): Lower P/E means shorter payback period and reduced multiple compression risk; excessively high P/E requires near-perfect execution.",
     "favor_explanation_zh": "在保持业绩增速前提下，市盈率越低越有利（PEG < 1.5 极具性价比）：较低的 P/E 代表回本年限短、估值泡沫小；过高的 P/E 容易在业绩轻微放缓时遭遇‘杀估值’。"
-  },
-  "PS": {
-    "term_en": "Price-to-Sales Ratio (P/S)",
-    "term_zh": "市销率 (营收倍数)",
-    "definition_en": "Ratio of market capitalization to total annual revenue. Used for high-growth tech companies prior to net profitability.",
-    "definition_zh": "股价与每股营业收入的比值。常用于尚未盈利的高增长科技公司估值。",
-    "analogy_en": "Evaluating a busy new store based on its gross annual register sales before subtracting store operating expenses.",
-    "analogy_zh": "评估一家尚未赚钱但顾客盈门的店面时，按照它一年卖出多少总营业额来定出让身价。",
-    "favor_direction": "lower_relative",
-    "favor_explanation_en": "Lower relative to revenue growth rate is favorable: Reflects a reasonable price paid per dollar of gross sales, reducing risk if growth normalizes.",
-    "favor_explanation_zh": "与营收增速相比越低越有利：代表以合理的对价买入企业每单位的销售额，防范在行业增长降速时发生倍数塌陷。"
   },
   "DCF": {
     "term_en": "Discounted Cash Flow (DCF)",
@@ -185,28 +130,6 @@
     "favor_direction": "higher",
     "favor_explanation_en": "Higher is favorable (> 2.0:1): Indicates expected upside gains significantly outweigh maximum downside risk, tilting the probabilistic odds in your favor.",
     "favor_explanation_zh": "数值越高越有利（通常 > 2.0:1 为优）：表明潜在获利空间显著大于潜在下行风险，在数学期望与长期胜率上对投资者极为有利。"
-  },
-  "MacroCycle": {
-    "term_en": "Macro Economic Cycle Scanner",
-    "term_zh": "宏观经济周期扫描仪",
-    "definition_en": "Monitors GDP growth, CPI inflation, yield spreads, and central bank press releases to classify North American markets into Recovery, Overheat, Stagflation, or Recession.",
-    "definition_zh": "监测通胀、GDP、美联储/加拿大央行利率决议，将经济阶段划分为复苏、过热、滞胀、衰退。",
-    "analogy_en": "Like checking the weather forecast before dressing. You wear a raincoat during Stagflation and sunglasses during Recovery.",
-    "analogy_zh": "就像出门前看天气预报。滞胀期带雨伞（防守避险），复苏期穿轻便运动鞋（进攻成长）。",
-    "favor_direction": "context",
-    "favor_explanation_en": "Recovery and Early Expansion are favorable for growth/tech equities; Late Overheat & Stagflation favor energy, commodities, and low-beta cash flow leaders.",
-    "favor_explanation_zh": "复苏与早期扩张阶段最利好科技成长与高贝塔资产；过热与滞胀期则最利好能源、大宗商品、特许权及高现金流防守标的。"
-  },
-  "FedSentiment": {
-    "term_en": "Central Bank (Fed) NLP Sentiment",
-    "term_zh": "央行 (美联储/加央行) 情绪解码",
-    "definition_en": "NLP sentiment algorithm scoring hawkish (+ interest rate hikes) vs. dovish (- interest rate cuts) signals in press release transcripts.",
-    "definition_zh": "通过 NLP 自然语言算法深度解析央行新闻发布会措辞，判断央行倾向加息（鹰派）还是降息（鸽派）。",
-    "analogy_en": "Listening to the referee's strictness before a match to anticipate how aggressive the players can be.",
-    "analogy_zh": "就像裁判在上场前表明本场吹罚尺度。鹰派代表裁判管得严（紧缩资金），鸽派代表放宽吹罚（注入流动性）。",
-    "favor_direction": "dovish_easing",
-    "favor_explanation_en": "Dovish/accommodative sentiment is favorable for equity valuation expansion and liquidity; extreme hawkishness raises discount rates and capital costs.",
-    "favor_explanation_zh": "鸽派/宽松基调对股市估值中枢扩张最为有利；过度鹰派则会提高贴现率与资金成本，压制股票估值。"
   },
   "BullAgent": {
     "term_en": "Bull Agent (🐂)",
@@ -505,17 +428,6 @@
     "favor_explanation_en": "Eliminates the -82.9% bear-market crash risk of TQQQ and the -30% short-squeeze risk of SQQQ while earning risk-free yield.",
     "favor_explanation_zh": "既能完美规避 TQQQ 在熊市暴跌 80%+ 的毁灭性回撤，又能杜绝做空 SQQQ 被暴力轧空的风险，还能稳拿无风险利息。"
   },
-  "SMA250_Trend": {
-    "term_en": "250-Day Moving Average (250D SMA — 1-Year Bull/Bear Freeze Line)",
-    "term_zh": "250日简单移动平均线 (250D SMA — 一年期牛熊分界年线)",
-    "definition_en": "The average closing price of the Nasdaq-100 over the last 250 trading days (exactly 1 full calendar year). Historically, no major market crash has ever occurred while price stayed above the 250D SMA, and no major bull run happens below it.",
-    "definition_zh": "过去 250 个交易日（恰好完整一年）纳指收盘价的平均值，俗称‘年线’。历史上所有大牛市主升浪均发生在 250日线上方，而所有毁灭性股灾均发生在跌破 250日线之后。",
-    "analogy_en": "The 0°C / 32°F freeze line on a weather thermometer: above it is Summer (water flows, safe for growth); below it is Winter (black ice—switch to your T-Bill snow tires).",
-    "analogy_zh": "就像温度计上的 0°C 冰点线：冰点以上是万物生长的夏天（适合进攻做多）；冰点以下是路面结冰的寒冬（必须切入国债避险防滑）。",
-    "favor_direction": "price_above",
-    "favor_explanation_en": "Price > 250D SMA is the #1 green light for holding growth exposure. Price < 250D SMA warns of bear-market regime risk.",
-    "favor_explanation_zh": "指数位于 250日年线上方是做多的第一道安全绿灯；跌破 250日年线则拉响熊市防御警报。"
-  },
   "SMA50_Trend": {
     "term_en": "50-Day Moving Average (50D SMA — 2-Month Medium Trend Line)",
     "term_zh": "50日简单移动平均线 (50D SMA — 两个月中期趋势线)",
@@ -626,17 +538,6 @@
     "favor_explanation_en": "Boosted 2021–2026 5-Year Net CAGR from +21.34% to +29.02% by profiting during the 2022 bear market while keeping 20%–50% in SGOV T-Bill reserve.",
     "favor_explanation_zh": "在 2021–2026 包含2022大熊市的5年周期中，将净年化回报从 +21.34% 提升至 +29.02%，同时保留 20%–50% 国债底仓缓冲。"
   },
-  "CrossBorderBarbell": {
-    "term_en": "US USD 3x Attack + Canada CAD 2x Smooth Anchor Barbell",
-    "term_zh": "美股 USD 3倍多空进攻 + 加股 CAD 2倍稳健锚定跨国双账户哑铃",
-    "definition_en": "A cross-border two-account allocation architecture for investors holding both USD and CAD accounts: runs Aggressive Dual 3x (TQQQ + SQQQ + SGOV) in the US USD account for maximum bull & bear velocity, while running Long-Only 2x (HQU.TO + CASH.TO) in the Canadian CAD account to avoid illiquid HQD.TO spreads, eliminate 1.5% CAD/USD broker FX conversion fees, and cushion short squeezes.",
-    "definition_zh": "专为同时拥有美元 (USD) 与加元 (CAD) 账户的投资者设计的跨国双账户哑铃架构：在美元账户运行 3倍多空双工进攻 (TQQQ + SQQQ + SGOV) 捕捉牛熊双向爆发力；在加元账户运行 2倍纯多头防守 (HQU.TO + CASH.TO)，既避开加股 HQD.TO 流动性点差与 1.5% 换汇手续费陷阱，又能在熊市逼空反弹时充当稳健收益锚。",
-    "analogy_en": "A twin-engine hybrid powertrain: the USD account is the 3x twin-turbo V8 engine that attacks both uphill and downhill, while the CAD account is the smooth 2x electric cruiser that keeps the ride stable and never wastes fuel on currency conversion tolls.",
-    "analogy_zh": "就像双引擎混动系统的前后驱配比：美元账户是 3倍双涡轮进攻引擎（牛熊通吃），加元账户是 2倍平顺混动巡航锚（熊市稳拿高息且零换汇损耗），两套账户协同达到约 2.5x 黄金综合杠杆。",
-    "favor_direction": "cross_border_synergy",
-    "favor_explanation_en": "Delivers ~2.5x blended bull leverage and -1.2x to -1.5x buffered bear protection with $0 currency conversion drag across USD and CAD accounts.",
-    "favor_explanation_zh": "实现牛市约 +2.5倍综合进攻杠杆、熊市约 -1.2倍至 -1.5倍安全缓冲做空，且美加双币账户各自闭环运行、零换汇摩擦损耗。"
-  },
   "NQ_Futures": {
     "term_en": "NQ=F (Nasdaq-100 E-Mini Futures — Live Market Gauge)",
     "term_zh": "NQ=F (纳斯达克100 E-Mini 期货 — 24小时先行晴雨表)",
@@ -691,17 +592,6 @@
     "favor_direction": "regime_aligned",
     "favor_explanation_en": "Strictly defers to S3 when S3 is already active (zero double-stacking) and automatically blocks itself in cash if RVol_10 > 52%.",
     "favor_explanation_zh": "若 S3 已提前介入低吸则 S4 过渡桥自动让位（绝不重复叠加），若 10日波动率超标 > 52% 则被门禁直接拦截。"
-  },
-  "Flush_Signal": {
-    "term_en": "S4 Capitulation Flush Bounce (+50% Extreme Panic Contrarian Rule)",
-    "term_zh": "S4 极端恐慌清洗反抽 (Flush · +50% 极值左侧抄底规则)",
-    "definition_en": "Emergency contrarian rebound rule triggered ONLY during severe panic washouts when Wilder RSI(5) < 18.0, OR when RSI(10) < 24.5 with 5-day plunge ROC_5 <= -7% and Bollinger Z-Score <= -2.2σ. Allocates +50% growth ETF for sharp snapbacks and freezes bear shorts.",
-    "definition_zh": "仅在极端无差别抛售践踏日触发的超跌均值回归规则：当 5日 RSI < 18.0，或 10日 RSI < 24.5 且 5日暴跌 <= -7% 并跌穿布林带 -2.2σ 时启动，介入 +50% 仓位博弈暴力反弹并同步禁空。",
-    "analogy_en": "Catching a coiled spring right when panic sellers empty the entire building at once—everyone who wanted to sell has already sold.",
-    "analogy_zh": "就像整栋大楼的恐慌筹码在同一天全部踩踏甩卖完毕，卖盘枯竭瞬间弹簧压至极限后的猛烈回弹。",
-    "favor_direction": "extreme_oversold",
-    "favor_explanation_en": "Captures explosive V-shaped snapbacks while overriding short signals (S6/S7) so you never short right at the bottom.",
-    "favor_explanation_zh": "专门收割恐慌极值后的暴力修复阳线，并强制锁死反向做空（S6/S7），防止把空单开在地板上。"
   },
   "Golden_Death_Cross": {
     "term_en": "Golden Cross (50D > 250D) vs. Death Cross (50D <= 250D)",

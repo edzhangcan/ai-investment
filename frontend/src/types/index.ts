@@ -495,87 +495,6 @@ export interface KellyResult {
   is_positive_edge: boolean;
 }
 
-export interface CorrelationAlert {
-  pair: [string, string];
-  rho_3y: number;
-  rho_60d: number;
-  diff: number;
-  alert_en: string;
-  alert_zh: string;
-}
-
-export interface FrontierPoint {
-  return_pct: number;
-  volatility_pct: number;
-  sharpe_ratio: number;
-  weights: Record<string, number>;
-}
-
-export interface EfficientFrontierResponse {
-  symbols: string[];
-  correlation_matrix_3y: Record<string, Record<string, number>>;
-  correlation_matrix_60d: Record<string, Record<string, number>>;
-  correlation_decoupling_alerts: CorrelationAlert[];
-  frontier_points: FrontierPoint[];
-  max_sharpe_portfolio: FrontierPoint;
-  min_variance_portfolio: FrontierPoint;
-  equal_weight_portfolio: FrontierPoint;
-}
-
-export interface LiabilityStressResponse {
-  total_capital: number;
-  est_max_drawdown_pct: number;
-  max_drawdown_usd: number;
-  monthly_living_expense: number;
-  drawdown_months_of_living_expenses: number;
-  annual_passive_income: number;
-  passive_income_coverage_pct: number;
-  remaining_capital: number;
-  runway_months: number;
-  is_runway_secure: boolean;
-  verdict_en: string;
-  verdict_zh: string;
-}
-
-export interface PositionBreakdownItem {
-  symbol: string;
-  company_name: string;
-  market: string;
-  currency: string;
-  current_price: number;
-  target_weight_pct: number;
-  actual_weight_pct: number;
-  target_dollar_amount: number;
-  actual_allocated_amount: number;
-  executable_shares: number;
-  is_ca: boolean;
-  allocation_tier?: string;
-  action_status?: string;
-  batting_zone?: string;
-  readiness_status?: 'BUY_READY' | 'WAIT_PULLBACK' | 'LEFT_SIDE_AWAIT' | string;
-  execution_advice?: string;
-  ideal_buy_range_min?: number | null;
-  ideal_buy_range_max?: number | null;
-}
-
-export interface PortfolioCalculateResponse {
-  cash_balance: number;
-  currency: string;
-  base_currency?: 'USD' | 'CAD' | string;
-  active_macro_regime?: string;
-  risk_profile: string;
-  risk_profile_label: string;
-  equity_allocation_pct: number;
-  cash_buffer_pct: number;
-  max_per_stock_pct: number;
-  is_barbell?: boolean;
-  total_allocated_dollars: number;
-  residual_unallocated_cash: number;
-  strategy_summary: string;
-  position_breakdown: PositionBreakdownItem[];
-  provenance?: DataProvenance;
-}
-
 // Phase 3: Ergodicity Backtest
 export interface DrawdownEvent {
   peak_date: string;
@@ -600,87 +519,6 @@ export interface RebalanceComparison {
   rebalancing_bonus_bps: number;
   explanation_en: string;
   explanation_zh: string;
-}
-
-export interface BacktestResultData {
-  cagr_pct: number;
-  benchmark_cagr_pct: number;
-  alpha_cagr_pct: number;
-  sharpe_ratio: number;
-  sortino_ratio?: number;
-  benchmark_alpha?: number;
-  benchmark_beta?: number;
-  calmar_ratio: number;
-  robust_3y_calmar_ratio: number;
-  max_drawdown_pct: number;
-  win_rate_pct: number;
-  slippage_bps_applied?: number;
-  survivorship_bias_notice?: string;
-  total_return_pct: number;
-  benchmark_total_return_pct: number;
-  summary_note: string;
-  equity_curve: Array<{
-    year: string;
-    value: number;
-    benchmark_value: number;
-    portfolio_return_pct?: number;
-    benchmark_return_pct?: number;
-  }>;
-  annual_breakdown: Array<{
-    year: string;
-    portfolio_return_pct: number;
-    benchmark_return_pct: number;
-    alpha_pct: number;
-  }>;
-  underwater_curve: UnderwaterPoint[];
-  drawdown_events: DrawdownEvent[];
-  rebalancing_simulation: RebalanceComparison;
-  yearly_returns?: Record<string, number>;
-  yearly_risk_free_rates?: Record<string, number>;
-}
-
-// PL-705: Central Bank Speech Streaming Types
-export interface SpeechSegment {
-  index: number;
-  speaker: string;
-  text: string;
-  timestamp?: string;
-  hawkish_terms: string[];
-  dovish_terms: string[];
-  segment_sentiment: number;
-  cumulative_score: number;
-  stance: string;
-}
-
-export interface CentralBankSpeechMetadata {
-  id: string;
-  title: string;
-  central_bank: string;
-  country: 'US' | 'CA' | string;
-  speaker: string;
-  date: string;
-  baseline_score: number;
-  total_segments: number;
-  event_type: string;
-}
-
-export interface CentralBankSpeechStreamEvent {
-  event_type: 'init' | 'chunk' | 'complete' | 'error' | 'heartbeat';
-  metadata?: CentralBankSpeechMetadata;
-  segment?: SpeechSegment;
-  total_segments?: number;
-  progress_pct?: number;
-  final_score?: number;
-  baseline_score?: number;
-  stance_delta?: number;
-  final_stance?: string;
-  market_implications?: {
-    treasury_yields?: string;
-    equity_multiples?: string;
-    fx_impact?: string;
-    barbell_strategy?: string;
-  };
-  error?: string;
 }
 
 // PL-721: Three-Bucket Stock Lifecycle & Tiered Alert Types
@@ -901,14 +739,6 @@ export interface SecFilingsResponse {
   source_mode?: string;
   provenance?: DataProvenance;
   earnings_quality?: EarningsQuality;
-}
-
-export interface PortfolioCalculatePayload {
-  cash_balance: number;
-  risk_profile: string;
-  currency?: string;
-  lang?: string;
-  [key: string]: unknown;
 }
 
 export interface KellySizePayload {
@@ -1563,73 +1393,6 @@ export interface TooBusyRebalanceResponse {
   }>;
   action_summary_en: string;
   action_summary_zh: string;
-}
-
-export interface TooBusyDailyAdviceResponse {
-  as_of_date: string;
-  strategy_profile?: QuantStrategyProfile | null;
-  strategy_mode: TooBusyStrategyMode;
-  market: string;
-  risk_hardening?: TooBusyRiskHardeningInfo;
-  event_guardrail?: TooBusyEventGuardrailInfo;
-  vol_throttle?: TooBusyVolThrottleInfo;
-  profit_lock?: TooBusyProfitLockInfo;
-  daily_risk_warning?: TooBusyDailyRiskWarning;
-  mental_reset?: TooBusyMentalResetGuard;
-  action_signal:
-    | 'STRONG_BUY_RISK_ON'
-    | 'ACCUMULATE_DIP_OR_PIVOT'
-    | 'TRIM_TAKE_PROFIT'
-    | 'ROTATE_TO_CASH_SHIELD'
-    | 'HOLD_NO_ACTION'
-    | string;
-  signal_label_en: string;
-  signal_label_zh: string;
-  daily_advice_en: string;
-  daily_advice_zh: string;
-  regime_code: string;
-  regime_label_en: string;
-  regime_label_zh: string;
-  target_long_pct: number;
-  target_cash_pct: number;
-  target_short_pct: number;
-  long_etf: string;
-  cash_etf: string;
-  rebalance_required: boolean;
-  order_steps: TooBusyOrderStep[];
-  friction_warnings: Array<{
-    code: string;
-    severity: string;
-    message_en: string;
-    message_zh: string;
-  }>;
-  execution_clock: TooBusyExecutionClock;
-  total_equity: number;
-  pdt_status: string;
-  data_freshness?: TooBusyDataFreshness;
-  after_hours_futures?: {
-    symbol: string;
-    futures_price: number;
-    reference_close: number;
-    futures_change_pct: number;
-    implied_ndx_open: number;
-    implied_tqqq_gap_pct: number;
-    implied_sqqq_gap_pct: number;
-    tqqq_regular_close?: number | null;
-    tqqq_extended_price?: number | null;
-    tqqq_extended_change_pct?: number | null;
-    vix_live?: number | null;
-    vxn_live?: number | null;
-    posture_code?: string;
-    posture_badge_en?: string;
-    posture_badge_zh?: string;
-    rail_status_en?: string;
-    rail_status_zh?: string;
-    squeeze_warning_active: boolean;
-    warning_en: string;
-    warning_zh: string;
-  };
-  beginner_decision_guide?: TooBusyBeginnerDecisionGuide;
 }
 
 export interface TooBusyBacktestResponse {

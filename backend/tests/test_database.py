@@ -9,7 +9,7 @@ from sqlmodel.pool import StaticPool
 
 from backend.main import app
 from backend.database import get_session
-from backend.models.db_models import UserWatchlistDB, CompanyDB
+from backend.models.db_models import UserWatchlistDB
 
 # Setup isolated in-memory SQLite database for testing
 @pytest.fixture(name="session")

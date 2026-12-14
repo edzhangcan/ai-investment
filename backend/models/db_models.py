@@ -10,37 +10,6 @@ from datetime import datetime, timezone
 def get_utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
-class CompanyDB(SQLModel, table=True):
-    __tablename__ = "companies"
-    symbol: str = Field(primary_key=True, index=True)
-    company_name: str
-    market: str  # "US" or "CA"
-    currency: str  # "USD" or "CAD"
-    industry_sector: str = "Technology"
-    last_price: float = 0.0
-    updated_at: datetime = Field(default_factory=get_utc_now)
-
-class MacroSnapshotDB(SQLModel, table=True):
-    __tablename__ = "macro_snapshots"
-    id: Optional[int] = Field(default=None, primary_key=True)
-    cycle_stage: str
-    cycle_code: str
-    fed_tone: str
-    boc_tone: str
-    cpi_yoy: float
-    yield_spread: float
-    created_at: datetime = Field(default_factory=get_utc_now)
-
-class GuidanceShiftDB(SQLModel, table=True):
-    __tablename__ = "guidance_shifts"
-    id: Optional[int] = Field(default=None, primary_key=True)
-    symbol: str = Field(index=True)
-    year_pair: str
-    disclaimer: str
-    severity: str
-    source_mode: Optional[str] = Field(default="LIVE")
-    created_at: datetime = Field(default_factory=get_utc_now)
-
 class UserWatchlistDB(SQLModel, table=True):
     __tablename__ = "user_watchlists"
     id: Optional[int] = Field(default=None, primary_key=True)

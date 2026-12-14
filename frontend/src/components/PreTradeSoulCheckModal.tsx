@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useLanguage } from '../context/LanguageContext';
+import { saveDecisionJournalApi } from '../api/client';
 import {
   X,
   Compass,
@@ -57,24 +58,15 @@ export const PreTradeSoulCheckModal: React.FC<PreTradeSoulCheckModalProps> = ({
     setErrorMessage(null);
 
     try {
-      const res = await fetch(`http://${window.location.hostname || '127.0.0.1'}:8000/api/watchlist/decision-journal`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          symbol: symbol.toUpperCase(),
-          q1_urgent_fomo: q1Fomo,
-          q2_trend_temperature: q2Trend,
-          q3_crowd_consensus: q3Consensus.trim(),
-          q4_bayesian_prior_pct: q4Prior,
-          falsification_trigger: falsification.trim(),
-          decision_action: q1Fomo ? 'PASS_FOMO_BLOCKED' : 'BUY'
-        })
+      await saveDecisionJournalApi({
+        symbol: symbol.toUpperCase(),
+        q1_urgent_fomo: q1Fomo,
+        q2_trend_temperature: q2Trend,
+        q3_crowd_consensus: q3Consensus.trim(),
+        q4_bayesian_prior_pct: q4Prior,
+        falsification_trigger: falsification.trim(),
+        decision_action: q1Fomo ? 'PASS_FOMO_BLOCKED' : 'BUY',
       });
-
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.detail || 'Failed to save decision journal');
-      }
 
       if (onConfirmTrade) {
         onConfirmTrade();

@@ -22,7 +22,7 @@ def test_backtest_engine_single_stock():
     assert len(res["annual_breakdown"]) == 5
 
 def test_backtest_rest_endpoint():
-    response = client.get("/api/backtest/stock/AAPL?benchmark=SPY&lang=zh")
+    response = client.get("/api/stock/AAPL/backtest?benchmark=SPY&lang=zh")
     assert response.status_code == 200
     data = response.json()
 

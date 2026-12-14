@@ -4,9 +4,8 @@ import json
 import logging
 from datetime import datetime, timezone
 from typing import Dict, Any, Optional, List
-from google import genai
-from google.genai import types
 from backend.config import settings
+from backend.core.resilience import fetch_json_resilient
 
 logger = logging.getLogger(__name__)
 
@@ -113,9 +112,40 @@ class MultiAgentArena:
         return debate_result
 
     @classmethod
+    def _call_gemini_rest(cls, api_key: str, model: str, system_instruction: str, prompt: str) -> Dict[str, Any]:
+        """Pure-stdlib REST call to Gemini generateContent API routed through fetch_json_resilient."""
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        body = json.dumps(
+            {
+                "system_instruction": {"parts": [{"text": system_instruction}]},
+                "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+                "generationConfig": {
+                    "responseMimeType": "application/json",
+                    "temperature": 0.2,
+                },
+            }
+        ).encode("utf-8")
+        resp = fetch_json_resilient(
+            url,
+            host_key="gemini_api",
+            timeout=25.0,
+            retries=1,
+            extra_headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+            data=body,
+            method="POST",
+        )
+        if not isinstance(resp, dict):
+            raise RuntimeError(f"Gemini REST returned empty/invalid payload for {model}")
+        candidates = resp.get("candidates") or []
+        parts = (((candidates[0] if candidates else {}).get("content") or {}).get("parts") or [])
+        text = parts[0].get("text") if parts and isinstance(parts[0], dict) else None
+        if not text:
+            raise RuntimeError(f"Gemini REST missing candidate text for {model}")
+        return json.loads(text)
+
+    @classmethod
     def _run_gemini_llm_debate(cls, api_key: str, stock_data: Dict[str, Any], macro_data: Dict[str, Any], pricing_data: Dict[str, Any], fundamental_data: Dict[str, Any], lang: str = "en", country: str = "US") -> Dict[str, Any]:
-        """Calls Gemini API using google-genai SDK to generate adversarial debate, Round 2 rebuttals, and CIO verdict with regional macro parity and Mianji principles."""
-        client = genai.Client(api_key=api_key)
+        """Calls Gemini generateContent REST API to generate adversarial debate, Round 2 rebuttals, and CIO verdict."""
 
         lang_instruction = "Respond in English." if lang == "en" else ("Respond in Simplified Chinese." if lang == "zh" else "Respond in Simplified Chinese narrative with English financial terms in parentheses.")
 
@@ -209,28 +239,10 @@ class MultiAgentArena:
 
         model_name = "gemini-2.5-flash"
         try:
-            response = client.models.generate_content(
-                model=model_name,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    system_instruction=system_instruction,
-                    response_mime_type="application/json",
-                    temperature=0.2,
-                )
-            )
+            parsed = cls._call_gemini_rest(api_key, model_name, system_instruction, prompt)
         except Exception as err:
             logger.info(f"Model {model_name} failed ({err}), trying gemini-1.5-flash...")
-            response = client.models.generate_content(
-                model="gemini-1.5-flash",
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    system_instruction=system_instruction,
-                    response_mime_type="application/json",
-                    temperature=0.2,
-                )
-            )
-
-        parsed = json.loads(response.text)
+            parsed = cls._call_gemini_rest(api_key, "gemini-1.5-flash", system_instruction, prompt)
         parsed["symbol"] = stock_data["symbol"]
 
         price_val = float(stock_data.get("current_price", 0.0))
@@ -399,16 +411,16 @@ class MultiAgentArena:
 
         # PL-725.3: Consume trend_temperature and batting_zone directly from pricing_data (multi-horizon momentum guarded)
         trend_temp = str(
-            pricing_data.get("trend_temperature") or 
-            stock_data.get("trend_temperature") or 
+            pricing_data.get("trend_temperature") or
+            stock_data.get("trend_temperature") or
             ("WARM" if (is_above_200 and not pricing_data.get("is_recently_falling")) else "FLAT")
         ).upper()
         if trend_temp not in ["FREEZE", "FLAT", "WARM", "HOT"]:
             trend_temp = "WARM" if (is_above_200 and not pricing_data.get("is_recently_falling")) else "FLAT"
 
         hitting_zone = str(
-            pricing_data.get("batting_zone") or 
-            stock_data.get("batting_zone") or 
+            pricing_data.get("batting_zone") or
+            stock_data.get("batting_zone") or
             ("RIGHT_SIDE" if trend_temp in ["WARM", "HOT"] else "LEFT_SIDE_WATCH")
         ).upper()
         right_side_path = str(
@@ -555,7 +567,7 @@ class MultiAgentArena:
         tax_label_en = "🌲 Tree (FCF Compounder)" if taxonomy == "TREE" else ("🌾 Grain (Cyclical / Dividend Value)" if taxonomy == "GRAIN" else "🥬 Vegetable (Trend Only)")
 
         prior_confidence = 70 if (has_buy_bracket and price <= buy_max) else 45
-        
+
         # PL-730.1.2: Adaptive falsification floor (cost-basis-aware when purchased below 200D SMA)
         fifty_sma_val = float(pricing_data.get("fifty_day_sma") or price)
         adaptive = cls._resolve_adaptive_falsification(

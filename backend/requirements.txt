@@ -1,7 +1,7 @@
 # ==============================================================================
-# Prism Loop Backend Dependencies (Python 3.11+ — Zero-yfinance/pandas/numpy)
-# Pruned heavy/redundant libraries: python-dotenv (covered natively by pydantic-settings),
-# yfinance / pandas / numpy (replaced by pure-stdlib Yahoo v8/v10 direct clients).
+# Prism Loop Production Backend Dependencies (Python 3.11+)
+# Zero-yfinance/pandas/numpy/google-genai: stdlib REST + v8/v10 direct clients.
+# For test/dev tooling install backend/requirements-dev.txt.
 # For optional cloud scale-out (Redis + PostgreSQL), see backend/requirements-cloud.txt.
 # ==============================================================================
 
@@ -15,11 +15,3 @@ pydantic-settings>=2.2.0
 
 # 2. Database & ORM Layer (SQLite WAL + SQLAlchemy/SQLModel)
 sqlmodel>=0.0.16
-
-# 3. Multi-Agent LLM Debate Arena (Gemini SDK)
-google-genai>=0.1.1
-
-# 4. Automated Testing & ASGI TestClient (httpx & anyio required by Starlette TestClient)
-pytest>=8.1.0
-httpx>=0.27.0
-anyio>=4.0.0

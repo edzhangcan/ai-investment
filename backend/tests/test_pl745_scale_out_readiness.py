@@ -18,7 +18,6 @@ from zoneinfo import ZoneInfo
 
 from fastapi.testclient import TestClient
 
-from backend.core.event_bus import InMemoryEventBus, RedisPubSubEventBus
 from backend.core.redis_cache import RedisTTLCache
 from backend.core.resilience import BoundedTTLCache, create_ttl_cache, get_circuit_breaker
 from backend.database import _normalize_column_ddl, build_db_engine, ensure_schema_migrations
@@ -197,64 +196,6 @@ def test_create_ttl_cache_memory_and_redis_single_flight_and_fallback():
     rcache.set("k2", {"offline": True}, ttl=30.0)
     assert rcache.get("k2") == {"offline": True}
     assert rcache.fallback_ops >= 2
-
-
-def test_event_bus_memory_and_redis_pubsub_and_sse_route():
-    async def _run_mem():
-        bus = InMemoryEventBus()
-        received: List[Dict[str, Any]] = []
-
-        async def _consumer():
-            async for evt in bus.subscribe(["alerts"]):
-                received.append(evt)
-                break
-
-        task = asyncio.create_task(_consumer())
-        await asyncio.sleep(0.02)
-        delivered = await bus.publish("alerts", {"symbol": "NVDA", "price": 150.0})
-        assert delivered == 1
-        await task
-        assert received[0]["payload"]["symbol"] == "NVDA"
-
-    asyncio.run(_run_mem())
-
-    async def _run_redis_bus():
-        fake_r = _FakeRedis()
-        bus = RedisPubSubEventBus(redis_client=fake_r)
-        await bus.publish("market", {"phase": "PRE_MARKET"})
-        items: List[Dict[str, Any]] = []
-        async for evt in bus.subscribe(["market"]):
-            items.append(evt)
-            break
-        assert items[0]["payload"]["phase"] == "PRE_MARKET"
-
-    asyncio.run(_run_redis_bus())
-
-    # Verify /api/events/stream SSE endpoint emits connected frame + published event
-    async def _run_sse():
-        import httpx
-        from backend.core.event_bus import get_event_bus
-
-        bus = get_event_bus()
-        transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as ac:
-            async def _pub():
-                await asyncio.sleep(0.05)
-                await bus.publish("alerts", {"symbol": "AAPL", "status": "BUY"})
-
-            pub_task = asyncio.create_task(_pub())
-            lines: List[str] = []
-            async with ac.stream("GET", "/api/events/stream?channels=alerts&max_events=1") as resp:
-                assert resp.status_code == 200
-                async for line in resp.aiter_lines():
-                    if line.startswith("data: "):
-                        lines.append(line)
-            await pub_task
-            assert len(lines) == 2
-            assert '"connected"' in lines[0]
-            assert '"AAPL"' in lines[1]
-
-    asyncio.run(_run_sse())
 
 
 def test_dual_dialect_db_engine_migrations_and_sanitized_diagnostics(tmp_path, monkeypatch):

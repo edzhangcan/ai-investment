@@ -2,18 +2,8 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { RefreshCw, Activity, ShieldAlert, TrendingUp } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { fetchMacroQuantRegimeApi } from '../api/client';
-import { MacroData, MacroQuantRegimeResponse, PolicyNewsItem, SupportingFact } from '../types';
+import { MacroQuantRegimeResponse } from '../types';
 import { BilingualHoverCard } from './BilingualHoverCard';
-
-export interface MacroDashboardProps {
-  macroData?: MacroData;
-  policyNews?: PolicyNewsItem[];
-  supportingFacts?: SupportingFact[];
-  credibleSources?: (string | { name: string; domain?: string; type?: string })[];
-  selectedCountry?: 'US' | 'CA';
-  onSelectCountry?: (country: 'US' | 'CA') => void;
-  onRefreshMacro?: (country?: 'US' | 'CA') => Promise<void>;
-}
 
 const SIGNAL_BADGE: Record<string, string> = {
   ON: 'prism-badge-positive',
@@ -27,7 +17,7 @@ const SIGNAL_BADGE: Record<string, string> = {
  *  2. 5-Asset Cross-Asset Trend Matrix (^NDX, GLD, CBIL.TO/SGOV, TLT, CAD=X)
  *  3. Volatility Term Structure (^VXN/^VIX/^VIX3M) & Credit (HYG) Stress Monitor
  */
-export const MacroDashboard: React.FC<MacroDashboardProps> = () => {
+export const MacroDashboard: React.FC = () => {
   const { language } = useLanguage();
   const isZh = language === 'zh';
 
