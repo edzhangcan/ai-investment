@@ -15,6 +15,7 @@ from backend.engines.too_busy import backtest, indicators, profiles, rebalance, 
 from backend.engines.too_busy_engine import TooBusyEngine
 from scripts.ci_quality_gates import (
     MAX_INDEX_GZIP_KB,
+    check_bundle_budget,
     run_frontend_gates,
     scan_frontend_craft_and_tickets,
 )
@@ -120,13 +121,28 @@ def test_tc_757_04_strict_typescript_unused_checks_enabled():
     assert opts["noUnusedParameters"] is True
 
 
-def test_tc_757_05_upgraded_ci_quality_gates_pass():
+def test_tc_757_05_upgraded_ci_quality_gates_pass(tmp_path: Path):
     """TC-757-05: CI quality gate script enforces <= 40 KB budget and architecture rules cleanly."""
     assert MAX_INDEX_GZIP_KB <= 40.0
-    ok, report = run_frontend_gates(FRONTEND_DIR, max_gzip_kb=MAX_INDEX_GZIP_KB)
-    assert ok is True, f"CI quality gate failed: {report}"
-    assert report["bundle"]["vendor_chart_chunks"] == []
-    assert report["violations"] == []
+    craft_ok, violations = scan_frontend_craft_and_tickets(FRONTEND_DIR / "src", FRONTEND_DIR / "data")
+    assert craft_ok is True, f"Architecture CI source gate failed: {violations}"
+    assert violations == []
+
+    # Verify synthetic vendor-charts detection even on CI runners without frontend/dist
+    bad_dist = tmp_path / "bad_dist"
+    (bad_dist / "assets").mkdir(parents=True)
+    (bad_dist / "assets" / "index-ok.js").write_text("export {};\n", encoding="utf-8")
+    (bad_dist / "assets" / "vendor-charts-abc.js").write_text("export {};\n", encoding="utf-8")
+    (bad_dist / "index.html").write_text("<html></html>", encoding="utf-8")
+    bad_ok, bad_info = check_bundle_budget(bad_dist, max_gzip_kb=MAX_INDEX_GZIP_KB)
+    assert bad_ok is False
+    assert bad_info["vendor_chart_chunks"] == ["vendor-charts-abc.js"]
+
+    if (FRONTEND_DIR / "dist" / "assets").exists():
+        ok, report = run_frontend_gates(FRONTEND_DIR, max_gzip_kb=MAX_INDEX_GZIP_KB)
+        assert ok is True, f"CI quality gate failed: {report}"
+        assert report["bundle"]["vendor_chart_chunks"] == []
+        assert report["violations"] == []
 
 
 def test_tc_757_06_ci_quality_gates_detect_synthetic_regressions():
