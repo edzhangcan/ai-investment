@@ -102,7 +102,6 @@ def ensure_schema_migrations(target_engine: Optional[Any] = None) -> None:
         ("debate_transcripts", "falsification_price_level", "REAL"),
         ("debate_transcripts", "falsification_trigger_condition", "TEXT"),
         ("debate_transcripts", "source_mode", "TEXT DEFAULT 'LIVE'"),
-        ("guidance_shifts", "source_mode", "TEXT DEFAULT 'LIVE'"),
         ("push_alert_configs", "enable_buy_alerts", "INTEGER DEFAULT 1"),
         ("push_alert_configs", "enable_exit_alerts", "INTEGER DEFAULT 1"),
         ("push_alert_configs", "enable_eod_kanban_alerts", "INTEGER DEFAULT 1"),

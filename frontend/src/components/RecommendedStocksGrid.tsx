@@ -10,8 +10,6 @@ import { useLanguage } from '../context/LanguageContext';
 import { Sparkles, Award, Coins, Compass, Star, ChevronLeft, ChevronRight, RefreshCw, ArrowLeft, Filter, ShieldCheck, TrendingUp } from 'lucide-react';
 import { formatStatusTag } from '../utils/formatters';
 
-export { formatStatusTag };
-
 interface RecommendedStocksGridProps {
   recommendations: CategorizedRecommendationsPayload | StockRecommendation[];
   onSelectStock: (symbol: string) => void;

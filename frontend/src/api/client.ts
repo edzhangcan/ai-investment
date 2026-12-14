@@ -1,6 +1,5 @@
 import {
   StockAnalysisResponse,
-  MacroData,
   MacroDashboardResponse,
   MacroQuantRegimeResponse,
   TradeExecutionLogItem,
@@ -11,11 +10,8 @@ import {
   RefreshRecommendationsResponse,
   SecFilingsResponse,
   DebateData,
-  PortfolioCalculatePayload,
-  PortfolioCalculateResponse,
   KellySizePayload,
   KellyResult,
-  CentralBankSpeechMetadata,
   StockBucket,
   StockTrackingItem,
   SetBucketPayload,
@@ -30,10 +26,8 @@ import {
   ResetValuationSettingsResponse,
   PriceAlertHistoryItem,
   TooBusyRegimeResponse,
-  TooBusyCrossBorderDuet,
   TooBusyRebalancePayload,
   TooBusyRebalanceResponse,
-  TooBusyDailyAdviceResponse,
   TooBusyBacktestResponse,
   TooBusyStrategyMode,
   TooBusyVolThrottleMode,
@@ -42,15 +36,24 @@ import {
   PreMarketScorecardResponse,
 } from '../types';
 
-export const getApiBaseUrl = () => {
+export const getApiBaseUrl = (): string => {
+  const env = (import.meta as unknown as { env?: Record<string, string | boolean | undefined> }).env;
+  const configured = env?.VITE_API_BASE_URL;
+  if (typeof configured === 'string' && configured.trim().length > 0) {
+    return configured.replace(/\/+$/, '');
+  }
   if (typeof window !== 'undefined' && window.location && window.location.hostname) {
-    const host = window.location.hostname || '127.0.0.1';
-    return `http://${host}:8000`;
+    const isDev = Boolean(env?.DEV);
+    if (isDev) {
+      const host = window.location.hostname || '127.0.0.1';
+      return `http://${host}:8000`;
+    }
+    return '';
   }
   return 'http://127.0.0.1:8000';
 };
 
-export async function requestJson<T>(
+async function requestJson<T>(
   url: string,
   init?: RequestInit,
   fallbackErrorMsg: string = 'API request failed'
@@ -78,15 +81,6 @@ function jsonPostInit(body: unknown, signal?: AbortSignal): RequestInit {
     body: JSON.stringify(body),
     signal,
   };
-}
-
-export async function fetchMacroAnalysis(
-  lang: string = 'en',
-  country: string = 'US',
-  signal?: AbortSignal
-): Promise<MacroData> {
-  const url = `${getApiBaseUrl()}/api/macro?lang=${lang}&country=${country.toUpperCase()}`;
-  return requestJson<MacroData>(url, { signal }, 'Macro API failed');
 }
 
 export async function fetchMacroQuantRegimeApi(
@@ -154,18 +148,6 @@ export async function runDebateApi(
   const normalizedSymbol = symbol.trim().toUpperCase();
   const url = `${getApiBaseUrl()}/api/debate/${normalizedSymbol}?lang=${lang}&force_refresh=${forceRefresh}`;
   return requestJson<DebateData>(url, { method: 'POST', signal }, 'Debate API failed');
-}
-
-export async function calculatePortfolioAllocation(
-  payload: PortfolioCalculatePayload,
-  signal?: AbortSignal
-): Promise<PortfolioCalculateResponse> {
-  const url = `${getApiBaseUrl()}/api/portfolio/calculate`;
-  return requestJson<PortfolioCalculateResponse>(
-    url,
-    jsonPostInit(payload, signal),
-    'Portfolio calculate failed'
-  );
 }
 
 export async function calculateKellySizeApi(
@@ -305,25 +287,6 @@ export async function testDiscordWebhook(
   );
 }
 
-export async function dispatchMultiTypeDiscordAlert(
-  discordWebhookUrl: string,
-  alertType: string,
-  lang: string = 'en',
-  market: string = 'US',
-  isTest: boolean = false,
-  signal?: AbortSignal
-): Promise<DiscordAlertDispatchResponse> {
-  const url = `${getApiBaseUrl()}/api/push-alerts/dispatch`;
-  return requestJson<DiscordAlertDispatchResponse>(
-    url,
-    jsonPostInit(
-      { discord_webhook_url: discordWebhookUrl, alert_type: alertType, lang, market, is_test: isTest },
-      signal
-    ),
-    'Dispatch alert failed'
-  );
-}
-
 export async function testBundledBuyAlert(
   discordWebhookUrl: string,
   lang: string = 'en',
@@ -424,19 +387,6 @@ export async function triggerPriceAlertCheckApi(
   return requestJson<ApiStatusResponse>(url, { method: 'POST', signal }, 'Trigger price alert check failed');
 }
 
-export async function fetchCentralBankSpeeches(
-  country?: 'US' | 'CA',
-  signal?: AbortSignal
-): Promise<CentralBankSpeechMetadata[]> {
-  const query = country ? `?country=${country}` : '';
-  const url = `${getApiBaseUrl()}/api/macro/speeches${query}`;
-  return requestJson<CentralBankSpeechMetadata[]>(url, { signal }, 'Fetch speeches failed');
-}
-
-export function getSpeechStreamUrl(speechId: string, speed: number = 1.0, lang: string = 'en'): string {
-  return `${getApiBaseUrl()}/api/macro/speech/${speechId}/stream?speed=${speed}&lang=${lang}`;
-}
-
 export async function fetchPortfolioNewsAnalysis(
   market: 'ALL' | 'US' | 'CA' = 'ALL',
   forceRefresh: boolean = false,
@@ -464,29 +414,6 @@ export async function fetchTooBusyRegimeApi(
   const profParam = strategyProfile ? `&strategy_profile=${encodeURIComponent(strategyProfile)}` : '';
   const url = `${getApiBaseUrl()}/api/too-busy/regime?strategy_mode=${strategyMode}&vol_throttle_mode=${volThrottleMode}&profit_lock_mode=${profitLockMode}&event_guardrail_enabled=${eventGuardrailEnabled}&market=${market}&lang=${lang}&force_refresh=${forceRefresh}${profParam}`;
   return requestJson<TooBusyRegimeResponse>(url, { signal, cache: 'no-store' }, 'Fetch Too Busy regime failed');
-}
-
-export async function fetchTooBusyCrossBorderDuetApi(
-  usdCapital: number = 4000,
-  cadCapital: number = 4000,
-  lang: string = 'en',
-  forceRefresh: boolean = false,
-  signal?: AbortSignal
-): Promise<TooBusyCrossBorderDuet> {
-  const url = `${getApiBaseUrl()}/api/too-busy/cross-border-duet?usd_capital=${usdCapital}&cad_capital=${cadCapital}&lang=${lang}&force_refresh=${forceRefresh}`;
-  return requestJson<TooBusyCrossBorderDuet>(url, { signal, cache: 'no-store' }, 'Fetch Cross-Border Duet failed');
-}
-
-export async function fetchTooBusyDailyAdviceApi(
-  payload: TooBusyRebalancePayload,
-  signal?: AbortSignal
-): Promise<TooBusyDailyAdviceResponse> {
-  const url = `${getApiBaseUrl()}/api/too-busy/daily-advice`;
-  return requestJson<TooBusyDailyAdviceResponse>(
-    url,
-    { ...jsonPostInit(payload, signal), cache: 'no-store' },
-    'Fetch Too Busy daily advice failed'
-  );
 }
 
 export async function calculateTooBusyTicketApi(
@@ -694,4 +621,44 @@ export async function scoreStockPickScorecardApi(
     { ...jsonPostInit({}, signal), cache: 'no-store' },
     'Score forward stock picks failed'
   );
+}
+
+export async function fetchStockBacktestApi<T = unknown>(
+  symbol: string,
+  benchmark: string = 'SPY',
+  lang: string = 'en',
+  signal?: AbortSignal
+): Promise<T> {
+  const clean = encodeURIComponent(symbol.trim().toUpperCase());
+  const url = `${getApiBaseUrl()}/api/stock/${clean}/backtest?benchmark=${encodeURIComponent(benchmark)}&lang=${lang}`;
+  return requestJson<T>(url, { signal }, 'Fetch stock backtest failed');
+}
+
+export async function notifyFalsificationApi(
+  payload: {
+    symbol: string;
+    company_name: string;
+    current_price: number;
+    bottom_threshold: number;
+  },
+  signal?: AbortSignal
+): Promise<{ status?: string }> {
+  const url = `${getApiBaseUrl()}/api/alerts/notify-falsification`;
+  return requestJson<{ status?: string }>(url, jsonPostInit(payload, signal), 'Notify falsification failed');
+}
+
+export async function saveDecisionJournalApi(
+  payload: {
+    symbol: string;
+    q1_urgent_fomo: boolean;
+    q2_trend_temperature: string;
+    q3_crowd_consensus: string;
+    q4_bayesian_prior_pct: number;
+    falsification_trigger: string;
+    decision_action: string;
+  },
+  signal?: AbortSignal
+): Promise<Record<string, unknown>> {
+  const url = `${getApiBaseUrl()}/api/watchlist/decision-journal`;
+  return requestJson<Record<string, unknown>>(url, jsonPostInit(payload, signal), 'Save decision journal failed');
 }

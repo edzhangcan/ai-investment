@@ -21,13 +21,6 @@ class Settings(BaseSettings):
 
     # API Keys & Third-Party Services
     GEMINI_API_KEY: str = ""
-    OPENAI_API_KEY: str = ""
-    FRED_API_KEY: str = ""
-
-    # Defaults & Cache Settings
-    DEFAULT_CACHE_TTL_SECONDS: int = 300  # 5 minutes
-    DEFAULT_WACC: float = 0.08  # 8% Discount rate for DCF
-    DEFAULT_TERMINAL_GROWTH: float = 0.03  # 3% Terminal growth
 
     # Scale-Out Phase 2: Cache & Event Bus Backend (PL-745.2)
     CACHE_BACKEND: str = "memory"  # "memory" | "redis"

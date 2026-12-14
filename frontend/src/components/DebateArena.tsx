@@ -5,7 +5,7 @@ import { ShieldAlert, Award, ArrowUpRight, Scale, Share2, AlertTriangle, BellRin
 import { ShareVerdictModal } from './ShareVerdictModal';
 import { StockData, PricingData, DebateData } from '../types';
 import { ProvenanceBadge } from './ProvenanceBadge';
-import { addWatchlistApi, runDebateApi, fetchStockBucketStatusApi } from '../api/client';
+import { addWatchlistApi, runDebateApi, fetchStockBucketStatusApi, notifyFalsificationApi } from '../api/client';
 
 interface DebateArenaProps {
   debateData: DebateData | any;
@@ -113,19 +113,13 @@ export const DebateArena: React.FC<DebateArenaProps> = ({ debateData, stock, pri
     if (!sym) return;
     setIsNotifyingFalsification(true);
     try {
-      const res = await fetch(`http://${window.location.hostname || '127.0.0.1'}:8000/api/alerts/notify-falsification`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          symbol: sym,
-          company_name: stock?.company_name || sym,
-          current_price: currPrice,
-          bottom_threshold: bottomThreshold
-        })
+      await notifyFalsificationApi({
+        symbol: sym,
+        company_name: stock?.company_name || sym,
+        current_price: currPrice,
+        bottom_threshold: bottomThreshold,
       });
-      if (res.ok) {
-        setFalsificationSent(true);
-      }
+      setFalsificationSent(true);
     } catch (err) {
       console.error('Failed to dispatch falsification alert:', err);
     } finally {

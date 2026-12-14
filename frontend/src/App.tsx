@@ -3,16 +3,13 @@ import {
   LayoutDashboard,
   LineChart,
   Search,
-  Command,
   Menu,
   Clock,
   Sunrise,
   Briefcase
 } from 'lucide-react';
 import { MacroDashboard } from './components/MacroDashboard';
-import { MacroScannerBar } from './components/MacroScannerBar';
 import { NotificationCenter } from './components/NotificationCenter';
-import { StartupLoadingOverlay } from './components/StartupLoadingOverlay';
 import { LanguageSelector } from './components/LanguageSelector';
 import { ThemeToggle } from './components/ThemeToggle';
 import { PrismLoopLogo } from './components/PrismLoopLogo';
@@ -25,7 +22,7 @@ import {
   deleteWatchlistApi,
   setStockBucketApi,
 } from './api/client';
-import { MacroDashboardResponse, QuantStrategyProfile, StockAnalysisResponse, StockBucket, StockTrackingItem } from './types';
+import { MacroDashboardResponse, QuantStrategyProfile, StockAnalysisResponse, StockTrackingItem } from './types';
 import { QUANT_STRATEGY_STORAGE_KEY } from './components/QuantStrategySwitcher';
 
 // Code Splitting & Lazy-Loaded Modals / Viewers
@@ -321,9 +318,6 @@ export const App: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-canvas text-content-primary font-sans p-4 md:p-8 selection:bg-brand selection:text-white transition-colors duration-150">
-      {/* Startup Loading Overlay */}
-      <StartupLoadingOverlay isLoading={false} />
-
       <div className="max-w-6xl mx-auto relative z-10">
         
         {/* Main Editorial Masthead & Single-Accent Navigation */}
@@ -546,15 +540,7 @@ export const App: React.FC = () => {
         )}
 
         {/* TAB 5: MACRO REGIME (SIMPLIFIED 1-SCREEN CROSS-ASSET & LEVERAGE DRAG RADAR) */}
-        {activeTab === 'macro' && (
-          <MacroDashboard
-            selectedCountry={macroCountry}
-            onSelectCountry={(country) => setMacroCountry(country)}
-            onRefreshMacro={async (country) => {
-              await loadDashboard(country || macroCountry, true);
-            }}
-          />
-        )}
+        {activeTab === 'macro' && <MacroDashboard />}
 
         {/* FULL-PAGE WORKSPACE 2: BEGINNER POSITION SIZING & RISK PLANNER */}
         {activeTab === 'sizing' && (

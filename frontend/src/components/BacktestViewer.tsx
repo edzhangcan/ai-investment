@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../context/LanguageContext';
+import { fetchStockBacktestApi } from '../api/client';
 import { BilingualHoverCard } from './BilingualHoverCard';
 import {
   LineChart as ChartIcon,
@@ -85,11 +86,8 @@ export const BacktestViewer: React.FC<BacktestViewerProps> = ({ symbol }) => {
     const fetchBacktest = async () => {
       setLoading(true);
       try {
-        const res = await fetch(`http://${window.location.hostname || '127.0.0.1'}:8000/api/stock/${symbol}/backtest?benchmark=${benchmark}&lang=${language}`);
-        if (res.ok) {
-          const json = await res.json();
-          setData(json);
-        }
+        const json = await fetchStockBacktestApi<BacktestResponsePayload>(symbol, benchmark, language);
+        setData(json);
       } catch (e) {
         console.warn("Backtest fetch error:", e);
       } finally {

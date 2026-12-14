@@ -29,16 +29,6 @@ class KellySizeRequest(BaseModel):
     same_sector_count: int = Field(0, ge=0, description="Count of existing positions in the same sector for correlation penalty")
     is_fallback_data: bool = Field(False, description="Flag indicating if the underlying input data is heuristic fallback")
 
-class EfficientFrontierRequest(BaseModel):
-    symbols: Optional[List[str]] = Field(default=None, description="List of asset symbols (defaults to core asset mix)")
-    lookback_days: int = Field(756, ge=60, le=2520, description="Lookback window in trading days")
-
-class LiabilityStressRequest(BaseModel):
-    total_capital: float = Field(100000.0, gt=0, description="Total portfolio capital")
-    est_max_drawdown_pct: float = Field(25.0, ge=0.0, le=99.0, description="Estimated max drawdown percentage")
-    monthly_living_expense: float = Field(4000.0, gt=0, description="Monthly household living expense")
-    annual_passive_income: float = Field(12000.0, ge=0, description="Annual steady passive dividend/interest income")
-
 @router.post("/calculate")
 def calculate_portfolio(req: PortfolioCalculateRequest):
     """
@@ -73,28 +63,4 @@ def calculate_kelly_size(req: KellySizeRequest):
         conviction_score=req.conviction_score,
         same_sector_count=req.same_sector_count,
         is_fallback_data=req.is_fallback_data
-    )
-
-@router.post("/efficient-frontier")
-def compute_efficient_frontier(req: EfficientFrontierRequest):
-    """
-    Computes 3Y covariance matrix, 60D rolling correlation matrix,
-    correlation decoupling alerts, and 400 Monte Carlo Efficient Frontier portfolios.
-    """
-    return PortfolioEngine.compute_efficient_frontier(
-        symbols=req.symbols,
-        lookback_days=req.lookback_days
-    )
-
-@router.post("/liability-stress")
-@router.post("/liability-stress-test")
-def evaluate_liability_stress(req: LiabilityStressRequest):
-    """
-    Evaluates investor liability-side runway and cash flow coverage against portfolio drawdowns.
-    """
-    return PortfolioEngine.evaluate_liability_stress_test(
-        total_capital=req.total_capital,
-        est_max_drawdown_pct=req.est_max_drawdown_pct,
-        monthly_living_expense=req.monthly_living_expense,
-        annual_passive_income=req.annual_passive_income
     )

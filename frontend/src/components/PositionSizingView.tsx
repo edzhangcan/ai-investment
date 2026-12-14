@@ -16,7 +16,7 @@ import {
   fetchWatchlistApi,
   fetchStockAnalysis,
   setStockBucketApi,
-  getApiBaseUrl,
+  calculateKellySizeApi,
 } from '../api/client';
 import { StockTrackingItem, KellyResult } from '../types';
 import { BuyInHoldingModal } from './BuyInHoldingModal';
@@ -188,18 +188,13 @@ export const PositionSizingView: React.FC<PositionSizingViewProps> = ({
   // Lazy optional Quarter-Kelly reference (only fetched if disclosed)
   useEffect(() => {
     if (!kellyOpen || !sizing.valid) return;
-    fetch(`${getApiBaseUrl()}/api/portfolio/kelly-size`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        win_prob: 0.55,
-        upside_pct: Math.max(1, sizing.upsideDistPct || 20),
-        stop_loss_pct: Math.max(0.5, sizing.stopDistPct || 8),
-        kelly_fraction: 0.25,
-        max_cap_pct: maxPositionCapPct,
-      }),
+    calculateKellySizeApi({
+      win_prob: 0.55,
+      upside_pct: Math.max(1, sizing.upsideDistPct || 20),
+      stop_loss_pct: Math.max(0.5, sizing.stopDistPct || 8),
+      kelly_fraction: 0.25,
+      max_cap_pct: maxPositionCapPct,
     })
-      .then((r) => (r.ok ? r.json() : null))
       .then((d) => setKellyData(d))
       .catch(() => {});
   }, [kellyOpen, sizing.valid, sizing.upsideDistPct, sizing.stopDistPct, maxPositionCapPct]);

@@ -243,6 +243,8 @@ def fetch_json_resilient(
     cache_key: Optional[str] = None,
     ttl: Optional[float] = None,
     force_refresh: bool = False,
+    data: Optional[bytes] = None,
+    method: Optional[str] = None,
 ) -> Optional[Any]:
     """
     Unified resilient JSON fetcher with:
@@ -267,7 +269,7 @@ def fetch_json_resilient(
         attempts = max(1, retries + 1)
         for attempt in range(attempts):
             try:
-                req = urllib.request.Request(url, headers=headers)
+                req = urllib.request.Request(url, data=data, headers=headers, method=method)
                 with urllib.request.urlopen(req, timeout=timeout) as resp:
                     payload = json.loads(resp.read().decode("utf-8"))
                 breaker.record_success()

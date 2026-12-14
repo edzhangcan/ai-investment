@@ -108,7 +108,7 @@ def test_tc_750_04_vol_term_structure_and_credit_stress_classification():
 
 
 def test_tc_750_05_legacy_macro_endpoints_remain_intact():
-    """TC-750-05: Legacy /api/macro/dashboard & /api/macro/speeches remain backward compatible."""
+    """TC-750-05: /api/macro/dashboard remains intact & retired /api/macro/speeches returns 404."""
     dash = client.get("/api/macro/dashboard?country=US")
     assert dash.status_code == 200
     payload = dash.json()
@@ -116,8 +116,7 @@ def test_tc_750_05_legacy_macro_endpoints_remain_intact():
     assert "recommendations" in payload
 
     speeches = client.get("/api/macro/speeches")
-    assert speeches.status_code == 200
-    assert isinstance(speeches.json(), list)
+    assert speeches.status_code == 404
 
 
 def test_tc_750_06_frontend_quant_first_ia_and_simplification_structure():
