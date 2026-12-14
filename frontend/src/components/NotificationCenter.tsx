@@ -85,6 +85,7 @@ const getAlertConfig = (status: string | undefined, language: string): CompactAl
 interface NotificationCenterProps {
   onSelectTicker: (symbol: string) => void;
   onOpenPreMarket?: () => void;
+  onWatchlistChange?: () => void;
 }
 
 /**
@@ -92,7 +93,7 @@ interface NotificationCenterProps {
  * Extends vertical height up to min(72vh, 640px) with clickable ~60px 2-line ledger rows
  * and instant category filters so 9–10 notifications are scannable without scrolling.
  */
-export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onSelectTicker, onOpenPreMarket }) => {
+export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onSelectTicker, onOpenPreMarket, onWatchlistChange }) => {
   const { t, language } = useLanguage();
   const isZh = language === 'zh';
 
@@ -207,6 +208,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onSelect
     try {
       await setStockBucketApi({ symbol, bucket: 'WATCHLIST' });
       setAddedSymbols((prev) => [...prev, symbol]);
+      if (onWatchlistChange) onWatchlistChange();
       if (alertId) {
         setTimeout(async () => {
           try {

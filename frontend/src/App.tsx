@@ -21,6 +21,8 @@ import {
   fetchWatchlistApi,
   deleteWatchlistApi,
   setStockBucketApi,
+  updatePushAlertStrategyApi,
+  fetchPushAlertConfig,
 } from './api/client';
 import { MacroDashboardResponse, QuantStrategyProfile, StockAnalysisResponse, StockTrackingItem } from './types';
 import { QUANT_STRATEGY_STORAGE_KEY } from './components/QuantStrategySwitcher';
@@ -137,7 +139,26 @@ export const App: React.FC = () => {
   const [watchlistSymbols, setWatchlistSymbols] = useState<Set<string>>(new Set());
   const [stockBucketMap, setStockBucketMap] = useState<Record<string, StockTrackingItem>>({});
 
-  const [macroCountry, setMacroCountry] = useState<'US' | 'CA'>('US');
+  const [macroCountry, setMacroCountry] = useState<'US' | 'CA'>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = window.localStorage.getItem('prism_market_pref_v1');
+      if (saved === 'CA' || saved === 'US') return saved;
+    }
+    return 'US';
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('prism_market_pref_v1', macroCountry);
+    } catch {
+      // ignore
+    }
+  }, [macroCountry]);
+
+  const handleChangeQuantStrategy = (next: QuantStrategyProfile) => {
+    setActiveQuantStrategy(next);
+    updatePushAlertStrategyApi(next).catch(() => {});
+  };
   const [dashboardData, setDashboardData] = useState<MacroDashboardResponse | null>(null);
   const [loadingDashboard, setLoadingDashboard] = useState<boolean>(false);
 
@@ -375,7 +396,7 @@ export const App: React.FC = () => {
 
             {/* Right Controls: Notification Centre, Language & Theme Switchers */}
             <div className="flex items-center gap-2 shrink-0">
-              <NotificationCenter onSelectTicker={handleSelectRecommendedStock} onOpenPreMarket={() => setActiveTab('premarket')} />
+              <NotificationCenter onSelectTicker={handleSelectRecommendedStock} onOpenPreMarket={() => setActiveTab('premarket')} onWatchlistChange={fetchWatchlistSymbols} />
               <LanguageSelector />
               <ThemeToggle />
             </div>
@@ -464,7 +485,7 @@ export const App: React.FC = () => {
           <Suspense fallback={<div className="prism-card p-8 text-center text-sm text-content-muted">Loading Pre-Market Kanban...</div>}>
             <PreMarketView
               activeStrategy={activeQuantStrategy}
-              onChangeStrategy={setActiveQuantStrategy}
+              onChangeStrategy={handleChangeQuantStrategy}
               onSelectTicker={handleSelectRecommendedStock}
               onOpenWatchlist={() => setActiveTab('portfolio')}
               onOpenEodKanban={() => setActiveTab('toobusy')}
@@ -586,6 +607,16 @@ export const App: React.FC = () => {
             isOpen={isDiscordModalOpen}
             onClose={() => setIsDiscordModalOpen(false)}
             activeStrategy={activeQuantStrategy}
+            onConfigSaved={() => {
+              fetchPushAlertConfig()
+                .then((cfg) => {
+                  const prof = cfg?.active_strategy_profile;
+                  if (prof === 'PRISM_SHIELD_2X' || prof === 'TOO_BUSY_3X_GROWTH' || prof === 'CORE_1X_DEFENSIVE') {
+                    setActiveQuantStrategy(prof);
+                  }
+                })
+                .catch(() => {});
+            }}
           />
 
           {/* Alert Sensitivity & Valuation Settings Modal */}

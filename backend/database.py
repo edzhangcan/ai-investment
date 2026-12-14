@@ -13,7 +13,10 @@ Supports:
 
 from __future__ import annotations
 
+import logging
 import os
+
+logger = logging.getLogger(__name__)
 from typing import Any, Dict, Optional
 from sqlmodel import SQLModel, create_engine, Session
 from sqlalchemy import event, inspect, text
@@ -142,12 +145,13 @@ def ensure_schema_migrations(target_engine: Optional[Any] = None) -> None:
                     ddl_type = _normalize_column_ddl(table_name, col_name, col_type, dialect_name)
                     conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {ddl_type}"))
                     existing_cols.add(col_name)
-            except Exception:
-                pass
+            except Exception as mig_exc:
+                logger.warning("Schema migration skipped for %s.%s: %s", table_name, col_name, mig_exc)
         try:
             conn.execute(text("UPDATE user_watchlists SET bucket = 'WATCHLIST' WHERE bucket IS NULL OR bucket = ''"))
-        except Exception:
-            pass
+            conn.execute(text("UPDATE user_watchlists SET updated_at = created_at WHERE updated_at IS NULL AND created_at IS NOT NULL"))
+        except Exception as bf_exc:
+            logger.warning("Data backfill skipped in ensure_schema_migrations: %s", bf_exc)
 
 
 def init_db():

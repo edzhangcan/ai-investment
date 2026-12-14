@@ -12,9 +12,11 @@ import {
   ExternalLink,
   ChevronDown,
   ChevronUp,
+  BookOpen,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { BilingualHoverCard } from './BilingualHoverCard';
+import { GlossaryModal } from './GlossaryModal';
 import { StockBucketBadge } from './StockBucketBadge';
 import {
   CategorizedRecommendationsPayload,
@@ -93,6 +95,7 @@ export const EquityLabView: React.FC<EquityLabViewProps> = ({
   const { t, language } = useLanguage();
   const isZh = language === 'zh';
   const [showDeepForensics, setShowDeepForensics] = useState<boolean>(false);
+  const [showGlossary, setShowGlossary] = useState<boolean>(false);
 
   const symUpper = stockData?.stock?.symbol?.toUpperCase() || ticker.toUpperCase();
   const trackingItem = stockBucketMap[symUpper];
@@ -156,6 +159,14 @@ export const EquityLabView: React.FC<EquityLabViewProps> = ({
             className="h-8 px-3 bg-brand hover:bg-brand-hover text-white rounded-[4px] text-xs font-medium cursor-pointer shrink-0"
           >
             {isZh ? '研究标的' : 'Inspect'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowGlossary(true)}
+            className="h-8 px-3 bg-surface-subtle hover:border-brand border border-border-subtle text-content-primary rounded-[4px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-brand" />
+            <span>{isZh ? '选股与估值词典' : 'Lab Glossary'}</span>
           </button>
         </form>
       </div>
@@ -421,6 +432,17 @@ export const EquityLabView: React.FC<EquityLabViewProps> = ({
           ) : null}
         </Suspense>
       )}
+
+      <GlossaryModal
+        isOpen={showGlossary}
+        onClose={() => setShowGlossary(false)}
+        titleEn="Equity Lab & Sniper Scorecard Glossary"
+        titleZh="个股研究室与狙击计分板核心指标词典"
+        subtitleEn="Definitions covering Intrinsic DCF, Margin of Safety, Batting Zones, ^NDX Correlation, and Forward Alpha tracking."
+        subtitleZh="涵盖内在 DCF 估值、安全边际、右侧击球区、纳指相关性 (^NDX ρ) 与快照计分板结算原理。"
+        termKeys={['DCF', 'IdealBuyZone', 'ReverseDCF', 'FCF', 'BattingZone', 'TrendTemperature', 'Alpha', 'Sniper_Capture_Logic', 'FalsificationTrigger']}
+        isZh={isZh}
+      />
     </div>
   );
 };

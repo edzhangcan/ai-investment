@@ -58,9 +58,8 @@ def run_and_save_debate(symbol: str, lang: str = "en", force_refresh: bool = Fal
     clean_sym = symbol.strip().upper()
     debate_result = _run_debate_for_ticker(clean_sym, lang=lang, force_refresh=force_refresh)
 
-    # Persist transcript to SQLite
-    try:
-        sess = session or Session(engine)
+    # Persist transcript to SQLite cleanly using DI session or scoped context manager
+    def _save_transcript(sess: Session) -> None:
         transcript = DebateTranscriptDB(
             symbol=clean_sym,
             bull_summary="; ".join(debate_result.get("bull_argument", {}).get("key_points", []))[:500],
@@ -72,10 +71,17 @@ def run_and_save_debate(symbol: str, lang: str = "en", force_refresh: bool = Fal
             bear_rebuttal=debate_result.get("bear_rebuttal"),
             falsification_price_level=debate_result.get("falsification_price_level"),
             falsification_trigger_condition=debate_result.get("falsification_trigger_condition"),
-            source_mode=debate_result.get("provenance", {}).get("source_mode", "LIVE") if debate_result.get("provenance") else "LIVE"
+            source_mode=debate_result.get("provenance", {}).get("source_mode", "LIVE") if debate_result.get("provenance") else "LIVE",
         )
         sess.add(transcript)
         sess.commit()
+
+    try:
+        if session is not None:
+            _save_transcript(session)
+        else:
+            with Session(engine) as owned_sess:
+                _save_transcript(owned_sess)
     except Exception as e:
         logging.warning(f"Failed to persist debate transcript to database: {e}")
 

@@ -138,7 +138,13 @@ def create_execution(session: Session, payload: Dict[str, Any]) -> Dict[str, Any
 
     currency = _normalize_currency(payload.get("currency"), sym)
     fx_raw = payload.get("fx_rate_cad")
-    fx_rate = float(fx_raw) if (fx_raw is not None and float(fx_raw) > 0) else (1.0 if currency == "CAD" else 1.368)
+    if fx_raw is not None and float(fx_raw) > 0:
+        fx_rate = float(fx_raw)
+    elif currency == "CAD":
+        fx_rate = 1.0
+    else:
+        from backend.services.fx_service import get_usdcad_rate
+        fx_rate = float(get_usdcad_rate()["rate"])
     trade_date = str(payload.get("trade_date") or datetime.now(timezone.utc).strftime("%Y-%m-%d")).strip()[:10]
 
     row = TradeExecutionLogDB(
@@ -406,8 +412,12 @@ def compute_ledger_attribution(
             }
         )
 
+    from backend.services.fx_service import get_usdcad_rate
+
+    fx_meta = get_usdcad_rate(use_live=use_live)
+    live_fx_rate = float(fx_meta["rate"])
     open_syms = list({sym for (_, sym), p in pos_state.items() if p["shares"] > 0})
-    mark_prices = _resolve_mark_prices_cad(open_syms, use_live=use_live) if open_syms else {}
+    mark_prices = _resolve_mark_prices_cad(open_syms, default_fx=live_fx_rate, use_live=use_live) if open_syms else {}
 
     open_positions: List[Dict[str, Any]] = []
     total_holdings_cad = 0.0
@@ -474,6 +484,8 @@ def compute_ledger_attribution(
         },
         "open_positions": open_positions,
         "monthly_retro": [monthly_map[k] for k in sorted(monthly_map.keys(), reverse=True)],
+        "fx_rate_used": live_fx_rate,
+        "fx_provenance": fx_meta["provenance"],
         "equity_curve": equity_curve,
     }
 
@@ -505,6 +517,11 @@ def compute_unified_risk_budget(
     index_long_pct = float(regime.get("target_long_pct") or 0.0)
     rvol_ndx = float((regime.get("features") or {}).get("rvol_10_pct") or 18.0)
 
+    from backend.services.fx_service import get_usdcad_rate
+
+    fx_meta = get_usdcad_rate(use_live=use_live)
+    live_fx_rate = float(fx_meta["rate"])
+
     # Pull active Tab 3 HOLDINGS (satellite equities)
     holdings_rows = session.exec(
         select(UserWatchlistDB).where(UserWatchlistDB.bucket == "HOLDING")
@@ -516,11 +533,11 @@ def compute_unified_risk_budget(
         sym = str(h.symbol).upper().strip()
         px = float(h.buy_in_price or 100.0)
         if use_live:
-            live_px = TooBusyEngine.fetch_live_price(sym, use_live=True)
+            live_px, _ = TooBusyEngine.fetch_live_price_with_provenance(sym, use_live=True)
             if live_px and live_px > 0:
                 px = float(live_px)
         sh = float(h.shares_held or 0.0)
-        fx = 1.0 if sym.endswith(".TO") else 1.368
+        fx = 1.0 if (sym.endswith(".TO") or sym.endswith(".V")) else live_fx_rate
         val_cad = round(px * sh * fx, 2) if sh > 0 else round(float(h.portfolio_allocation_pct or 0.0) / 100.0 * float(index_equity_cad or 25000.0), 2)
         sat_total_cad += val_cad
         beta_vs_ndx = float(_STOCK_NDX_BETA_MAP.get(sym, 1.15))
@@ -602,6 +619,8 @@ def compute_unified_risk_budget(
         "index_beta_contribution": index_beta_contrib,
         "satellite_beta_contribution": sat_beta_contrib,
         "beta_cap": beta_cap,
+        "fx_rate_used": live_fx_rate,
+        "fx_provenance": fx_meta["provenance"],
         "projected_1_5sigma_pct": projected_1_5sigma_pct,
         "projected_1_5sigma_cad": projected_1_5sigma_cad,
         "rvol_ndx_10_pct": rvol_ndx,
@@ -660,3 +679,56 @@ def evaluate_and_dispatch_barbell_alert(
     )
     session.commit()
     return {"status": "breach_detected", "dispatched": discord_sent, "budget": budget}
+
+
+def reconcile_holdings_to_ledger(
+    session: Session,
+    account_bucket: str = "TFSA_SELF",
+    strategy_profile: str = "PRISM_SHIELD_2X",
+) -> Dict[str, Any]:
+    """
+    Idempotently seeds TradeExecutionLogDB BUY rows for active `HOLDING` rows in
+    UserWatchlistDB that have zero matching BUY executions in the ledger.
+    """
+    from backend.services.fx_service import get_usdcad_rate
+
+    holdings = session.exec(select(UserWatchlistDB).where(UserWatchlistDB.bucket == "HOLDING")).all()
+    existing_logs = session.exec(select(TradeExecutionLogDB)).all()
+    existing_buy_syms = {str(r.symbol).upper().strip() for r in existing_logs if r.action == "BUY"}
+
+    fx_rate = float(get_usdcad_rate()["rate"])
+    inserted: List[Dict[str, Any]] = []
+    skipped = 0
+    for h in holdings:
+        sym = str(h.symbol or "").upper().strip()
+        if not sym or sym in existing_buy_syms:
+            skipped += 1
+            continue
+        shares = float(h.shares_held or 0.0)
+        px = float(h.buy_in_price or 0.0)
+        if shares <= 0 or px <= 0:
+            skipped += 1
+            continue
+        is_ca = sym.endswith(".TO") or sym.endswith(".V")
+        curr = "CAD" if is_ca else "USD"
+        row = TradeExecutionLogDB(
+            trade_date=str(h.buy_in_date or datetime.now(timezone.utc).strftime("%Y-%m-%d"))[:10],
+            account_bucket=normalize_account_bucket(account_bucket),
+            symbol=sym,
+            action="BUY",
+            shares=round(shares, 6),
+            fill_price=round(px, 4),
+            currency=curr,
+            fx_rate_cad=1.0 if curr == "CAD" else fx_rate,
+            commission_cad=0.0,
+            strategy_profile=strategy_profile.strip().upper(),
+            followed_model=True,
+            override_reason="Synced from Tab 3 Holding position",
+        )
+        session.add(row)
+        session.commit()
+        session.refresh(row)
+        inserted.append(_serialize_log(row))
+        existing_buy_syms.add(sym)
+
+    return {"status": "ok", "inserted_count": len(inserted), "skipped_count": skipped, "items": inserted}

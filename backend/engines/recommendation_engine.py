@@ -253,25 +253,10 @@ class RecommendationEngine:
                     from backend.data_sources.data_provider import FALLBACK_STOCK_DATA
                     if symbol in FALLBACK_STOCK_DATA:
                         stock_raw = FALLBACK_STOCK_DATA[symbol].copy()
+                        stock_raw["is_fallback_snapshot"] = True
                     else:
-                        info_meta = cls.get_stock_info(symbol, lang=lang)
-                        price_guess = round(50.0 + abs(hash(symbol) % 200), 2)
-                        is_ca_sym = symbol.endswith(".TO") or symbol.endswith(".V")
-                        stock_raw = {
-                            "is_valid": True,
-                            "symbol": symbol,
-                            "company_name": info_meta.get("company_name", symbol),
-                            "market": "CA" if is_ca_sym else "US",
-                            "currency": "CAD" if is_ca_sym else "USD",
-                            "current_price": price_guess,
-                            "previous_close": price_guess,
-                            "fifty_day_sma": round(price_guess * 0.98, 2),
-                            "two_hundred_day_sma": round(price_guess * 0.95, 2),
-                            "pe_ratio": 22.5,
-                            "ps_ratio": 3.0,
-                            "free_cash_flow": 2500000000,
-                            "source": f"Baseline Universe Fallback ({symbol})"
-                        }
+                        logger.debug("Skipping %s during universe refresh: live quote unavailable", symbol)
+                        return None
 
                 fundamental = FundamentalEngine.evaluate_fundamentals(stock_raw, lang=lang, use_cache_only=True)
                 pricing = PricingEngine.evaluate_pricing_and_entry_zone(stock_raw, lang=lang)
@@ -293,6 +278,7 @@ class RecommendationEngine:
                     "sector": info.get("sector", "General Equities"),
                     "market": stock_raw.get("market", country),
                     "currency": stock_raw.get("currency", "CAD" if country == "CA" else "USD"),
+                    "data_provenance": "FALLBACK_SNAPSHOT" if stock_raw.get("is_fallback_snapshot") else "LIVE",
                     "current_price": stock_raw.get("current_price", 0.0),
                     "total_recommendation_score": composite_score,
                     "macro_alignment_score": round(macro_score * 100, 1),

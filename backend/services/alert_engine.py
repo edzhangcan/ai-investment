@@ -114,20 +114,6 @@ class PriceAlertEngine:
 
                     if not recent_falsification:
                         diff_pct = round(((bottom_threshold - current_price) / bottom_threshold) * 100, 2)
-                        log_entry = PriceAlertLogDB(
-                            symbol=item.symbol,
-                            company_name=item.company_name,
-                            current_price=current_price,
-                            target_buy_price=bottom_threshold,
-                            notification_channel="IN_APP",
-                            status="FALSIFICATION_TRIGGERED",
-                            message=f"🚨 Holding Falsification Floor Breached: ${item.symbol} (${current_price} < ${bottom_threshold}, -{diff_pct}%)",
-                            triggered_at=get_utc_now()
-                        )
-                        session.add(log_entry)
-                        session.commit()
-                        session.refresh(log_entry)
-
                         dispatch_res = await dispatcher.dispatch_price_alert(
                             symbol=item.symbol,
                             company_name=item.company_name,
@@ -136,6 +122,21 @@ class PriceAlertEngine:
                             session=session,
                             alert_type="FALSIFICATION"
                         )
+                        dd = dispatch_res.get("discord_dispatch") if isinstance(dispatch_res, dict) else None
+                        delivery_failed = isinstance(dd, dict) and dd.get("success") is False
+                        log_entry = PriceAlertLogDB(
+                            symbol=item.symbol,
+                            company_name=item.company_name,
+                            current_price=current_price,
+                            target_buy_price=bottom_threshold,
+                            notification_channel="DISCORD" if isinstance(dd, dict) else "IN_APP",
+                            status="DELIVERY_FAILED" if delivery_failed else "FALSIFICATION_TRIGGERED",
+                            message=f"🚨 Holding Falsification Floor Breached: ${item.symbol} (${current_price} < ${bottom_threshold}, -{diff_pct}%)",
+                            triggered_at=get_utc_now()
+                        )
+                        session.add(log_entry)
+                        session.commit()
+                        session.refresh(log_entry)
 
                         triggered_results.append({
                             "log_id": log_entry.id,
@@ -162,20 +163,6 @@ class PriceAlertEngine:
 
                         if not recent_stop:
                             stop_floor = round(item.buy_in_price * 0.93, 2)
-                            log_entry = PriceAlertLogDB(
-                                symbol=item.symbol,
-                                company_name=item.company_name,
-                                current_price=current_price,
-                                target_buy_price=stop_floor,
-                                notification_channel="IN_APP",
-                                status="STOP_LOSS_TRIGGERED",
-                                message=f"🚨 Holding Stop-Loss Triggered: ${item.symbol} drawdown {drawdown_pct}% in {trend_state} trend",
-                                triggered_at=get_utc_now()
-                            )
-                            session.add(log_entry)
-                            session.commit()
-                            session.refresh(log_entry)
-
                             dispatch_res = await dispatcher.dispatch_price_alert(
                                 symbol=item.symbol,
                                 company_name=item.company_name,
@@ -184,6 +171,21 @@ class PriceAlertEngine:
                                 session=session,
                                 alert_type="STOP_LOSS"
                             )
+                            dd = dispatch_res.get("discord_dispatch") if isinstance(dispatch_res, dict) else None
+                            delivery_failed = isinstance(dd, dict) and dd.get("success") is False
+                            log_entry = PriceAlertLogDB(
+                                symbol=item.symbol,
+                                company_name=item.company_name,
+                                current_price=current_price,
+                                target_buy_price=stop_floor,
+                                notification_channel="DISCORD" if isinstance(dd, dict) else "IN_APP",
+                                status="DELIVERY_FAILED" if delivery_failed else "STOP_LOSS_TRIGGERED",
+                                message=f"🚨 Holding Stop-Loss Triggered: ${item.symbol} drawdown {drawdown_pct}% in {trend_state} trend",
+                                triggered_at=get_utc_now()
+                            )
+                            session.add(log_entry)
+                            session.commit()
+                            session.refresh(log_entry)
 
                             triggered_results.append({
                                 "log_id": log_entry.id,
@@ -211,20 +213,6 @@ class PriceAlertEngine:
                     ).first()
 
                     if not recent_sell:
-                        log_entry = PriceAlertLogDB(
-                            symbol=item.symbol,
-                            company_name=item.company_name,
-                            current_price=current_price,
-                            target_buy_price=target_sell,
-                            notification_channel="IN_APP",
-                            status="SELL_TRIGGERED",
-                            message=f"Stock ${item.symbol} reached profit-taking price (${current_price} >= ${target_sell})",
-                            triggered_at=get_utc_now()
-                        )
-                        session.add(log_entry)
-                        session.commit()
-                        session.refresh(log_entry)
-
                         dispatch_res = await dispatcher.dispatch_price_alert(
                             symbol=item.symbol,
                             company_name=item.company_name,
@@ -233,6 +221,21 @@ class PriceAlertEngine:
                             session=session,
                             alert_type="SELL"
                         )
+                        dd = dispatch_res.get("discord_dispatch") if isinstance(dispatch_res, dict) else None
+                        delivery_failed = isinstance(dd, dict) and dd.get("success") is False
+                        log_entry = PriceAlertLogDB(
+                            symbol=item.symbol,
+                            company_name=item.company_name,
+                            current_price=current_price,
+                            target_buy_price=target_sell,
+                            notification_channel="DISCORD" if isinstance(dd, dict) else "IN_APP",
+                            status="DELIVERY_FAILED" if delivery_failed else "SELL_TRIGGERED",
+                            message=f"Stock ${item.symbol} reached profit-taking price (${current_price} >= ${target_sell})",
+                            triggered_at=get_utc_now()
+                        )
+                        session.add(log_entry)
+                        session.commit()
+                        session.refresh(log_entry)
 
                         triggered_results.append({
                             "log_id": log_entry.id,
@@ -342,20 +345,6 @@ class PriceAlertEngine:
                     ).first()
 
                     if not recent_buy:
-                        log_entry = PriceAlertLogDB(
-                            symbol=item.symbol,
-                            company_name=item.company_name,
-                            current_price=current_price,
-                            target_buy_price=target_buy,
-                            notification_channel="IN_APP",
-                            status="BUY_TRIGGERED",
-                            message=f"Watchlist ${item.symbol} reached 95% target buy price (${current_price} <= ${target_buy}) with Right-Side Batting Zone ({trend_state})",
-                            triggered_at=get_utc_now()
-                        )
-                        session.add(log_entry)
-                        session.commit()
-                        session.refresh(log_entry)
-
                         dispatch_res = await dispatcher.dispatch_price_alert(
                             symbol=item.symbol,
                             company_name=item.company_name,
@@ -364,6 +353,21 @@ class PriceAlertEngine:
                             session=session,
                             alert_type="BUY"
                         )
+                        dd = dispatch_res.get("discord_dispatch") if isinstance(dispatch_res, dict) else None
+                        delivery_failed = isinstance(dd, dict) and dd.get("success") is False
+                        log_entry = PriceAlertLogDB(
+                            symbol=item.symbol,
+                            company_name=item.company_name,
+                            current_price=current_price,
+                            target_buy_price=target_buy,
+                            notification_channel="DISCORD" if isinstance(dd, dict) else "IN_APP",
+                            status="DELIVERY_FAILED" if delivery_failed else "BUY_TRIGGERED",
+                            message=f"Watchlist ${item.symbol} reached 95% target buy price (${current_price} <= ${target_buy}) with Right-Side Batting Zone ({trend_state})",
+                            triggered_at=get_utc_now()
+                        )
+                        session.add(log_entry)
+                        session.commit()
+                        session.refresh(log_entry)
 
                         triggered_results.append({
                             "log_id": log_entry.id,
@@ -478,20 +482,6 @@ class PriceAlertEngine:
                     ).first()
 
                     if not recent_discovery:
-                        log_entry = PriceAlertLogDB(
-                            symbol=sym,
-                            company_name=snap.company_name,
-                            current_price=current_price,
-                            target_buy_price=regular_target,
-                            notification_channel="IN_APP",
-                            status="REGULAR_DISCOVERY_TRIGGERED",
-                            message=f"💎 Value Discovery: Regular stock ${sym} at 10%+ discount to Buy Ceiling (${current_price} <= ${regular_target}) with Right-Side momentum ({trend_state}). Suggest adding to Watchlist.",
-                            triggered_at=get_utc_now()
-                        )
-                        session.add(log_entry)
-                        session.commit()
-                        session.refresh(log_entry)
-
                         dispatch_res = await dispatcher.dispatch_price_alert(
                             symbol=sym,
                             company_name=snap.company_name,
@@ -500,6 +490,21 @@ class PriceAlertEngine:
                             session=session,
                             alert_type="DISCOVERY_BUY"
                         )
+                        dd = dispatch_res.get("discord_dispatch") if isinstance(dispatch_res, dict) else None
+                        delivery_failed = isinstance(dd, dict) and dd.get("success") is False
+                        log_entry = PriceAlertLogDB(
+                            symbol=sym,
+                            company_name=snap.company_name,
+                            current_price=current_price,
+                            target_buy_price=regular_target,
+                            notification_channel="DISCORD" if isinstance(dd, dict) else "IN_APP",
+                            status="DELIVERY_FAILED" if delivery_failed else "REGULAR_DISCOVERY_TRIGGERED",
+                            message=f"💎 Value Discovery: Regular stock ${sym} at 10%+ discount to Buy Ceiling (${current_price} <= ${regular_target}) with Right-Side momentum ({trend_state}). Suggest adding to Watchlist.",
+                            triggered_at=get_utc_now()
+                        )
+                        session.add(log_entry)
+                        session.commit()
+                        session.refresh(log_entry)
 
                         triggered_results.append({
                             "log_id": log_entry.id,

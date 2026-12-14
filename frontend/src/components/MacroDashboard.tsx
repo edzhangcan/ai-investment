@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { RefreshCw, Activity, ShieldAlert, TrendingUp } from 'lucide-react';
+import { RefreshCw, Activity, ShieldAlert, TrendingUp, BookOpen } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { fetchMacroQuantRegimeApi } from '../api/client';
 import { MacroQuantRegimeResponse } from '../types';
 import { BilingualHoverCard } from './BilingualHoverCard';
+import { GlossaryModal } from './GlossaryModal';
 
 const SIGNAL_BADGE: Record<string, string> = {
   ON: 'prism-badge-positive',
@@ -25,6 +26,7 @@ export const MacroDashboard: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [showGlossary, setShowGlossary] = useState<boolean>(false);
 
   const loadQuantRegime = useCallback(
     async (forceRefresh = false) => {
@@ -99,15 +101,25 @@ export const MacroDashboard: React.FC = () => {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => loadQuantRegime(true)}
-          disabled={refreshing}
-          className="h-8 px-3.5 bg-brand hover:bg-brand-hover text-white rounded-[4px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-          <span>{isZh ? '刷新跨资产水温' : 'Refresh Regime'}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowGlossary(true)}
+            className="h-8 px-3 bg-surface-subtle hover:border-brand border border-border-subtle text-content-primary rounded-[4px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-brand" />
+            <span>{isZh ? '宏观指标词典' : 'Macro Glossary'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => loadQuantRegime(true)}
+            disabled={refreshing}
+            className="h-8 px-3.5 bg-brand hover:bg-brand-hover text-white rounded-[4px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            <span>{isZh ? '刷新跨资产水温' : 'Refresh Regime'}</span>
+          </button>
+        </div>
       </div>
 
       {/* Panel 1: Top Strip — Rates, Liquidity & Live 2x vs 3x Financing + Volatility Drag Comparator */}
@@ -137,29 +149,29 @@ export const MacroDashboard: React.FC = () => {
         {/* Policy Rates & FX */}
         <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 text-xs font-mono tabular-nums">
           <div className="p-2.5 rounded-[4px] bg-surface-subtle border border-border-subtle">
-            <div className="text-content-muted font-sans">Fed Funds</div>
+            <div className="text-content-muted font-sans"><BilingualHoverCard termKey="FedFunds"><span>Fed Funds</span></BilingualHoverCard></div>
             <div className="text-sm font-semibold text-content-primary">{rates_and_drag.fed_funds_pct}%</div>
           </div>
           <div className="p-2.5 rounded-[4px] bg-surface-subtle border border-border-subtle">
-            <div className="text-content-muted font-sans">BoC Rate</div>
+            <div className="text-content-muted font-sans"><BilingualHoverCard termKey="BoCRate"><span>BoC Rate</span></BilingualHoverCard></div>
             <div className="text-sm font-semibold text-content-primary">{rates_and_drag.boc_rate_pct}%</div>
           </div>
           <div className="p-2.5 rounded-[4px] bg-surface-subtle border border-border-subtle">
-            <div className="text-content-muted font-sans">US 10Y (^TNX)</div>
+            <div className="text-content-muted font-sans"><BilingualHoverCard termKey="TNX_10Y"><span>US 10Y (^TNX)</span></BilingualHoverCard></div>
             <div className="text-sm font-semibold text-content-primary">{rates_and_drag.us_10y_pct}%</div>
           </div>
           <div className="p-2.5 rounded-[4px] bg-surface-subtle border border-border-subtle">
-            <div className="text-content-muted font-sans">10Y–2Y Spread</div>
+            <div className="text-content-muted font-sans"><BilingualHoverCard termKey="Spread_10Y_2Y"><span>10Y–2Y Spread</span></BilingualHoverCard></div>
             <div className={`text-sm font-semibold ${rates_and_drag.yield_spread_10y_2y < 0 ? 'text-brand' : 'text-positive'}`}>
               {rates_and_drag.yield_spread_10y_2y > 0 ? '+' : ''}{rates_and_drag.yield_spread_10y_2y}%
             </div>
           </div>
           <div className="p-2.5 rounded-[4px] bg-surface-subtle border border-border-subtle">
-            <div className="text-content-muted font-sans">DXY Index</div>
+            <div className="text-content-muted font-sans"><BilingualHoverCard termKey="DXY_Index"><span>DXY Index</span></BilingualHoverCard></div>
             <div className="text-sm font-semibold text-content-primary">{rates_and_drag.dxy_price}</div>
           </div>
           <div className="p-2.5 rounded-[4px] bg-surface-subtle border border-border-subtle">
-            <div className="text-content-muted font-sans">USD / CAD</div>
+            <div className="text-content-muted font-sans"><BilingualHoverCard termKey="USD_CAD_FX"><span>USD / CAD</span></BilingualHoverCard></div>
             <div className="text-sm font-semibold text-content-primary">{rates_and_drag.usdcad_rate}</div>
           </div>
         </div>
@@ -189,9 +201,9 @@ export const MacroDashboard: React.FC = () => {
                   </span>
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-xs font-mono text-content-muted tabular-nums">
-                  <span>Vol: -{tier.vol_drag_pct}%</span>
-                  <span>Swap: -{tier.financing_drag_pct}%</span>
-                  <span>ER: -{tier.expense_ratio_pct}%</span>
+                  <BilingualHoverCard termKey="Vol_Drag"><span>Vol: -{tier.vol_drag_pct}%</span></BilingualHoverCard>
+                  <BilingualHoverCard termKey="Swap_Drag"><span>Swap: -{tier.financing_drag_pct}%</span></BilingualHoverCard>
+                  <BilingualHoverCard termKey="ER_Ratio"><span>ER: -{tier.expense_ratio_pct}%</span></BilingualHoverCard>
                 </div>
               </div>
             );
@@ -215,10 +227,10 @@ export const MacroDashboard: React.FC = () => {
                 <th className="py-2.5 px-3">{isZh ? '资产标的 / 策略角色' : 'Asset / Role'}</th>
                 <th className="py-2.5 px-3 font-mono">{isZh ? '现价' : 'Price'}</th>
                 <th className="py-2.5 px-3 font-mono">{isZh ? '日涨跌' : '1D %'}</th>
-                <th className="py-2.5 px-3 font-mono">vs 50D</th>
-                <th className="py-2.5 px-3 font-mono">vs 100D</th>
-                <th className="py-2.5 px-3 font-mono">vs 250D</th>
-                <th className="py-2.5 px-3 font-mono">RVol(10)</th>
+                <th className="py-2.5 px-3 font-mono"><BilingualHoverCard termKey="SMA50_Trend"><span>vs 50D</span></BilingualHoverCard></th>
+                <th className="py-2.5 px-3 font-mono"><BilingualHoverCard termKey="SMA50_Trend"><span>vs 100D</span></BilingualHoverCard></th>
+                <th className="py-2.5 px-3 font-mono"><BilingualHoverCard termKey="SMA200"><span>vs 250D</span></BilingualHoverCard></th>
+                <th className="py-2.5 px-3 font-mono"><BilingualHoverCard termKey="RVol_10D"><span>RVol(10)</span></BilingualHoverCard></th>
                 <th className="py-2.5 px-3 font-mono">{isZh ? '趋势门控' : 'Regime'}</th>
               </tr>
             </thead>
@@ -227,7 +239,14 @@ export const MacroDashboard: React.FC = () => {
                 <tr key={row.symbol} className="hover:bg-surface-subtle/60 transition-colors">
                   <td className="py-2.5 px-3 font-sans">
                     <div className="font-semibold text-content-primary font-mono">{row.symbol}</div>
-                    <div className="text-xs text-content-muted font-editorial">
+                    {(row.tickers_us || row.tickers_ca) && (
+                      <div className="text-xs font-mono text-content-secondary mt-0.5">
+                        {row.tickers_us ? `US: ${row.tickers_us}` : ''}
+                        {row.tickers_us && row.tickers_ca ? ' · ' : ''}
+                        {row.tickers_ca ? `CA: ${row.tickers_ca}` : ''}
+                      </div>
+                    )}
+                    <div className="text-xs text-content-muted font-editorial mt-0.5">
                       {isZh ? row.role_zh : row.role_en}
                     </div>
                   </td>
@@ -278,33 +297,44 @@ export const MacroDashboard: React.FC = () => {
 
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs font-mono tabular-nums">
           <div className="p-3 rounded-[4px] bg-surface-subtle border border-border-subtle">
-            <div className="text-content-muted font-sans">^VXN (Nasdaq IV)</div>
+            <div className="text-content-muted font-sans"><BilingualHoverCard termKey="VXN_IV"><span>^VXN (Nasdaq IV)</span></BilingualHoverCard></div>
             <div className={`text-base font-semibold ${vol_credit_stress.vxn >= 28 ? 'text-brand' : 'text-content-primary'}`}>
               {vol_credit_stress.vxn}
             </div>
           </div>
           <div className="p-3 rounded-[4px] bg-surface-subtle border border-border-subtle">
-            <div className="text-content-muted font-sans">^VIX (30D Spot)</div>
+            <div className="text-content-muted font-sans"><BilingualHoverCard termKey="VIX_Spot"><span>^VIX (30D Spot)</span></BilingualHoverCard></div>
             <div className="text-base font-semibold text-content-primary">{vol_credit_stress.vix}</div>
           </div>
           <div className="p-3 rounded-[4px] bg-surface-subtle border border-border-subtle">
-            <div className="text-content-muted font-sans">^VIX3M (3M Vol)</div>
+            <div className="text-content-muted font-sans"><BilingualHoverCard termKey="VIX3M_Term"><span>^VIX3M (3M Vol)</span></BilingualHoverCard></div>
             <div className="text-base font-semibold text-content-primary">{vol_credit_stress.vix3m}</div>
           </div>
           <div className="p-3 rounded-[4px] bg-surface-subtle border border-border-subtle">
-            <div className="text-content-muted font-sans">VIX / VIX3M</div>
+            <div className="text-content-muted font-sans"><BilingualHoverCard termKey="VIX_Contango"><span>VIX / VIX3M</span></BilingualHoverCard></div>
             <div className={`text-base font-semibold ${vol_credit_stress.term_state === 'BACKWARDATION' ? 'text-brand' : 'text-positive'}`}>
               {vol_credit_stress.vix_term_ratio} ({vol_credit_stress.term_state})
             </div>
           </div>
           <div className="p-3 rounded-[4px] bg-surface-subtle border border-border-subtle">
-            <div className="text-content-muted font-sans">HYG Credit (1D)</div>
+            <div className="text-content-muted font-sans"><BilingualHoverCard termKey="HYG_Credit"><span>HYG Credit (1D)</span></BilingualHoverCard></div>
             <div className={`text-base font-semibold ${vol_credit_stress.hyg_change_pct <= -0.5 ? 'text-brand' : 'text-positive'}`}>
               {vol_credit_stress.hyg_change_pct >= 0 ? '+' : ''}{vol_credit_stress.hyg_change_pct}%
             </div>
           </div>
         </div>
       </section>
+
+      <GlossaryModal
+        isOpen={showGlossary}
+        onClose={() => setShowGlossary(false)}
+        titleEn="Macro Regime & Volatility Terms Glossary"
+        titleZh="宏观水温、融资衰减与波动率期限指标词典"
+        subtitleEn="Click any underlined metric inline for quick tooltips, or browse full formulas and thresholds below."
+        subtitleZh="悬停或点击页面中的任意指标可查看释义，下方汇总利率、杠杆磨损与信用/波动术语。"
+        termKeys={['FedFunds', 'BoCRate', 'TNX_10Y', 'Spread_10Y_2Y', 'DXY_Index', 'USD_CAD_FX', 'Vol_Drag', 'Swap_Drag', 'ER_Ratio', 'RVol_10D', 'VXN_IV', 'VIX_Spot', 'VIX3M_Term', 'VIX_Contango', 'HYG_Credit']}
+        isZh={isZh}
+      />
     </div>
   );
 };

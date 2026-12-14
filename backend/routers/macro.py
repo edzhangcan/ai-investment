@@ -25,6 +25,19 @@ def get_macro_analysis(force_refresh: bool = False, lang: str = "en", country: s
     """Returns current US & Canada economic cycle status and sector rotation weights."""
     return MacroEngine.analyze_macro_environment(force_refresh=force_refresh, lang=lang, country=country)
 
+@router.get("/fx-rate")
+def get_live_fx_rate(
+    response: Response,
+    use_live: bool = Query(default=True),
+    force_refresh: bool = Query(default=False),
+):
+    """Returns authoritative USD/CAD live rate (CAD=X) and provenance."""
+    from backend.services.fx_service import get_usdcad_rate
+
+    response.headers["Cache-Control"] = "no-store"
+    return get_usdcad_rate(use_live=use_live, force_refresh=force_refresh)
+
+
 @router.get("/quant-regime")
 def get_macro_quant_regime(
     response: Response,

@@ -17,6 +17,7 @@ import {
   fetchLedgerAttributionApi,
   fetchUnifiedRiskBudgetApi,
   checkBarbellRiskAlertApi,
+  reconcileHoldingsToLedgerApi,
 } from '../api/client';
 import {
   LedgerAccountBucket,
@@ -49,13 +50,29 @@ export const ExecutionLedgerPanel: React.FC<ExecutionLedgerPanelProps> = ({
   const [csvText, setCsvText] = useState<string>('');
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
+  const [indexEquityCad, setIndexEquityCad] = useState<number>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = parseFloat(window.localStorage.getItem('prism_family_index_equity_cad_v1') || '');
+      if (Number.isFinite(saved) && saved >= 0) return saved;
+    }
+    return 25000;
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('prism_family_index_equity_cad_v1', String(indexEquityCad));
+    } catch {
+      // ignore
+    }
+  }, [indexEquityCad]);
+
   // Quick Execution Form State
   const [tradeDate, setTradeDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [accountBucket, setAccountBucket] = useState<LedgerAccountBucket>('TFSA_SELF');
-  const [symbol, setSymbol] = useState<string>('QQU.TO');
+  const [symbol, setSymbol] = useState<string>('');
   const [action, setAction] = useState<'BUY' | 'SELL'>('BUY');
-  const [shares, setShares] = useState<string>('20');
-  const [fillPrice, setFillPrice] = useState<string>('31.74');
+  const [shares, setShares] = useState<string>('');
+  const [fillPrice, setFillPrice] = useState<string>('');
   const [currency, setCurrency] = useState<'CAD' | 'USD'>('CAD');
   const [followedModel, setFollowedModel] = useState<boolean>(true);
   const [overrideReason, setOverrideReason] = useState<string>('');
@@ -65,8 +82,8 @@ export const ExecutionLedgerPanel: React.FC<ExecutionLedgerPanelProps> = ({
     try {
       const [exRes, attrRes, riskRes] = await Promise.all([
         fetchLedgerExecutionsApi(bucketFilter),
-        fetchLedgerAttributionApi(bucketFilter, 25000),
-        fetchUnifiedRiskBudgetApi(activeStrategy, 25000),
+        fetchLedgerAttributionApi(bucketFilter, indexEquityCad),
+        fetchUnifiedRiskBudgetApi(activeStrategy, indexEquityCad),
       ]);
       setExecutions(exRes.items || []);
       setAttribution(attrRes);
@@ -76,7 +93,7 @@ export const ExecutionLedgerPanel: React.FC<ExecutionLedgerPanelProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [bucketFilter, activeStrategy]);
+  }, [bucketFilter, activeStrategy, indexEquityCad]);
 
   useEffect(() => {
     loadAll();
@@ -146,7 +163,7 @@ export const ExecutionLedgerPanel: React.FC<ExecutionLedgerPanelProps> = ({
   const handleCheckBarbellRisk = async () => {
     setCheckingRisk(true);
     try {
-      const res = await checkBarbellRiskAlertApi(activeStrategy, 25000, language);
+      const res = await checkBarbellRiskAlertApi(activeStrategy, indexEquityCad, language);
       setRiskBudget(res.budget);
       setStatusMsg({
         type: res.budget.is_barbell_compliant ? 'ok' : 'err',
@@ -205,14 +222,47 @@ export const ExecutionLedgerPanel: React.FC<ExecutionLedgerPanelProps> = ({
           ))}
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowCsvImport((p) => !p)}
-          className="px-3 py-1.5 rounded-[4px] bg-surface-subtle border border-border-subtle hover:border-brand text-xs font-medium text-content-primary inline-flex items-center gap-1.5 cursor-pointer"
-        >
-          <Upload className="w-3.5 h-3.5 text-brand" />
-          <span>{isZh ? 'CSV 批量导入券商账单' : 'Import Broker CSV'}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex items-center gap-1.5 text-xs font-mono bg-surface-subtle border border-border-subtle rounded-[4px] px-2.5 py-1">
+            <span className="text-content-muted">{isZh ? '指数核心仓位 C$:' : 'Index Core C$:'}</span>
+            <input
+              type="number"
+              min="0"
+              step="500"
+              value={indexEquityCad}
+              onChange={(e) => {
+                const v = parseFloat(e.target.value);
+                if (Number.isFinite(v) && v >= 0) setIndexEquityCad(v);
+              }}
+              className="w-24 bg-surface border border-border-subtle rounded-[4px] px-2 py-0.5 text-xs font-mono text-content-primary focus:border-brand focus:outline-none"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={async () => {
+              const r = await reconcileHoldingsToLedgerApi(accountBucket, activeStrategy);
+              setStatusMsg({
+                type: 'ok',
+                text: isZh
+                  ? `已同步 ${r.inserted_count} 条实盘持仓记录到交易台账。`
+                  : `Reconciled ${r.inserted_count} active holding(s) into ledger.`,
+              });
+              await loadAll();
+            }}
+            className="px-3 py-1.5 rounded-[4px] bg-surface-subtle border border-border-subtle hover:border-brand text-xs font-medium text-content-primary inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5 text-positive" />
+            <span>{isZh ? '同步持仓到台账' : 'Sync Holdings'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowCsvImport((p) => !p)}
+            className="px-3 py-1.5 rounded-[4px] bg-surface-subtle border border-border-subtle hover:border-brand text-xs font-medium text-content-primary inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Upload className="w-3.5 h-3.5 text-brand" />
+            <span>{isZh ? 'CSV 批量导入券商账单' : 'Import Broker CSV'}</span>
+          </button>
+        </div>
       </div>
 
       {/* CRA Trade Counter + Behavioral Attribution + Unified Family Risk Budget */}

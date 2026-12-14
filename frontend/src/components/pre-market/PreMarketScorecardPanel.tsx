@@ -47,7 +47,9 @@ export const PreMarketScorecardPanel: React.FC<PreMarketScorecardPanelProps> = (
   isZh,
   briefingGeneratedAt,
 }) => {
+  const PAGE_SIZE = 25;
   const [days, setDays] = useState<30 | 90>(30);
+  const [page, setPage] = useState<number>(1);
   const [data, setData] = useState<PreMarketScorecardResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [busyAction, setBusyAction] = useState<'capture' | 'score' | null>(null);
@@ -75,6 +77,7 @@ export const PreMarketScorecardPanel: React.FC<PreMarketScorecardPanelProps> = (
   }, [market, days, briefingGeneratedAt]);
 
   useEffect(() => {
+    setPage(1);
     loadScorecard();
     return () => {
       if (abortRef.current) abortRef.current.abort();
@@ -122,6 +125,9 @@ export const PreMarketScorecardPanel: React.FC<PreMarketScorecardPanelProps> = (
 
   const summary = data?.summary;
   const snapshots = data?.snapshots || [];
+  const totalPages = Math.max(1, Math.ceil(snapshots.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pagedSnapshots = snapshots.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   return (
     <div className="prism-card p-6 space-y-5">
@@ -201,20 +207,20 @@ export const PreMarketScorecardPanel: React.FC<PreMarketScorecardPanelProps> = (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="p-3.5 rounded-[4px] bg-surface-subtle border border-border-subtle space-y-1">
             <div className="text-xs text-content-muted font-medium">
-              {isZh ? '1σ 收盘命中率' : '1σ Close Hit Rate'}
+              <BilingualHoverCard termKey="Half_Sigma_Band">
+                <span className="cursor-help">{isZh ? '精细 ±0.5σ / ±1σ 命中' : '±0.5σ Core / ±1σ Envelope'}</span>
+              </BilingualHoverCard>
             </div>
             <div className="text-lg font-semibold font-mono tabular-nums text-positive-text">
-              {summary.close_hit_rate_1sigma_pct !== null ? `${summary.close_hit_rate_1sigma_pct.toFixed(1)}%` : '—'}
+              {summary.close_hit_rate_half_sigma_pct != null ? `${summary.close_hit_rate_half_sigma_pct.toFixed(1)}%` : '—'}
+              <span className="text-xs text-content-muted font-normal">
+                {' '}/ {summary.close_hit_rate_1sigma_pct !== null ? `${summary.close_hit_rate_1sigma_pct.toFixed(1)}%` : '—'}
+              </span>
             </div>
             <div className="text-xs font-mono text-content-muted">
-              {isZh ? `模型目标: ~${summary.target_1sigma_pct}%` : `Model Target: ~${summary.target_1sigma_pct}%`}
-              {summary.tqqq_hit_rate_1sigma_pct !== null || summary.holdings_hit_rate_1sigma_pct !== null
-                ? ` · ${market === 'CA' ? 'TQQQ.TO' : 'TQQQ'} ${
-                    summary.tqqq_hit_rate_1sigma_pct !== null ? `${summary.tqqq_hit_rate_1sigma_pct}%` : '—'
-                  } / ${isZh ? '持仓' : 'Hold'} ${
-                    summary.holdings_hit_rate_1sigma_pct !== null ? `${summary.holdings_hit_rate_1sigma_pct}%` : '—'
-                  }`
-                : ''}
+              {isZh
+                ? `0.5σ目标 ~${summary.target_half_sigma_pct ?? 38.3}% · 1σ目标 ~${summary.target_1sigma_pct}%`
+                : `0.5σ ~${summary.target_half_sigma_pct ?? 38.3}% · 1σ ~${summary.target_1sigma_pct}%`}
             </div>
           </div>
 
@@ -262,13 +268,30 @@ export const PreMarketScorecardPanel: React.FC<PreMarketScorecardPanelProps> = (
       )}
 
       {summary && summary.scored_count > 0 && (
-        <div className="p-3 rounded-[4px] bg-surface-subtle border border-border-subtle text-xs font-editorial text-content-secondary flex items-start gap-2">
-          {summary.calibration_verdict === 'TOO_NARROW' ? (
-            <ShieldAlert className="w-4 h-4 text-brand shrink-0 mt-0.5" />
-          ) : (
-            <CheckCircle2 className="w-4 h-4 text-positive shrink-0 mt-0.5" />
+        <div className="space-y-2.5">
+          <div className="p-3 rounded-[4px] bg-surface-subtle border border-border-subtle text-xs font-editorial text-content-secondary flex items-start gap-2">
+            {summary.calibration_verdict === 'TOO_NARROW' ? (
+              <ShieldAlert className="w-4 h-4 text-brand shrink-0 mt-0.5" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 text-positive shrink-0 mt-0.5" />
+            )}
+            <span>{isZh ? summary.calibration_note_zh : summary.calibration_note_en}</span>
+          </div>
+
+          {summary.insights && summary.insights.length > 0 && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+              {summary.insights.map((ins) => (
+                <div key={ins.code} className="p-3 rounded-[4px] bg-surface-subtle border border-border-subtle space-y-1">
+                  <div className="font-semibold text-content-primary font-editorial">
+                    {isZh ? ins.title_zh : ins.title_en}
+                  </div>
+                  <p className="text-content-secondary font-editorial leading-relaxed">
+                    {isZh ? ins.detail_zh : ins.detail_en}
+                  </p>
+                </div>
+              ))}
+            </div>
           )}
-          <span>{isZh ? summary.calibration_note_zh : summary.calibration_note_en}</span>
         </div>
       )}
 
@@ -298,13 +321,17 @@ export const PreMarketScorecardPanel: React.FC<PreMarketScorecardPanelProps> = (
                 <th className="py-2 px-3">{isZh ? '日期 (ET)' : 'Date (ET)'}</th>
                 <th className="py-2 px-3">{isZh ? '标的' : 'Symbol'}</th>
                 <th className="py-2 px-3 font-mono">{isZh ? '盘前参考价' : 'Ref Price'}</th>
-                <th className="py-2 px-3 font-mono">{isZh ? '预测 1σ 区间' : 'Predicted 1σ Range'}</th>
+                <th className="py-2 px-3 font-mono">
+                  <BilingualHoverCard termKey="Half_Sigma_Band">
+                    <span className="cursor-help">{isZh ? '精细 ±0.5σ / 宽包络 ±1σ' : 'Core ±0.5σ / Env ±1σ'}</span>
+                  </BilingualHoverCard>
+                </th>
                 <th className="py-2 px-3 font-mono">{isZh ? '实际低–高 / 收盘' : 'Realized Low–High / Close'}</th>
                 <th className="py-2 px-3">{isZh ? '检验结果' : 'Status'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border-subtle bg-surface font-mono tabular-nums">
-              {snapshots.map((row) => {
+              {pagedSnapshots.map((row) => {
                 const badge = getOutcomeBadge(row, isZh);
                 const errStr =
                   row.range_error_pct && row.range_error_pct > 0
@@ -332,8 +359,15 @@ export const PreMarketScorecardPanel: React.FC<PreMarketScorecardPanelProps> = (
                       ${row.ref_price.toFixed(2)}
                     </td>
                     <td className="py-2 px-3 text-content-secondary whitespace-nowrap">
-                      ${row.expected_low.toFixed(2)} – ${row.expected_high.toFixed(2)}{' '}
-                      <span className="text-content-muted">(±{row.em_1sigma_pct.toFixed(1)}%)</span>
+                      {row.half_sigma_low != null && row.half_sigma_high != null && (
+                        <div className="text-content-primary font-medium">
+                          ${row.half_sigma_low.toFixed(2)}–${row.half_sigma_high.toFixed(2)}{' '}
+                          <span className="text-content-muted">(±{(row.em_1sigma_pct * 0.5).toFixed(1)}%)</span>
+                        </div>
+                      )}
+                      <div className="text-content-muted">
+                        Env ${row.expected_low.toFixed(2)}–${row.expected_high.toFixed(2)} (±{row.em_1sigma_pct.toFixed(1)}%)
+                      </div>
                     </td>
                     <td className="py-2 px-3 text-content-primary whitespace-nowrap">
                       {row.realized_close !== null && row.realized_close !== undefined
@@ -357,6 +391,36 @@ export const PreMarketScorecardPanel: React.FC<PreMarketScorecardPanelProps> = (
               })}
             </tbody>
           </table>
+          {snapshots.length > PAGE_SIZE && (
+            <div className="px-3.5 py-2.5 bg-surface-subtle border-t border-border-subtle flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+              <span className="text-content-muted">
+                {isZh
+                  ? `显示 ${(safePage - 1) * PAGE_SIZE + 1}–${Math.min(safePage * PAGE_SIZE, snapshots.length)} / 共 ${snapshots.length} 条`
+                  : `Showing ${(safePage - 1) * PAGE_SIZE + 1}–${Math.min(safePage * PAGE_SIZE, snapshots.length)} of ${snapshots.length} records`}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="px-2.5 py-1 rounded-[4px] border border-border-subtle bg-surface hover:border-brand disabled:opacity-40 cursor-pointer"
+                >
+                  {isZh ? '上一页' : 'Prev'}
+                </button>
+                <span className="px-2 text-content-primary">
+                  {safePage} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="px-2.5 py-1 rounded-[4px] border border-border-subtle bg-surface hover:border-brand disabled:opacity-40 cursor-pointer"
+                >
+                  {isZh ? '下一页' : 'Next'}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

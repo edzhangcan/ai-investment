@@ -397,12 +397,23 @@ def get_scorecard_summary(
     pending_count = total_snapshots - scored_count
 
     if scored_count > 0:
+        hit_half = round(
+            sum(
+                1
+                for r in scored_rows
+                if r.realized_close is not None
+                and r.ref_price > 0
+                and abs(((float(r.realized_close) / float(r.ref_price)) - 1.0) * 100.0) <= (0.5 * max(0.3, float(r.em_1sigma_pct or 1.5)))
+            ) / scored_count * 100.0,
+            1,
+        )
         hit_1s = round(sum(1 for r in scored_rows if r.close_in_expected_range) / scored_count * 100.0, 1)
         hit_stress = round(sum(1 for r in scored_rows if r.close_in_stress_range) / scored_count * 100.0, 1)
         contained_pct = round(sum(1 for r in scored_rows if r.intraday_contained_1sigma) / scored_count * 100.0, 1)
         miss_errs = [float(r.range_error_pct or 0.0) for r in scored_rows if not r.close_in_expected_range]
         avg_err = round(sum(miss_errs) / len(miss_errs), 2) if miss_errs else 0.0
     else:
+        hit_half = None
         hit_1s = None
         hit_stress = None
         contained_pct = None
@@ -422,6 +433,44 @@ def get_scorecard_summary(
     )
 
     cal_code, cal_en, cal_zh, note_en, note_zh = _classify_calibration_verdict(scored_count, hit_1s)
+
+    insights: List[Dict[str, str]] = []
+    if scored_count > 0:
+        moves = [float(r.realized_move_pct) for r in scored_rows if r.realized_move_pct is not None]
+        avg_move = round(sum(moves) / len(moves), 2) if moves else 0.0
+        upside_misses = sum(1 for r in scored_rows if (not r.close_in_expected_range) and float(r.realized_close or 0) > float(r.expected_high or 0))
+        downside_misses = sum(1 for r in scored_rows if (not r.close_in_expected_range) and float(r.realized_close or 0) < float(r.expected_low or 0))
+        if hit_half is not None:
+            insights.append({
+                "code": "HALF_SIGMA_CALIBRATION",
+                "tone": "positive" if 32.0 <= hit_half <= 48.0 else "warning",
+                "title_en": f"Narrow ±0.5σ Tactical Hit Rate: {hit_half:.1f}% (Normal Target ~38.3%)",
+                "title_zh": f"精细 ±0.5σ 窄带命中率: {hit_half:.1f}%（理论均值目标 ~38.3%）",
+                "detail_en": (
+                    "While ±1.0σ acts as an institutional risk envelope (~68%–80% containment), ±0.5σ sets a tighter intraday limit-order baseline (~38.3% under normality)."
+                    + (" Currently clustering tighter than random walk — limit entries near ±0.5σ offer strong mean-reversion edge." if hit_half > 48.0 else "")
+                ),
+                "detail_zh": (
+                    "±1.0σ 属于风控宽包络（理论约68%），±0.5σ 才是更贴近盘中限价高抛低吸的精细基准（正态理论 ~38.3%）。"
+                    + (" 当前窄带命中率高于随机基准，围绕 ±0.5σ 布网具备较强日内均值回归优势。" if hit_half > 48.0 else "")
+                ),
+            })
+        insights.append({
+            "code": "DIRECTIONAL_DRIFT_SKEW",
+            "tone": "neutral",
+            "title_en": f"Realized Session Drift: {avg_move:+.2f}% avg move ({upside_misses} upside / {downside_misses} downside tail breaks)",
+            "title_zh": f"盘中均值偏移审计: 平均日内波动 {avg_move:+.2f}%（上破 {upside_misses} 次 / 下破 {downside_misses} 次）",
+            "detail_en": (
+                "Persistent upside tail breaks signal trend squeezes (avoid shorting strength); downside breaks indicate macro/liquidity shock regimes requiring Vol Throttle."
+                if (upside_misses + downside_misses) > 0
+                else "Symmetric containment across settled closes — zero systematic tail skew detected."
+            ),
+            "detail_zh": (
+                "若上破次数显著偏多，多为多头趋势逼空（切忌逆势做空）；若下破集中，需收紧 Vol18 与高波限仓。"
+                if (upside_misses + downside_misses) > 0
+                else "已结算样本区间分布均衡，暂未发现单边系统性肥尾偏倚。"
+            ),
+        })
 
     serialized_rows: List[Dict[str, Any]] = []
     for r in rows:
@@ -461,6 +510,14 @@ def get_scorecard_summary(
             "intraday_contained_1sigma": r.intraday_contained_1sigma,
             "range_error_pct": r.range_error_pct,
             "realized_move_pct": r.realized_move_pct,
+            "half_sigma_low": round(r.ref_price * (1.0 - (0.5 * float(r.em_1sigma_pct or 1.5)) / 100.0), 2),
+            "half_sigma_high": round(r.ref_price * (1.0 + (0.5 * float(r.em_1sigma_pct or 1.5)) / 100.0), 2),
+            "close_in_half_sigma": bool(
+                r.scored_at is not None
+                and r.realized_close is not None
+                and r.ref_price > 0
+                and abs(((float(r.realized_close) / float(r.ref_price)) - 1.0) * 100.0) <= (0.5 * max(0.3, float(r.em_1sigma_pct or 1.5)))
+            ) if r.scored_at is not None else None,
             "scored_at": r.scored_at.isoformat() if r.scored_at else None,
             "outcome": outcome,
         })
@@ -473,6 +530,8 @@ def get_scorecard_summary(
             "total_snapshots": total_snapshots,
             "scored_count": scored_count,
             "pending_count": pending_count,
+            "close_hit_rate_half_sigma_pct": hit_half,
+            "target_half_sigma_pct": 38.3,
             "close_hit_rate_1sigma_pct": hit_1s,
             "close_hit_rate_stress_pct": hit_stress,
             "intraday_containment_pct": contained_pct,
@@ -486,6 +545,7 @@ def get_scorecard_summary(
             "calibration_label_zh": cal_zh,
             "calibration_note_en": note_en,
             "calibration_note_zh": note_zh,
+            "insights": insights,
         },
         "snapshots": serialized_rows,
     }

@@ -106,6 +106,8 @@ export interface BigPictureMacro {
 
 export interface MacroCrossAssetRow {
   symbol: string;
+  tickers_us?: string;
+  tickers_ca?: string;
   name_en: string;
   name_zh: string;
   role_en: string;
@@ -563,6 +565,9 @@ export interface SetBucketPayload {
   target_sell_price?: number;
   portfolio_allocation_pct?: number;
   is_additional_buy?: boolean;
+  record_to_ledger?: boolean;
+  account_bucket?: LedgerAccountBucket;
+  validate_symbol?: boolean;
 }
 
 export interface SellHoldingPayload {
@@ -1448,6 +1453,11 @@ export interface TooBusyBacktestResponse {
     label_zh: string;
     leverage: number;
     gold_idle_cap_pct: number;
+    avg_equity_pct?: number;
+    avg_gold_pct?: number;
+    avg_cash_pct?: number;
+    cash_reserve_rule_en?: string;
+    cash_reserve_rule_zh?: string;
     min_hold_days: number;
     hysteresis_pct: number;
     realistic_net_cagr_pct: number;
@@ -1691,10 +1701,21 @@ export interface PreMarketBriefingResponse {
   } | null;
 }
 
+export interface PreMarketScorecardInsight {
+  code: string;
+  tone: 'positive' | 'warning' | 'neutral' | string;
+  title_en: string;
+  title_zh: string;
+  detail_en: string;
+  detail_zh: string;
+}
+
 export interface PreMarketScorecardSummary {
   total_snapshots: number;
   scored_count: number;
   pending_count: number;
+  close_hit_rate_half_sigma_pct?: number | null;
+  target_half_sigma_pct?: number;
   close_hit_rate_1sigma_pct: number | null;
   close_hit_rate_stress_pct: number | null;
   intraday_containment_pct: number | null;
@@ -1708,6 +1729,7 @@ export interface PreMarketScorecardSummary {
   calibration_label_zh: string;
   calibration_note_en: string;
   calibration_note_zh: string;
+  insights?: PreMarketScorecardInsight[];
 }
 
 export interface PreMarketScorecardRow {
@@ -1738,6 +1760,9 @@ export interface PreMarketScorecardRow {
   intraday_contained_1sigma?: boolean | null;
   range_error_pct?: number | null;
   realized_move_pct?: number | null;
+  half_sigma_low?: number | null;
+  half_sigma_high?: number | null;
+  close_in_half_sigma?: boolean | null;
   scored_at?: string | null;
   outcome: 'PENDING' | 'IN_1SIGMA' | 'IN_STRESS' | 'MISS' | string;
 }
@@ -1887,6 +1912,10 @@ export interface StockPickHorizonStats {
 export interface StockPickSnapshotItem {
   id: number;
   pick_date: string;
+  days_elapsed?: number;
+  current_price_mtm?: number | null;
+  mtm_return_pct?: number | null;
+  mtm_alpha_vs_qqq_pct?: number | null;
   symbol: string;
   company_name: string;
   country: 'US' | 'CA';
@@ -1936,44 +1965,11 @@ export interface StockPickHorizonStats {
   win_rate_vs_spy_pct: number | null;
 }
 
-export interface StockPickSnapshotItem {
-  id: number;
-  pick_date: string;
-  symbol: string;
-  company_name: string;
-  country: 'US' | 'CA';
-  category: string;
-  action_status: string;
-  batting_zone: string;
-  entry_price: number;
-  currency: string;
-  ndx_correlation_1y?: number | null;
-  diversifier_tag: string;
-  return_30d_pct?: number | null;
-  alpha_vs_qqq_30d_pct?: number | null;
-  alpha_vs_spy_30d_pct?: number | null;
-  return_90d_pct?: number | null;
-  alpha_vs_qqq_90d_pct?: number | null;
-  alpha_vs_spy_90d_pct?: number | null;
-  return_180d_pct?: number | null;
-  alpha_vs_qqq_180d_pct?: number | null;
-  alpha_vs_spy_180d_pct?: number | null;
-}
 
-export interface StockPickScorecardResponse {
-  country: string;
-  lookback_days: number;
-  summary: {
-    total_picks: number;
-    true_diversifier_count: number;
-    high_ndx_overlap_count: number;
-    true_diversifier_avg_alpha_30d_vs_qqq_pct: number | null;
-    high_overlap_avg_alpha_30d_vs_qqq_pct: number | null;
-    horizons: {
-      '30d': StockPickHorizonStats;
-      '90d': StockPickHorizonStats;
-      '180d': StockPickHorizonStats;
-    };
-  };
-  snapshots: StockPickSnapshotItem[];
+
+export interface FxRateResponse {
+  pair: string;
+  rate: number;
+  provenance: 'LIVE' | 'CACHED_LIVE' | 'FALLBACK_ESTIMATE' | string;
+  as_of_utc: string;
 }

@@ -81,15 +81,15 @@ class SEDARParser:
         return {
             "symbol": symbol,
             "sedar_source": "SEDAR+ Official Canadian Filings Repository",
-            "source_mode": "LIVE" if is_live else "SIMULATED_FALLBACK",
-            "warning_banner": None if is_live else "Fallback regulatory metrics: simulated Canadian filing disclosure.",
+            "source_mode": "CURATED_BENCHMARK" if is_live else "ESTIMATED_FALLBACK",
+            "warning_banner": None if is_live else "Estimated regulatory metrics: derived from universe FCF proxy (not parsed live from SEDAR+).",
             "currency": "CAD",
             "operating_cash_flow": ocf,
             "capex": capex,
             "free_cash_flow": fcf,
             "net_income": net_income,
-            "mda_status": "SEDAR+ Annual MD&A Filing Parsed",
+            "mda_status": "SEDAR+ Annual MD&A Filing Parsed" if is_live else "FCF Ratio Estimate (SEDAR+ Unparsed)",
             "arr_growth_pct": None,
             "nrr_retention_pct": None,
-            "historical_5yr_filings_parsed": True
+            "historical_5yr_filings_parsed": bool(is_live)
         }

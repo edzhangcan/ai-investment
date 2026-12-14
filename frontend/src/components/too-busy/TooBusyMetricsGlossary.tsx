@@ -24,7 +24,7 @@ interface MetricGuideItem {
  * (RVol_10, ROC_5, dROC_5, RSI, Z_BB20, Bridge, Flush, SMAs, Golden Cross) beside live index values.
  */
 export const TooBusyMetricsGlossary: React.FC<TooBusyMetricsGlossaryProps> = ({ features, isZh }) => {
-  const [expanded, setExpanded] = useState<boolean>(true);
+  const [expanded, setExpanded] = useState<boolean>(false);
   const c = features.current_close;
   const isGolden = features.sma_50 > features.sma_250;
   const sma20 = features.sma_20 ?? c;

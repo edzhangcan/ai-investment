@@ -1,6 +1,7 @@
 import React from 'react';
 import { ShieldCheck, Flame, Layers } from 'lucide-react';
 import { QuantStrategyProfile } from '../types';
+import { BilingualHoverCard } from './BilingualHoverCard';
 
 export const QUANT_STRATEGY_STORAGE_KEY = 'prism_active_quant_strategy_v1';
 
@@ -12,6 +13,8 @@ export interface QuantStrategyMeta {
   caTicker: string;
   specEn: string;
   specZh: string;
+  cashNoteEn: string;
+  cashNoteZh: string;
   recommended?: boolean;
 }
 
@@ -24,6 +27,8 @@ export const QUANT_STRATEGY_OPTIONS: ReadonlyArray<QuantStrategyMeta> = [
     caTicker: 'QQU.TO + CGL.TO',
     specEn: 'Vol18 · 45% Gold · 5d Min-Hold',
     specZh: 'Vol18 降波 · 45% 黄金 · 5日稳仓',
+    cashNoteEn: 'Cash Reserve: 55%–100% SGOV / CBIL.TO (~4.5% idle sweep)',
+    cashNoteZh: '现金底仓: 闲置资金先配至 45% 黄金，余下 55%–100% 泊入 SGOV / CBIL.TO',
     recommended: true,
   },
   {
@@ -34,6 +39,8 @@ export const QUANT_STRATEGY_OPTIONS: ReadonlyArray<QuantStrategyMeta> = [
     caTicker: 'TQQQ.TO + CGL.TO',
     specEn: 'Vol18 · 35% Gold · High-Beta',
     specZh: 'Vol18 降波 · 35% 黄金 · 高弹性',
+    cashNoteEn: 'Cash Reserve: 65%–100% SGOV / CBIL.TO when defensive',
+    cashNoteZh: '现金底仓: 闲置先配至 35% 黄金，余下 65%–100% 泊入国债短融',
   },
   {
     id: 'CORE_1X_DEFENSIVE',
@@ -43,6 +50,8 @@ export const QUANT_STRATEGY_OPTIONS: ReadonlyArray<QuantStrategyMeta> = [
     caTicker: 'QQC.TO + CGL.TO',
     specEn: '1x Spot · 45% Gold · Low-DD',
     specZh: '1x 现货 · 45% 黄金 · 极低回撤',
+    cashNoteEn: 'Cash Reserve: 55%–100% SGOV / CBIL.TO unleveraged buffer',
+    cashNoteZh: '现金底仓: 55%–100% 短债无杠杆稳健安全垫',
   },
 ];
 
@@ -84,9 +93,23 @@ export const QuantStrategySwitcher: React.FC<QuantStrategySwitcherProps> = ({
         <span className="font-semibold text-content-primary font-editorial">
           {isZh ? '量化主策略档案 (盘前汇总 <-> 尾盘看板跨页实时同步)' : 'Active Quant Strategy (Synced Across Pre-Market & EOD Kanban)'}
         </span>
-        <span className="font-mono text-content-muted">
-          {market === 'CA' ? 'CAD TFSA / RRSP Native' : 'USD Roth IRA / Margin'}
-        </span>
+        <div className="flex flex-wrap items-center gap-2 font-mono text-content-muted">
+          <BilingualHoverCard termKey="Vol18_Target">
+            <span className="underline decoration-dotted cursor-help">Vol18?</span>
+          </BilingualHoverCard>
+          <span>·</span>
+          <BilingualHoverCard termKey="MinHold_5D">
+            <span className="underline decoration-dotted cursor-help">5d Min-Hold?</span>
+          </BilingualHoverCard>
+          <span>·</span>
+          <BilingualHoverCard termKey="Cash_Reserve_Waterfall">
+            <span className="underline decoration-dotted cursor-help">
+              {isZh ? '现金占比逻辑?' : 'Cash % Split?'}
+            </span>
+          </BilingualHoverCard>
+          <span>·</span>
+          <span>{market === 'CA' ? 'CAD TFSA / RRSP Native' : 'USD Roth IRA / Margin'}</span>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
@@ -128,6 +151,9 @@ export const QuantStrategySwitcher: React.FC<QuantStrategySwitcherProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
                 <span className="font-mono font-medium text-content-primary">{tickerPair}</span>
                 <span className="text-content-muted">{isZh ? opt.specZh : opt.specEn}</span>
+              </div>
+              <div className="text-xs text-content-muted font-editorial">
+                {isZh ? opt.cashNoteZh : opt.cashNoteEn}
               </div>
             </button>
           );

@@ -14,6 +14,7 @@ import { BilingualHoverCard } from './BilingualHoverCard';
 import {
   TooBusyTrackSelector,
   TooBusyVerdictAndTimeline,
+  TooBusyTimelineExplainer,
   TooBusyKeySignalsChecklist,
 } from './too-busy/TooBusyBeginnerSections';
 import { TooBusyMetricsGlossary } from './too-busy/TooBusyMetricsGlossary';
@@ -52,11 +53,11 @@ export const getStoredTooBusyState = (): TooBusyRebalancePayload => {
     market: 'US',
     account_type: 'ROTH_IRA',
     has_usd_subaccount: true,
-    cash_balance: 1500,
-    current_long_shares: 60,
+    cash_balance: 0,
+    current_long_shares: 0,
     current_short_shares: 0,
     current_gold_shares: 0,
-    current_cash_etf_shares: 20,
+    current_cash_etf_shares: 0,
     hysteresis_pct: 25,
     opened_intraday_today: false,
   };
@@ -98,7 +99,21 @@ export const TooBusyView: React.FC<TooBusyViewProps> = ({
   const [volThrottleMode, setVolThrottleMode] = useState<TooBusyVolThrottleMode>(initialStored.vol_throttle_mode || 'OFF');
   const [profitLockMode, setProfitLockMode] = useState<TooBusyProfitLockMode>(initialStored.profit_lock_mode || 'OFF');
   const [eventGuardrailEnabled, setEventGuardrailEnabled] = useState<boolean>(initialStored.event_guardrail_enabled ?? true);
-  const [market, setMarket] = useState<'US' | 'CA'>(initialStored.market);
+  const [market, setMarket] = useState<'US' | 'CA'>(() => {
+    if (typeof window !== 'undefined') {
+      const shared = window.localStorage.getItem('prism_market_pref_v1');
+      if (shared === 'CA' || shared === 'US') return shared;
+    }
+    return initialStored.market;
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('prism_market_pref_v1', market);
+    } catch {
+      // ignore
+    }
+  }, [market]);
   const [horizon, setHorizon] = useState<'16Y_POST_2010' | '40Y_FULL_1986' | '5Y_RECENT'>('16Y_POST_2010');
   const [plainTalkOn, setPlainTalkOn] = useState<boolean>(true);
   const [refreshingLive, setRefreshingLive] = useState<boolean>(false);
@@ -124,25 +139,35 @@ export const TooBusyView: React.FC<TooBusyViewProps> = ({
   const [selectedSubId, setSelectedSubId] = useState<string | null>(null);
   const [simulatedSubId, setSimulatedSubId] = useState<string | null>(null);
 
+  const applyStrategyDefaults = useCallback((next: QuantStrategyProfile) => {
+    if (next === 'PRISM_SHIELD_2X') {
+      setStrategyMode('TOO_BUSY_LONG_ONLY');
+      setHysteresisPct('25');
+      setProfitLockMode('BALANCED');
+    } else if (next === 'TOO_BUSY_3X_GROWTH') {
+      setStrategyMode('TOO_BUSY_LONG_ONLY');
+      setHysteresisPct('15');
+      setProfitLockMode('BALANCED');
+    } else {
+      setStrategyMode('CORE_1X');
+      setHysteresisPct('20');
+      setProfitLockMode('BALANCED');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (controlledStrategy) {
+      applyStrategyDefaults(controlledStrategy);
+    }
+  }, [controlledStrategy, applyStrategyDefaults]);
+
   const handleSelectQuantStrategy = useCallback(
     (next: QuantStrategyProfile) => {
       if (onChangeStrategy) onChangeStrategy(next);
       else setInternalStrategy(next);
-      if (next === 'PRISM_SHIELD_2X') {
-        setStrategyMode('TOO_BUSY_LONG_ONLY');
-        setHysteresisPct('25');
-        setProfitLockMode('BALANCED');
-      } else if (next === 'TOO_BUSY_3X_GROWTH') {
-        setStrategyMode('TOO_BUSY_LONG_ONLY');
-        setHysteresisPct('15');
-        setProfitLockMode('BALANCED');
-      } else {
-        setStrategyMode('CORE_1X');
-        setHysteresisPct('20');
-        setProfitLockMode('BALANCED');
-      }
+      applyStrategyDefaults(next);
     },
-    [onChangeStrategy]
+    [onChangeStrategy, applyStrategyDefaults]
   );
 
   const buildPayload = useCallback(
@@ -161,7 +186,7 @@ export const TooBusyView: React.FC<TooBusyViewProps> = ({
       current_short_shares: Math.max(0, parseInt(shortShares, 10) || 0),
       current_gold_shares: Math.max(0, parseInt(goldShares, 10) || 0),
       current_cash_etf_shares: Math.max(0, parseInt(cashEtfShares, 10) || 0),
-      hysteresis_pct: Math.max(0, parseFloat(hysteresisPct) || 10),
+      hysteresis_pct: (() => { const v = parseFloat(hysteresisPct); return Number.isFinite(v) && v >= 0 ? v : 10; })(),
       opened_intraday_today: openedIntradayToday,
       lang: language,
       use_live: true,
@@ -538,7 +563,7 @@ export const TooBusyView: React.FC<TooBusyViewProps> = ({
               </div>
             )}
             {regimeData.vol_throttle?.mode === 'OFF' &&
-              ((regimeData.features.vxn_level ?? 0) >= 28 || (regimeData.features.vix_level ?? 0) >= 25) && (
+              ((regimeData.features.vxn_level ?? 0) >= 28 || (regimeData.features.vix_level ?? 0) >= 23) && (
                 <div className="w-full px-3.5 py-2.5 rounded-[4px] border border-warning-border bg-warning-bg text-xs flex flex-wrap items-center justify-between gap-2 text-content-primary">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="prism-badge-warning font-mono">
@@ -549,8 +574,8 @@ export const TooBusyView: React.FC<TooBusyViewProps> = ({
                     </span>
                     <span>
                       {isZh
-                        ? '当前隐含波动率处于高压区，建议开启高波动态限仓防范 3x 杠杆剧震回撤。'
-                        : 'Implied volatility is in stress territory — enable Vol Throttle to cap 3x leverage swings.'}
+                        ? `当前隐含波动率处于高压区 (^VXN≥28 或 ^VIX≥23)，开启高波限仓后腾出资金将先配 ${vehicles.gold_etf || 'GLD'} 黄金趋势盾、余下泊入 ${vehicles.cash_etf}。`
+                        : `Implied vol in stress zone (^VXN≥28 or ^VIX≥23) — Vol Throttle caps ${vehicles.leverage}x equity & rotates freed cash via ${vehicles.gold_etf || 'GLD'} Gold + ${vehicles.cash_etf}.`}
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5 font-mono shrink-0">
@@ -858,8 +883,7 @@ export const TooBusyView: React.FC<TooBusyViewProps> = ({
         </div>
       </div>
 
-      {/* Section 4: Decision Metrics & Signal Thresholds Glossary */}
-      <TooBusyMetricsGlossary features={features} isZh={isZh} />
+
 
       {/* Section 4: Sub-Strategies S1-S7 Breakdown (Interactive with Top Strategy & Rebalance Calculator) */}
       <div className="prism-card p-6 space-y-4">
@@ -1185,6 +1209,10 @@ export const TooBusyView: React.FC<TooBusyViewProps> = ({
         matrix={equivalent_etf_matrix}
         isZh={isZh}
       />
+
+      {/* Reference Documentation (Folded by default at page bottom) */}
+      <TooBusyMetricsGlossary features={features} isZh={isZh} />
+      <TooBusyTimelineExplainer guide={beginner_decision_guide} isZh={isZh} />
     </div>
   );
 };

@@ -172,3 +172,13 @@ def hermetic_market_snapshots(request: pytest.FixtureRequest, monkeypatch: pytes
         }
 
     monkeypatch.setattr(DataProviderManager, "get_stock_data", _hermetic_get_stock_data)
+    from backend.services import fx_service
+    fx_service._FX_CACHE.invalidate()
+    with DataProviderManager._LOCK:
+        DataProviderManager._CACHE.clear()
+        DataProviderManager._CACHE_TIMESTAMPS.clear()
+    yield
+    fx_service._FX_CACHE.invalidate()
+    with DataProviderManager._LOCK:
+        DataProviderManager._CACHE.clear()
+        DataProviderManager._CACHE_TIMESTAMPS.clear()

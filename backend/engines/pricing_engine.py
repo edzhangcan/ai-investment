@@ -203,21 +203,21 @@ class PricingEngine:
         # Dynamic FX conversion multiplier to align financial statement currency with stock trading currency
         fx_multiplier = 1.0
         currency_conversion_note = None
-        if fin_currency == "USD" and currency == "CAD":
+        if fin_currency in ("USD", "CAD") and currency in ("USD", "CAD") and fin_currency != currency:
             try:
-                from backend.data_sources.fred_client import MacroDataClient
-                fx_multiplier = float(MacroDataClient.get_latest_macro_data().get("ca_macro", {}).get("usdcad_exchange_rate") or 1.368)
+                from backend.services.fx_service import get_usdcad_rate
+                fx_meta = get_usdcad_rate()
+                rate = float(fx_meta["rate"])
+                fx_prov = str(fx_meta["provenance"])
             except Exception:
-                fx_multiplier = 1.368
-            currency_conversion_note = f"Converted USD financials to CAD at 1 USD = {fx_multiplier:.3f} CAD"
-        elif fin_currency == "CAD" and currency == "USD":
-            try:
-                from backend.data_sources.fred_client import MacroDataClient
-                rate = float(MacroDataClient.get_latest_macro_data().get("ca_macro", {}).get("usdcad_exchange_rate") or 1.368)
+                rate = 1.368
+                fx_prov = "FALLBACK_ESTIMATE"
+            if fin_currency == "USD" and currency == "CAD":
+                fx_multiplier = rate
+                currency_conversion_note = f"Converted USD financials to CAD at 1 USD = {rate:.4f} CAD ({fx_prov})"
+            else:
                 fx_multiplier = 1.0 / max(0.01, rate)
-            except Exception:
-                fx_multiplier = 1.0 / 1.368
-            currency_conversion_note = f"Converted CAD financials to USD at 1 CAD = {fx_multiplier:.3f} USD"
+                currency_conversion_note = f"Converted CAD financials to USD at 1 CAD = {fx_multiplier:.4f} USD ({fx_prov})"
 
         fifty_sma = float(stock_data.get("fifty_day_sma") or price * 0.98)
         two_hundred_sma = float(stock_data.get("two_hundred_day_sma") or price * 0.90)
