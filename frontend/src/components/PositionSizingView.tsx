@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   ArrowLeft,
   Calculator,
@@ -20,7 +20,7 @@ import {
   fetchLiveFxRateApi,
 } from '../api/client';
 import { StockTrackingItem, KellyResult } from '../types';
-import { BuyInHoldingModal } from './BuyInHoldingModal';
+const BuyInHoldingModal = lazy(() => import('./BuyInHoldingModal').then((m) => ({ default: m.BuyInHoldingModal })));
 
 interface PositionSizingViewProps {
   initialTicker?: string;
@@ -83,6 +83,7 @@ export const PositionSizingView: React.FC<PositionSizingViewProps> = ({
   const [saveToast, setSaveToast] = useState<string | null>(null);
   const [kellyOpen, setKellyOpen] = useState(false);
   const [kellyData, setKellyData] = useState<KellyResult | null>(null);
+  const quoteAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (typeof window !== 'undefined' && accountCapital > 0) {
@@ -94,9 +95,12 @@ export const PositionSizingView: React.FC<PositionSizingViewProps> = ({
     async (sym: string) => {
       const clean = sym.trim().toUpperCase();
       if (!clean) return;
+      quoteAbortRef.current?.abort();
+      const ctrl = new AbortController();
+      quoteAbortRef.current = ctrl;
       setLoadingQuote(true);
       try {
-        const res = await fetchStockAnalysis(clean, language);
+        const res = await fetchStockAnalysis(clean, language, ctrl.signal);
         const px = Number(res?.stock?.current_price ?? res?.pricing?.current_price ?? 0);
         if (px > 0) {
           setLoadedSymbol(clean);
@@ -118,7 +122,8 @@ export const PositionSizingView: React.FC<PositionSizingViewProps> = ({
           const dcf = Number(res?.pricing?.dcf_fair_value || 0);
           setTargetPrice(dcf > px * 1.05 ? Number(dcf.toFixed(2)) : Number((px * 1.2).toFixed(2)));
         }
-      } catch (e) {
+      } catch (e: any) {
+        if (e?.name === 'AbortError') return;
         console.warn('Could not load live stock quote:', e);
       } finally {
         setLoadingQuote(false);
@@ -142,6 +147,9 @@ export const PositionSizingView: React.FC<PositionSizingViewProps> = ({
     const cleanInit = (initialTicker || 'NVDA').toUpperCase();
     setTickerInput(cleanInit);
     loadTickerQuote(cleanInit);
+    return () => {
+      quoteAbortRef.current?.abort();
+    };
   }, [initialTicker, loadTickerQuote]);
 
   // Deterministic Beginner Sizing Calculation
@@ -204,18 +212,30 @@ export const PositionSizingView: React.FC<PositionSizingViewProps> = ({
     };
   }, [accountCapital, entryPrice, stopPrice, targetPrice, riskPerTradePct, maxPositionCapPct, currency, tickerCurrency, fxRateUsdcad]);
 
-  // Lazy optional Quarter-Kelly reference (only fetched if disclosed)
+  // Debounced (300ms) + AbortController Quarter-Kelly reference
   useEffect(() => {
     if (!kellyOpen || !sizing.valid) return;
-    calculateKellySizeApi({
-      win_prob: 0.55,
-      upside_pct: Math.max(1, sizing.upsideDistPct || 20),
-      stop_loss_pct: Math.max(0.5, sizing.stopDistPct || 8),
-      kelly_fraction: 0.25,
-      max_cap_pct: maxPositionCapPct,
-    })
-      .then((d) => setKellyData(d))
-      .catch(() => {});
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => {
+      calculateKellySizeApi(
+        {
+          win_prob: 0.55,
+          upside_pct: Math.max(1, sizing.upsideDistPct || 20),
+          stop_loss_pct: Math.max(0.5, sizing.stopDistPct || 8),
+          kelly_fraction: 0.25,
+          max_cap_pct: maxPositionCapPct,
+        },
+        ctrl.signal
+      )
+        .then((d) => {
+          if (!ctrl.signal.aborted) setKellyData(d);
+        })
+        .catch(() => {});
+    }, 300);
+    return () => {
+      window.clearTimeout(timer);
+      ctrl.abort();
+    };
   }, [kellyOpen, sizing.valid, sizing.upsideDistPct, sizing.stopDistPct, maxPositionCapPct]);
 
   const holdings = useMemo(() => trackedStocks.filter((s) => s.bucket === 'HOLDING'), [trackedStocks]);
@@ -796,25 +816,28 @@ export const PositionSizingView: React.FC<PositionSizingViewProps> = ({
         </div>
       </div>
 
-      {/* Buy-In Holding Log Modal */}
-      <BuyInHoldingModal
-        isOpen={isBuyInOpen}
-        onClose={() => setIsBuyInOpen(false)}
-        symbol={loadedSymbol}
-        companyName={companyName || loadedSymbol}
-        currentPrice={entryPrice}
-        initialShares={sizing.recommendedShares > 0 ? sizing.recommendedShares : undefined}
-        onSuccess={() => {
-          fetchWatchlistApi('ALL').then((list) => setTrackedStocks(list)).catch(() => {});
-          if (onWatchlistChange) onWatchlistChange();
-          setSaveToast(
-            isZh
-              ? `已将 ${sizing.recommendedShares} 股 $${loadedSymbol} 写入真实持仓。`
-              : `Logged ${sizing.recommendedShares} shares of $${loadedSymbol} to Holdings.`
-          );
-          setTimeout(() => setSaveToast(null), 4000);
-        }}
-      />
+      {isBuyInOpen && (
+        <Suspense fallback={null}>
+          <BuyInHoldingModal
+            isOpen={isBuyInOpen}
+            onClose={() => setIsBuyInOpen(false)}
+            symbol={loadedSymbol}
+            companyName={companyName || loadedSymbol}
+            currentPrice={entryPrice}
+            initialShares={sizing.recommendedShares > 0 ? sizing.recommendedShares : undefined}
+            onSuccess={() => {
+              fetchWatchlistApi('ALL').then((list) => setTrackedStocks(list)).catch(() => {});
+              if (onWatchlistChange) onWatchlistChange();
+              setSaveToast(
+                isZh
+                  ? `已将 ${sizing.recommendedShares} 股 $${loadedSymbol} 写入真实持仓。`
+                  : `Logged ${sizing.recommendedShares} shares of $${loadedSymbol} to Holdings.`
+              );
+              setTimeout(() => setSaveToast(null), 4000);
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

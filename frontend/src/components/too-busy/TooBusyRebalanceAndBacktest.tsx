@@ -1,15 +1,6 @@
 import React, { useState } from 'react';
 import { Calculator, AlertTriangle, LineChart as ChartIcon, Layers, BookOpen } from 'lucide-react';
-import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  Line,
-  XAxis,
-  YAxis,
-  Tooltip as RechartsTooltip,
-  CartesianGrid,
-} from 'recharts';
+import { PrismSvgChart } from '../charts/PrismSvgChart';
 import { BilingualHoverCard } from '../BilingualHoverCard';
 import { GlossaryModal } from '../GlossaryModal';
 import { QuantStrategyProfile, TooBusyBacktestResponse, TooBusyProfitLockMode, TooBusyRebalanceResponse, TooBusyStrategyMode, TooBusyVolThrottleMode } from '../../types';
@@ -747,43 +738,32 @@ export const TooBusyBacktestAuditorCard: React.FC<BacktestAuditorCardProps> = ({
           )}
 
           <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={backtestData.equity_curve} margin={{ top: 10, right: 15, bottom: 5, left: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-subtle)" />
-                <XAxis dataKey="year" tick={{ fontSize: 12, fill: 'var(--text-muted)' }} />
-                <YAxis
-                  tick={{ fontSize: 12, fill: 'var(--text-muted)' }}
-                  tickFormatter={(v) => `$${v >= 1000000 ? `${(v / 1000000).toFixed(1)}M` : `${(v / 1000).toFixed(0)}k`}`}
-                />
-                <RechartsTooltip
-                  contentStyle={{
-                    backgroundColor: 'var(--bg-surface)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-primary)',
-                    borderRadius: '4px',
-                    fontSize: '12px',
-                  }}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="strategy_value"
-                  name={isZh ? '策略净值 (已扣息)' : 'Strategy Curve (Net of Drag)'}
-                  stroke="var(--accent-brand)"
-                  strokeWidth={2}
-                  fill="var(--accent-brand)"
-                  fillOpacity={0.14}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="qqq_value"
-                  name="QQQ Buy & Hold"
-                  stroke="var(--accent-positive)"
-                  strokeWidth={1.75}
-                  strokeDasharray="4 4"
-                  dot={false}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
+            <PrismSvgChart
+              data={backtestData.equity_curve}
+              xKey="year"
+              height={224}
+              formatY={(v) => `$${v >= 1000000 ? `${(v / 1000000).toFixed(1)}M` : `${(v / 1000).toFixed(0)}k`}`}
+              series={[
+                {
+                  key: 'strategy_value',
+                  label: isZh ? '策略净值 (已扣息)' : 'Strategy Curve (Net of Drag)',
+                  color: 'var(--accent-brand)',
+                  strokeWidth: 2,
+                  fillArea: true,
+                  fillOpacity: 0.14,
+                  formatValue: (v) => `$${v.toLocaleString(undefined, { maximumFractionDigits: 0 })}`,
+                },
+                {
+                  key: 'qqq_value',
+                  label: 'QQQ Buy & Hold',
+                  color: 'var(--accent-positive)',
+                  strokeWidth: 1.75,
+                  dashArray: '4 4',
+                  formatValue: (v) => `$${v.toLocaleString(undefined, { maximumFractionDigits: 0 })}`,
+                },
+              ]}
+              ariaLabel="Systematic strategy vs QQQ equity curve"
+            />
           </div>
 
           <p className="p-3.5 rounded bg-surface-subtle border border-border-subtle text-xs text-content-secondary leading-relaxed">

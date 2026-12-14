@@ -8,6 +8,7 @@ import {
   setStockBucketApi,
 } from '../api/client';
 import { useLanguage } from '../context/LanguageContext';
+import { useVisibilityPolling } from '../hooks/useVisibilityPolling';
 
 export interface AlertNotificationItem {
   id: number;
@@ -121,22 +122,9 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onSelect
 
   useEffect(() => {
     loadAlerts();
-    const interval = setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        loadAlerts();
-      }
-    }, 20000);
-    const onVis = () => {
-      if (document.visibilityState === 'visible') {
-        loadAlerts();
-      }
-    };
-    document.addEventListener('visibilitychange', onVis);
-    return () => {
-      clearInterval(interval);
-      document.removeEventListener('visibilitychange', onVis);
-    };
   }, [loadAlerts]);
+
+  useVisibilityPolling(loadAlerts, 20000, { onResumeCooldownMs: 20000 });
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {

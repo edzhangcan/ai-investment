@@ -3,7 +3,7 @@ import { ShieldCheck, Flame, Layers } from 'lucide-react';
 import { QuantStrategyProfile } from '../types';
 import { BilingualHoverCard } from './BilingualHoverCard';
 
-export const QUANT_STRATEGY_STORAGE_KEY = 'prism_active_quant_strategy_v1';
+export { QUANT_STRATEGY_STORAGE_KEY } from '../constants/quant';
 
 export interface QuantStrategyMeta {
   id: QuantStrategyProfile;

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   ArrowLeft,
   Bell,
@@ -41,9 +41,11 @@ import {
   PortfolioNewsAnalysisResponse,
   QuantStrategyProfile,
 } from '../types';
-import { BuyInHoldingModal } from './BuyInHoldingModal';
-import { SellOffHoldingModal } from './SellOffHoldingModal';
-import { ExecutionLedgerPanel } from './ExecutionLedgerPanel';
+import { useVisibilityPolling } from '../hooks/useVisibilityPolling';
+
+const BuyInHoldingModal = lazy(() => import('./BuyInHoldingModal').then((m) => ({ default: m.BuyInHoldingModal })));
+const SellOffHoldingModal = lazy(() => import('./SellOffHoldingModal').then((m) => ({ default: m.SellOffHoldingModal })));
+const ExecutionLedgerPanel = lazy(() => import('./ExecutionLedgerPanel').then((m) => ({ default: m.ExecutionLedgerPanel })));
 
 export type WatchlistItem = StockTrackingItem;
 
@@ -112,29 +114,44 @@ export const WatchlistAlertsView: React.FC<WatchlistAlertsViewProps> = ({
   const [activeModalItem, setActiveModalItem] = useState<StockTrackingItem | null>(null);
   const [isBuyInModalOpen, setIsBuyInModalOpen] = useState(false);
   const [isSellOffModalOpen, setIsSellOffModalOpen] = useState(false);
+  const dirtyDraftSymbolsRef = useRef<Set<string>>(new Set());
+
+  const updateDraftField = (sym: string, field: 'target_buy' | 'target_sell', value: string) => {
+    dirtyDraftSymbolsRef.current.add(sym);
+    setOverrideDrafts((prev) => ({
+      ...prev,
+      [sym]: { ...(prev[sym] || { target_buy: '', target_sell: '' }), [field]: value },
+    }));
+  };
 
   const syncDraftsFromData = useCallback(
     (stockItems: StockTrackingItem[], settings: ValuationAlertSettings) => {
-      const drafts: Record<string, { target_buy: string; target_sell: string }> = {};
-      stockItems.forEach((it) => {
-        const sym = it.symbol.toUpperCase().trim();
-        const ov = settings.ticker_overrides?.[sym] || {};
-        drafts[sym] = {
-          target_buy:
-            ov.target_buy != null
-              ? String(ov.target_buy)
-              : it.target_buy_price != null
-              ? String(it.target_buy_price)
-              : '',
-          target_sell:
-            ov.target_sell != null
-              ? String(ov.target_sell)
-              : it.target_sell_price != null
-              ? String(it.target_sell_price)
-              : '',
-        };
+      setOverrideDrafts((prev) => {
+        const drafts: Record<string, { target_buy: string; target_sell: string }> = {};
+        stockItems.forEach((it) => {
+          const sym = it.symbol.toUpperCase().trim();
+          if (dirtyDraftSymbolsRef.current.has(sym) && prev[sym]) {
+            drafts[sym] = prev[sym];
+            return;
+          }
+          const ov = settings.ticker_overrides?.[sym] || {};
+          drafts[sym] = {
+            target_buy:
+              ov.target_buy != null
+                ? String(ov.target_buy)
+                : it.target_buy_price != null
+                ? String(it.target_buy_price)
+                : '',
+            target_sell:
+              ov.target_sell != null
+                ? String(ov.target_sell)
+                : it.target_sell_price != null
+                ? String(it.target_sell_price)
+                : '',
+          };
+        });
+        return drafts;
       });
-      setOverrideDrafts(drafts);
     },
     []
   );
@@ -170,7 +187,8 @@ export const WatchlistAlertsView: React.FC<WatchlistAlertsViewProps> = ({
   const loadOpportunities = useCallback(async () => {
     setIsFetchingOpps(true);
     try {
-      const res = await refreshRecommendationsApi('ALL', 0, language === 'zh' ? 'zh' : 'en', 'US');
+      const savedCountry = typeof window !== 'undefined' && window.localStorage.getItem('prism_market_pref_v1') === 'CA' ? 'CA' : 'US';
+      const res = await refreshRecommendationsApi('ALL', 0, language === 'zh' ? 'zh' : language === 'hybrid' ? 'hybrid' : 'en', savedCountry);
       const pool = res?.recommended_stocks || res?.overall_recommended_stocks || res?.recommendations || [];
       const opps = pool
         .filter((r: any) => {
@@ -194,10 +212,15 @@ export const WatchlistAlertsView: React.FC<WatchlistAlertsViewProps> = ({
 
   useEffect(() => {
     loadWorkspaceData();
-    loadOpportunities();
-    const timer = setInterval(loadWorkspaceData, 30000);
-    return () => clearInterval(timer);
-  }, [loadWorkspaceData, loadOpportunities]);
+  }, [loadWorkspaceData]);
+
+  useEffect(() => {
+    if (activeBucketTab === 'DISCOVERY') {
+      loadOpportunities();
+    }
+  }, [activeBucketTab, loadOpportunities]);
+
+  useVisibilityPolling(loadWorkspaceData, 30000, { onResumeCooldownMs: 30000 });
 
   const holdings = useMemo(() => items.filter((it) => it.bucket === 'HOLDING'), [items]);
   const watchlist = useMemo(() => items.filter((it) => it.bucket === 'WATCHLIST' || !it.bucket), [items]);
@@ -274,6 +297,7 @@ export const WatchlistAlertsView: React.FC<WatchlistAlertsViewProps> = ({
         }),
       ]);
 
+      dirtyDraftSymbolsRef.current.delete(sym);
       setValSettings(updatedSettings);
       await loadWorkspaceData();
       if (onWatchlistChange) onWatchlistChange();
@@ -707,10 +731,12 @@ export const WatchlistAlertsView: React.FC<WatchlistAlertsViewProps> = ({
 
         {/* TAB 0: CLOSED-LOOP TFSA EXECUTION LEDGER & FAMILY RISK BUDGET */}
         {activeBucketTab === 'LEDGER' && (
-          <ExecutionLedgerPanel
-            activeStrategy={activeStrategy}
-            onSelectStock={onSelectStock}
-          />
+          <Suspense fallback={<div className="p-6 text-center text-xs text-content-muted">Loading Execution Ledger...</div>}>
+            <ExecutionLedgerPanel
+              activeStrategy={activeStrategy}
+              onSelectStock={onSelectStock}
+            />
+          </Suspense>
         )}
 
         {/* TAB A: ACTIVE HOLDINGS LEDGER */}
@@ -847,12 +873,7 @@ export const WatchlistAlertsView: React.FC<WatchlistAlertsViewProps> = ({
                               step="0.01"
                               placeholder="Auto"
                               value={draft.target_sell}
-                              onChange={(e) =>
-                                setOverrideDrafts((prev) => ({
-                                  ...prev,
-                                  [sym]: { ...(prev[sym] || { target_buy: '', target_sell: '' }), target_sell: e.target.value },
-                                }))
-                              }
+                              onChange={(e) => updateDraftField(sym, 'target_sell', e.target.value)}
                               className="w-24 bg-surface border border-border-subtle focus:border-brand rounded-[4px] px-2 py-1 text-xs font-mono text-content-primary focus:outline-none"
                             />
                             <button
@@ -1013,12 +1034,7 @@ export const WatchlistAlertsView: React.FC<WatchlistAlertsViewProps> = ({
                             step="0.01"
                             placeholder="Dynamic"
                             value={draft.target_buy}
-                            onChange={(e) =>
-                              setOverrideDrafts((prev) => ({
-                                ...prev,
-                                [sym]: { ...(prev[sym] || { target_buy: '', target_sell: '' }), target_buy: e.target.value },
-                              }))
-                            }
+                            onChange={(e) => updateDraftField(sym, 'target_buy', e.target.value)}
                             className="w-24 bg-surface border border-border-subtle focus:border-brand rounded-[4px] px-2 py-1 text-xs font-mono text-content-primary focus:outline-none"
                           />
                         </td>
@@ -1029,12 +1045,7 @@ export const WatchlistAlertsView: React.FC<WatchlistAlertsViewProps> = ({
                               step="0.01"
                               placeholder="Dynamic"
                               value={draft.target_sell}
-                              onChange={(e) =>
-                                setOverrideDrafts((prev) => ({
-                                  ...prev,
-                                  [sym]: { ...(prev[sym] || { target_buy: '', target_sell: '' }), target_sell: e.target.value },
-                                }))
-                              }
+                              onChange={(e) => updateDraftField(sym, 'target_sell', e.target.value)}
                               className="w-24 bg-surface border border-border-subtle focus:border-brand rounded-[4px] px-2 py-1 text-xs font-mono text-content-primary focus:outline-none"
                             />
                             <button
@@ -1207,38 +1218,42 @@ export const WatchlistAlertsView: React.FC<WatchlistAlertsViewProps> = ({
         )}
       </div>
 
-      {/* Action Modals */}
+      {/* Action Modals (lazy-loaded only when opened) */}
       {activeModalItem && (
-        <>
-          <BuyInHoldingModal
-            isOpen={isBuyInModalOpen}
-            onClose={() => setIsBuyInModalOpen(false)}
-            symbol={activeModalItem.symbol}
-            companyName={activeModalItem.company_name}
-            currentPrice={activeModalItem.current_price || activeModalItem.target_buy_price || 0}
-            existingShares={activeModalItem.bucket === 'HOLDING' ? activeModalItem.shares_held : undefined}
-            existingBuyInPrice={activeModalItem.bucket === 'HOLDING' ? activeModalItem.buy_in_price : undefined}
-            onSuccess={() => {
-              loadWorkspaceData();
-              setActiveBucketTab('HOLDINGS');
-              if (onWatchlistChange) onWatchlistChange();
-            }}
-          />
+        <Suspense fallback={null}>
+          {isBuyInModalOpen && (
+            <BuyInHoldingModal
+              isOpen={isBuyInModalOpen}
+              onClose={() => setIsBuyInModalOpen(false)}
+              symbol={activeModalItem.symbol}
+              companyName={activeModalItem.company_name}
+              currentPrice={activeModalItem.current_price || activeModalItem.target_buy_price || 0}
+              existingShares={activeModalItem.bucket === 'HOLDING' ? activeModalItem.shares_held : undefined}
+              existingBuyInPrice={activeModalItem.bucket === 'HOLDING' ? activeModalItem.buy_in_price : undefined}
+              onSuccess={() => {
+                loadWorkspaceData();
+                setActiveBucketTab('HOLDINGS');
+                if (onWatchlistChange) onWatchlistChange();
+              }}
+            />
+          )}
 
-          <SellOffHoldingModal
-            isOpen={isSellOffModalOpen}
-            onClose={() => setIsSellOffModalOpen(false)}
-            symbol={activeModalItem.symbol}
-            companyName={activeModalItem.company_name}
-            buyInPrice={activeModalItem.buy_in_price}
-            buyInDate={activeModalItem.buy_in_date}
-            currentPrice={activeModalItem.current_price || 0}
-            onSuccess={() => {
-              loadWorkspaceData();
-              if (onWatchlistChange) onWatchlistChange();
-            }}
-          />
-        </>
+          {isSellOffModalOpen && (
+            <SellOffHoldingModal
+              isOpen={isSellOffModalOpen}
+              onClose={() => setIsSellOffModalOpen(false)}
+              symbol={activeModalItem.symbol}
+              companyName={activeModalItem.company_name}
+              buyInPrice={activeModalItem.buy_in_price}
+              buyInDate={activeModalItem.buy_in_date}
+              currentPrice={activeModalItem.current_price || 0}
+              onSuccess={() => {
+                loadWorkspaceData();
+                if (onWatchlistChange) onWatchlistChange();
+              }}
+            />
+          )}
+        </Suspense>
       )}
     </div>
   );

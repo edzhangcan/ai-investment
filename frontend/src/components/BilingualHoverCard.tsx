@@ -1,6 +1,6 @@
-import React, { useState, useRef, useLayoutEffect } from 'react';
+import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
-import jargonData from '../../data/jargon_dictionary.json';
+import { getCachedJargonDictionary, loadJargonDictionary } from '../utils/jargonLoader';
 import { HelpCircle, Sparkles, X, TrendingUp } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 
@@ -32,6 +32,7 @@ export const BilingualHoverCard: React.FC<BilingualHoverCardProps> = ({
   const { language, t } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
+  const [jargonDict, setJargonDict] = useState<Record<string, any> | null>(() => getCachedJargonDictionary());
   const triggerRef = useRef<HTMLSpanElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
 
@@ -42,7 +43,23 @@ export const BilingualHoverCard: React.FC<BilingualHoverCardProps> = ({
     width: number;
   }>({ left: 0, top: 0, width: 384 });
 
-  const dictData = termKey ? (jargonData as Record<string, any>)[termKey] : null;
+  const showPopover = isHovered || isOpen;
+
+  useEffect(() => {
+    if (!termKey || jargonDict) return;
+    if (!showPopover && children) return;
+    let mounted = true;
+    loadJargonDictionary()
+      .then((dict) => {
+        if (mounted) setJargonDict(dict);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [termKey, showPopover, children, jargonDict]);
+
+  const dictData = termKey && jargonDict ? jargonDict[termKey] : null;
 
   const termEn = customEn?.term || dictData?.term_en || "Financial Metric";
   const termZh = customZh?.term || dictData?.term_zh || "金融术语指标";
@@ -52,8 +69,6 @@ export const BilingualHoverCard: React.FC<BilingualHoverCardProps> = ({
   const analogyZh = customZh?.analogy || dictData?.analogy_zh;
   const favorEn = customEn?.favor_explanation || dictData?.favor_explanation_en;
   const favorZh = customZh?.favor_explanation || dictData?.favor_explanation_zh;
-
-  const showPopover = isHovered || isOpen;
 
   useLayoutEffect(() => {
     if (showPopover && triggerRef.current) {

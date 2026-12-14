@@ -9,6 +9,7 @@ import { BilingualHoverCard } from './BilingualHoverCard';
 import { useLanguage } from '../context/LanguageContext';
 import { Sparkles, Award, Coins, Compass, Star, ChevronLeft, ChevronRight, RefreshCw, ArrowLeft, Filter, ShieldCheck, TrendingUp } from 'lucide-react';
 import { formatStatusTag } from '../utils/formatters';
+import { useVisibilityPolling } from '../hooks/useVisibilityPolling';
 
 interface RecommendedStocksGridProps {
   recommendations: CategorizedRecommendationsPayload | StockRecommendation[];
@@ -205,15 +206,15 @@ export const RecommendedStocksGrid: React.FC<RecommendedStocksGridProps> = ({
   const startIndex = (safePage - 1) * PAGE_SIZE;
   const currentDisplayPool = filteredPool.slice(startIndex, startIndex + PAGE_SIZE);
 
-  // PL-723.3: Periodic real-time price & DCF polling every 60 seconds
-  useEffect(() => {
-    const timer = setInterval(() => {
+  useVisibilityPolling(
+    () => {
       if (!isRefreshing && onRefreshRecommendations) {
         onRefreshRecommendations(activeCategory, startIndex);
       }
-    }, 60000);
-    return () => clearInterval(timer);
-  }, [activeCategory, startIndex, isRefreshing, onRefreshRecommendations]);
+    },
+    60000,
+    { enabled: Boolean(onRefreshRecommendations), onResumeCooldownMs: 30000 }
+  );
 
   const handleRefresh = async () => {
     setIsRefreshing(true);

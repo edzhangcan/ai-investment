@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useRef, useCallback, Suspense, lazy } from 'react';
 import {
   LayoutDashboard,
   LineChart,
@@ -8,7 +8,7 @@ import {
   Sunrise,
   Briefcase
 } from 'lucide-react';
-import { MacroDashboard } from './components/MacroDashboard';
+const MacroDashboard = lazy(() => import('./components/MacroDashboard').then(m => ({ default: m.MacroDashboard })));
 import { NotificationCenter } from './components/NotificationCenter';
 import { LanguageSelector } from './components/LanguageSelector';
 import { ThemeToggle } from './components/ThemeToggle';
@@ -25,7 +25,7 @@ import {
   fetchPushAlertConfig,
 } from './api/client';
 import { MacroDashboardResponse, QuantStrategyProfile, StockAnalysisResponse, StockTrackingItem } from './types';
-import { QUANT_STRATEGY_STORAGE_KEY } from './components/QuantStrategySwitcher';
+import { QUANT_STRATEGY_STORAGE_KEY } from './constants/quant';
 
 // Code Splitting & Lazy-Loaded Modals / Viewers
 const NavigationDrawer = lazy(() => import('./components/NavigationDrawer').then(m => ({ default: m.NavigationDrawer })));
@@ -207,8 +207,13 @@ export const App: React.FC = () => {
 
   const stockAbortControllerRef = useRef<AbortController | null>(null);
   const dashboardAbortControllerRef = useRef<AbortController | null>(null);
+  const lastDashboardCacheKeyRef = useRef<string>('');
 
-  const loadDashboard = async (targetCountry: 'US' | 'CA' = macroCountry, forceRefresh: boolean = false) => {
+  const loadDashboard = useCallback(async (targetCountry: 'US' | 'CA' = macroCountry, forceRefresh: boolean = false) => {
+    const cacheKey = `${language}:${targetCountry}`;
+    if (!forceRefresh && lastDashboardCacheKeyRef.current === cacheKey) {
+      return;
+    }
     if (dashboardAbortControllerRef.current) {
       dashboardAbortControllerRef.current.abort();
     }
@@ -219,6 +224,7 @@ export const App: React.FC = () => {
     try {
       const data = await fetchMacroDashboard(language, forceRefresh, targetCountry, controller.signal);
       setDashboardData(data);
+      lastDashboardCacheKeyRef.current = cacheKey;
     } catch (err: any) {
       if (err.name === 'AbortError') return;
       console.error("Dashboard fetch error:", err);
@@ -227,17 +233,17 @@ export const App: React.FC = () => {
         setLoadingDashboard(false);
       }
     }
-  };
+  }, [language, macroCountry]);
 
   useEffect(() => {
     fetchWatchlistSymbols();
   }, []);
 
   useEffect(() => {
-    if (activeTab === 'equity') {
+    if (activeTab === 'equity' && equitySubTab !== 'deepdive') {
       loadDashboard(macroCountry);
     }
-  }, [activeTab, language, macroCountry]);
+  }, [activeTab, equitySubTab, macroCountry, loadDashboard]);
 
   const loadStock = async (sym: string, forceRefresh: boolean = false) => {
     if (stockAbortControllerRef.current) {
@@ -274,7 +280,6 @@ export const App: React.FC = () => {
       setTicker(cleanTicker);
       setEquitySubTab('deepdive');
       setActiveTab('equity');
-      loadStock(cleanTicker);
     }
   };
 
@@ -283,13 +288,15 @@ export const App: React.FC = () => {
     setSearchInput(sym);
     setEquitySubTab('deepdive');
     setActiveTab('equity');
-    loadStock(sym);
   };
 
   useEffect(() => {
     if (activeTab === 'equity' && equitySubTab === 'deepdive') {
       loadStock(ticker);
     }
+  }, [activeTab, equitySubTab, language, ticker]);
+
+  useEffect(() => {
     if (activeTab !== 'portfolio' && activeTab !== 'sizing') {
       lastResearchTabRef.current = activeTab;
     }
@@ -311,7 +318,7 @@ export const App: React.FC = () => {
     } catch {
       // ignore storage quota
     }
-  }, [activeTab, equitySubTab, language, ticker, sizingTicker, activeQuantStrategy]);
+  }, [activeTab, equitySubTab, ticker, sizingTicker, activeQuantStrategy]);
 
   const handleOpenSizingForTicker = (sym?: string) => {
     const clean = (sym || ticker || 'NVDA').toUpperCase();
@@ -328,6 +335,7 @@ export const App: React.FC = () => {
         setIsDiscordModalOpen(false);
         setIsExportMemoModalOpen(false);
         setIsValuationSettingsOpen(false);
+        setIsSoulCheckOpen(false);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setIsCommandPaletteOpen((prev) => !prev);
@@ -532,13 +540,14 @@ export const App: React.FC = () => {
               onSelectCountry={(c) => setMacroCountry(c)}
               onRefreshRecommendations={async (category, offset) => {
                 const res = await refreshRecommendationsApi(category, offset, language, macroCountry);
-                if (dashboardData && dashboardData.recommendations) {
-                  const updatedRecs = { ...dashboardData.recommendations };
+                setDashboardData((prev) => {
+                  if (!prev || !prev.recommendations) return prev;
+                  const updatedRecs = { ...prev.recommendations };
                   if (category === 'SECTOR') updatedRecs.sector_overweight_stocks = res.stocks || res.sector_overweight_stocks;
                   else if (category === 'OVERALL') updatedRecs.overall_recommended_stocks = res.stocks || res.overall_recommended_stocks;
                   else if (category === 'GOLD') updatedRecs.gold_nugget_stocks = res.stocks || res.gold_nugget_stocks;
-                  setDashboardData({ ...dashboardData, recommendations: updatedRecs });
-                }
+                  return { ...prev, recommendations: updatedRecs };
+                });
               }}
               watchlistSymbols={watchlistSymbols}
               onToggleWatchlist={toggleWatchlist}
@@ -561,7 +570,11 @@ export const App: React.FC = () => {
         )}
 
         {/* TAB 5: MACRO REGIME (SIMPLIFIED 1-SCREEN CROSS-ASSET & LEVERAGE DRAG RADAR) */}
-        {activeTab === 'macro' && <MacroDashboard />}
+        {activeTab === 'macro' && (
+          <Suspense fallback={<div className="prism-card p-8 text-center text-sm text-content-muted">Loading Macro Regime Radar...</div>}>
+            <MacroDashboard />
+          </Suspense>
+        )}
 
         {/* FULL-PAGE WORKSPACE 2: BEGINNER POSITION SIZING & RISK PLANNER */}
         {activeTab === 'sizing' && (
@@ -575,65 +588,68 @@ export const App: React.FC = () => {
           </Suspense>
         )}
 
-        {/* Suspended Lazy Modals & Drawers */}
+        {/* Conditionally Mounted Suspended Lazy Modals & Drawers */}
         <Suspense fallback={null}>
-          {/* Streamlined Left-Side Hamburger Workstation Hub (PL-738.1) */}
-          <NavigationDrawer
-            isOpen={isNavDrawerOpen}
-            onClose={() => setIsNavDrawerOpen(false)}
-            onOpenWatchlist={() => setActiveTab('portfolio')}
-            onOpenCalculator={() => handleOpenSizingForTicker(ticker)}
-            onOpenDiscord={() => setIsDiscordModalOpen(true)}
-            onOpenValuationSettings={() => setIsValuationSettingsOpen(true)}
-            activeTab={activeTab}
-            watchlistCount={watchlistSymbols.size}
-          />
+          {isNavDrawerOpen && (
+            <NavigationDrawer
+              isOpen={isNavDrawerOpen}
+              onClose={() => setIsNavDrawerOpen(false)}
+              onOpenWatchlist={() => setActiveTab('portfolio')}
+              onOpenCalculator={() => handleOpenSizingForTicker(ticker)}
+              onOpenDiscord={() => setIsDiscordModalOpen(true)}
+              onOpenValuationSettings={() => setIsValuationSettingsOpen(true)}
+              activeTab={activeTab}
+              watchlistCount={watchlistSymbols.size}
+            />
+          )}
 
-          {/* Command Palette Modal (Still accessible via Ctrl+K) */}
-          <CommandPalette
-            isOpen={isCommandPaletteOpen}
-            onClose={() => setIsCommandPaletteOpen(false)}
-            onOpenWatchlist={() => setActiveTab('portfolio')}
-            onSelectTicker={(sym) => {
-              setTicker(sym);
-              setSearchInput(sym);
-              setEquitySubTab('deepdive');
-              setActiveTab('equity');
-            }}
-          />
+          {isCommandPaletteOpen && (
+            <CommandPalette
+              isOpen={isCommandPaletteOpen}
+              onClose={() => setIsCommandPaletteOpen(false)}
+              onOpenWatchlist={() => setActiveTab('portfolio')}
+              onSelectTicker={(sym) => {
+                setTicker(sym);
+                setSearchInput(sym);
+                setEquitySubTab('deepdive');
+                setActiveTab('equity');
+              }}
+            />
+          )}
 
-          {/* Discord Push Alert Settings Modal */}
-          <DiscordAlertSettingsModal
-            isOpen={isDiscordModalOpen}
-            onClose={() => setIsDiscordModalOpen(false)}
-            activeStrategy={activeQuantStrategy}
-            onConfigSaved={() => {
-              fetchPushAlertConfig()
-                .then((cfg) => {
-                  const prof = cfg?.active_strategy_profile;
-                  if (prof === 'PRISM_SHIELD_2X' || prof === 'TOO_BUSY_3X_GROWTH' || prof === 'CORE_1X_DEFENSIVE') {
-                    setActiveQuantStrategy(prof);
-                  }
-                })
-                .catch(() => {});
-            }}
-          />
+          {isDiscordModalOpen && (
+            <DiscordAlertSettingsModal
+              isOpen={isDiscordModalOpen}
+              onClose={() => setIsDiscordModalOpen(false)}
+              activeStrategy={activeQuantStrategy}
+              onConfigSaved={() => {
+                fetchPushAlertConfig()
+                  .then((cfg) => {
+                    const prof = cfg?.active_strategy_profile;
+                    if (prof === 'PRISM_SHIELD_2X' || prof === 'TOO_BUSY_3X_GROWTH' || prof === 'CORE_1X_DEFENSIVE') {
+                      setActiveQuantStrategy(prof);
+                    }
+                  })
+                  .catch(() => {});
+              }}
+            />
+          )}
 
-          {/* Alert Sensitivity & Valuation Settings Modal */}
-          <ValuationSettingsModal
-            isOpen={isValuationSettingsOpen}
-            onClose={() => setIsValuationSettingsOpen(false)}
-            onSettingsSaved={() => {
-              if (activeTab === 'equity' && equitySubTab === 'deepdive' && ticker) {
-                loadStock(ticker);
-              } else if (activeTab === 'equity') {
-                loadDashboard();
-              }
-            }}
-          />
+          {isValuationSettingsOpen && (
+            <ValuationSettingsModal
+              isOpen={isValuationSettingsOpen}
+              onClose={() => setIsValuationSettingsOpen(false)}
+              onSettingsSaved={() => {
+                if (activeTab === 'equity' && equitySubTab === 'deepdive' && ticker) {
+                  loadStock(ticker);
+                } else if (activeTab === 'equity') {
+                  loadDashboard(macroCountry, true);
+                }
+              }}
+            />
+          )}
 
-          {/* Institutional Investment Memo Export Modal */}
-          {stockData && (
+          {isExportMemoModalOpen && stockData && (
             <ExportMemoModal
               isOpen={isExportMemoModalOpen}
               onClose={() => setIsExportMemoModalOpen(false)}
@@ -650,13 +666,14 @@ export const App: React.FC = () => {
             />
           )}
 
-          {/* Pre-Trade Four Soul Questions & Bayesian Journal Modal */}
-          <PreTradeSoulCheckModal
-            isOpen={isSoulCheckOpen}
-            onClose={() => setIsSoulCheckOpen(false)}
-            symbol={stockData?.stock?.symbol || ticker}
-            currentPrice={stockData?.stock?.current_price}
-          />
+          {isSoulCheckOpen && (
+            <PreTradeSoulCheckModal
+              isOpen={isSoulCheckOpen}
+              onClose={() => setIsSoulCheckOpen(false)}
+              symbol={stockData?.stock?.symbol || ticker}
+              currentPrice={stockData?.stock?.current_price}
+            />
+          )}
         </Suspense>
       </div>
     </div>

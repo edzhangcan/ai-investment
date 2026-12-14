@@ -39,6 +39,7 @@ import {
   TooBusyRebalancePayload,
 } from '../types';
 import { QuantStrategySwitcher, getQuantProfileTickers } from './QuantStrategySwitcher';
+import { useVisibilityPolling } from '../hooks/useVisibilityPolling';
 
 export const TOO_BUSY_STORAGE_KEY = 'too_busy_portfolio_state_v1';
 const AUTO_POLL_MS = 60_000;
@@ -195,21 +196,29 @@ export const TooBusyView: React.FC<TooBusyViewProps> = ({
     [activeStrategy, strategyMode, volThrottleMode, profitLockMode, eventGuardrailEnabled, avgLongEntryPrice, market, accountType, hasUsdSubaccount, cashBalance, longShares, shortShares, goldShares, cashEtfShares, hysteresisPct, openedIntradayToday, language]
   );
 
+  const buildPayloadRef = useRef(buildPayload);
+  buildPayloadRef.current = buildPayload;
+
   useEffect(() => {
-    try {
-      window.localStorage.setItem(TOO_BUSY_STORAGE_KEY, JSON.stringify(buildPayload()));
-    } catch {
-      // Ignore storage quota errors
-    }
+    const timer = window.setTimeout(() => {
+      try {
+        window.localStorage.setItem(TOO_BUSY_STORAGE_KEY, JSON.stringify(buildPayload()));
+      } catch {
+        // Ignore storage quota errors
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
   }, [buildPayload]);
 
   const requestSeqRef = useRef(0);
-  const lastFetchAtRef = useRef(0);
+  const regimeAbortRef = useRef<AbortController | null>(null);
 
   const loadAll = useCallback(
     async (forceRefresh = false) => {
       const reqId = ++requestSeqRef.current;
-      lastFetchAtRef.current = Date.now();
+      regimeAbortRef.current?.abort();
+      const ctrl = new AbortController();
+      regimeAbortRef.current = ctrl;
       if (forceRefresh) {
         setRefreshingLive(true);
       } else if (!regimeData) {
@@ -217,23 +226,31 @@ export const TooBusyView: React.FC<TooBusyViewProps> = ({
       }
 
       try {
-        // 1. Fetch /regime first and update top strategy + S1-S7 cards immediately
-        const reg = await fetchTooBusyRegimeApi(strategyMode, market, language, forceRefresh, undefined, volThrottleMode, eventGuardrailEnabled, profitLockMode, activeStrategy);
+        const reg = await fetchTooBusyRegimeApi(
+          strategyMode,
+          market,
+          language,
+          forceRefresh,
+          ctrl.signal,
+          volThrottleMode,
+          eventGuardrailEnabled,
+          profitLockMode,
+          activeStrategy
+        );
         if (reqId !== requestSeqRef.current) return;
         setRegimeData(reg);
         setSimulatedSubId(null);
 
-        // 2. Reuse the warmed backend cache (force_refresh=false) for secondary panels so mode switches never stall
-        const payload = buildPayload(false);
-
+        const payload = buildPayloadRef.current(false);
         const [btRes, tktRes] = await Promise.allSettled([
-          fetchTooBusyBacktestApi(horizon, strategyMode, payload.hysteresis_pct, language, false, undefined, volThrottleMode, profitLockMode, activeStrategy, cadUnhedged),
-          calculateTooBusyTicketApi(payload),
+          fetchTooBusyBacktestApi(horizon, strategyMode, payload.hysteresis_pct, language, false, ctrl.signal, volThrottleMode, profitLockMode, activeStrategy, cadUnhedged),
+          calculateTooBusyTicketApi(payload, ctrl.signal),
         ]);
         if (reqId !== requestSeqRef.current) return;
         if (btRes.status === 'fulfilled') setBacktestData(btRes.value);
         if (tktRes.status === 'fulfilled') setTicketData(tktRes.value);
-      } catch (err) {
+      } catch (err: any) {
+        if (err?.name === 'AbortError') return;
         if (reqId === requestSeqRef.current) {
           console.error('TooBusyView load error:', err);
         }
@@ -244,13 +261,16 @@ export const TooBusyView: React.FC<TooBusyViewProps> = ({
         }
       }
     },
-    [activeStrategy, cadUnhedged, strategyMode, volThrottleMode, profitLockMode, eventGuardrailEnabled, market, horizon, language, buildPayload]
+    [activeStrategy, cadUnhedged, strategyMode, volThrottleMode, profitLockMode, eventGuardrailEnabled, market, horizon, language]
   );
 
   // Switch strategyMode / market / horizon / language using warm cache for instant (<50ms) UI response
   useEffect(() => {
     loadAll(false);
-  }, [activeStrategy, cadUnhedged, strategyMode, volThrottleMode, profitLockMode, eventGuardrailEnabled, market, horizon, language]);
+    return () => {
+      regimeAbortRef.current?.abort();
+    };
+  }, [loadAll]);
 
   const handleSimulateSubStrategy = async (subId: string, simLongPct: number, simShortPct: number) => {
     setSelectedSubId(subId);
@@ -284,22 +304,7 @@ export const TooBusyView: React.FC<TooBusyViewProps> = ({
     }
   };
 
-  // Keep live market data fresh every 60s (using backend 30s TTL cache) and throttled on tab focus (>25s)
-  useEffect(() => {
-    const handleAutoRefresh = () => {
-      if (document.visibilityState !== 'visible') return;
-      if (Date.now() - lastFetchAtRef.current < 25000) return;
-      loadAll(false);
-    };
-    const id = window.setInterval(handleAutoRefresh, AUTO_POLL_MS);
-    window.addEventListener('focus', handleAutoRefresh);
-    document.addEventListener('visibilitychange', handleAutoRefresh);
-    return () => {
-      window.clearInterval(id);
-      window.removeEventListener('focus', handleAutoRefresh);
-      document.removeEventListener('visibilitychange', handleAutoRefresh);
-    };
-  }, [loadAll]);
+  useVisibilityPolling(() => loadAll(false), AUTO_POLL_MS, { onResumeCooldownMs: 25000 });
 
   const handleRecalculateTicket = async (e: React.FormEvent) => {
     e.preventDefault();

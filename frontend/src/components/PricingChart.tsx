@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, ReferenceLine, CartesianGrid } from 'recharts';
+import { PrismSvgChart, PrismSvgReferenceLine, PrismSvgSeries } from './charts/PrismSvgChart';
 import { BilingualHoverCard } from './BilingualHoverCard';
 import { useLanguage } from '../context/LanguageContext';
 import { Target, CheckCircle2, Sliders, AlertTriangle, TrendingUp, Layers, Table, Calculator, ChevronDown, ChevronUp, Grid, Activity, BarChart2, Info, HelpCircle } from 'lucide-react';
@@ -407,65 +407,68 @@ export const PricingChart: React.FC<PricingChartProps> = ({ pricingData, stockDa
         </div>
       ) : (
       <div className="h-64 w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={chartData} margin={{ top: 10, right: 15, left: -10, bottom: 0 }}>
-            <defs>
-              <linearGradient id="priceGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="var(--accent-positive)" stopOpacity={0.22} />
-                <stop offset="95%" stopColor="var(--accent-positive)" stopOpacity={0.0} />
-              </linearGradient>
-            </defs>
-
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-subtle)" />
-            <XAxis dataKey="displayDate" stroke="var(--text-muted)" tick={{ fontSize: 12, fill: 'var(--text-muted)' }} tickLine={false} minTickGap={32} />
-            <YAxis
-              scale={isLog ? 'log' : 'linear'}
-              domain={['auto', 'auto']}
-              stroke="var(--text-muted)"
-              tick={{ fontSize: 12, fill: 'var(--text-muted)' }}
-              tickLine={false}
-            />
-
-            <Tooltip
-              contentStyle={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
-                color: 'var(--text-primary)',
-                borderRadius: '4px',
-                fontSize: '12px'
-              }}
-              itemStyle={{ color: 'var(--accent-positive)' }}
-              labelFormatter={(val, payload) => {
-                const fullDate = payload?.[0]?.payload?.date;
-                return fullDate ? `${language === 'zh' ? '交易日' : 'Trading Date'}: ${fullDate}` : val;
-              }}
-              formatter={(value: any, name: any) => {
-                if (name === 'Price') return [`$${value} ${currency}`, language === 'zh' ? '收盘价' : 'Close Price'];
-                if (name === '50D_SMA') return [`$${value} ${currency}`, '50D SMA'];
-                if (name === '200D_SMA') return [`$${value} ${currency}`, '200D SMA'];
-                return [value, name];
-              }}
-            />
-
-            {/* Ideal Buy Zone Band */}
-            {dcfApplicable && buyMax && (
-              <ReferenceLine y={buyMax} stroke="var(--accent-positive)" strokeDasharray="3 3" label={{ value: `Buy Ceiling ($${buyMax})`, fill: 'var(--accent-positive)', fontSize: 11 }} />
-            )}
-            {dcfApplicable && buyMin && (
-              <ReferenceLine y={buyMin} stroke="var(--accent-positive-text)" strokeDasharray="3 3" label={{ value: `Buy Floor ($${buyMin})`, fill: 'var(--accent-positive-text)', fontSize: 11 }} />
-            )}
-
-            {/* DCF Fair Value Anchor */}
-            {dcfApplicable && showDCF && dcfFairValue && (
-              <ReferenceLine y={dcfFairValue} stroke="var(--accent-warning)" strokeWidth={2} label={{ value: `DCF ($${dcfFairValue})`, fill: 'var(--accent-warning)', fontSize: 11, position: 'right' }} />
-            )}
-
-            <Area type="linear" dataKey="Price" stroke="var(--accent-positive)" strokeWidth={2.2} fillOpacity={1} fill="url(#priceGradient)" dot={false} isAnimationActive={false} />
-
-            {show50D && <Area type="linear" dataKey="50D_SMA" stroke="var(--accent-brand)" strokeWidth={1.5} strokeDasharray="4 4" fill="none" dot={false} isAnimationActive={false} />}
-            {show200D && <Area type="linear" dataKey="200D_SMA" stroke="var(--text-muted)" strokeWidth={1.75} strokeDasharray="2 2" fill="none" dot={false} isAnimationActive={false} />}
-          </AreaChart>
-        </ResponsiveContainer>
+        <PrismSvgChart
+          data={chartData}
+          xKey="displayDate"
+          height={256}
+          isLog={isLog}
+          formatY={(v) => `$${v.toLocaleString(undefined, { maximumFractionDigits: 2 })}`}
+          formatXLabel={(d) =>
+            d?.date ? `${language === 'zh' ? '交易日' : 'Trading Date'}: ${d.date}` : String(d?.displayDate ?? '')
+          }
+          series={[
+            {
+              key: 'Price',
+              label: language === 'zh' ? '收盘价' : 'Close Price',
+              color: 'var(--accent-positive)',
+              strokeWidth: 2.2,
+              fillArea: true,
+              fillOpacity: 0.22,
+              formatValue: (v) => `$${v} ${currency}`,
+            },
+            ...(show50D
+              ? [
+                  {
+                    key: '50D_SMA',
+                    label: '50D SMA',
+                    color: 'var(--accent-brand)',
+                    strokeWidth: 1.5,
+                    dashArray: '4 4',
+                    formatValue: (v: number) => `$${v} ${currency}`,
+                  } as PrismSvgSeries,
+                ]
+              : []),
+            ...(show200D
+              ? [
+                  {
+                    key: '200D_SMA',
+                    label: '200D SMA',
+                    color: 'var(--text-muted)',
+                    strokeWidth: 1.75,
+                    dashArray: '2 2',
+                    formatValue: (v: number) => `$${v} ${currency}`,
+                  } as PrismSvgSeries,
+                ]
+              : []),
+          ]}
+          shadedBand={
+            dcfApplicable && buyMin && buyMax
+              ? { yMin: buyMin, yMax: buyMax, color: 'var(--accent-positive)', opacity: 0.08 }
+              : undefined
+          }
+          referenceLines={[
+            ...(dcfApplicable && buyMax
+              ? [{ y: buyMax, label: `Buy Ceiling ($${buyMax})`, color: 'var(--accent-positive)', dashArray: '3 3' } as PrismSvgReferenceLine]
+              : []),
+            ...(dcfApplicable && buyMin
+              ? [{ y: buyMin, label: `Buy Floor ($${buyMin})`, color: 'var(--accent-positive-text)', dashArray: '3 3' } as PrismSvgReferenceLine]
+              : []),
+            ...(dcfApplicable && showDCF && dcfFairValue
+              ? [{ y: dcfFairValue, label: `DCF ($${dcfFairValue})`, color: 'var(--accent-warning)', strokeWidth: 2, dashArray: '', labelPosition: 'right' } as PrismSvgReferenceLine]
+              : []),
+          ]}
+          ariaLabel="Historical daily price chart with moving averages and buy zone"
+        />
       </div>
       )}
 

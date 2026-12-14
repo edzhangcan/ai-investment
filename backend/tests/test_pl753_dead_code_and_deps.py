@@ -98,15 +98,15 @@ def test_tc_753_03_dead_tables_and_retired_routes_removed():
 
 
 def test_tc_753_04_frontend_i18n_parity_and_zero_dead_keys():
-    """TC-753-04: translations.ts preserves 100% EN/ZH/HYBRID parity with zero unused keys."""
-    tr_txt = Path("frontend/src/i18n/translations.ts").read_text(encoding="utf-8")
-    en_idx = tr_txt.index("  en: {")
-    zh_idx = tr_txt.index("  zh: {")
-    hy_idx = tr_txt.index("  hybrid: {")
+    """TC-753-04: i18n locale bundles preserve 100% EN/ZH/HYBRID parity with zero unused keys."""
+    i18n_dir = Path("frontend/src/i18n")
+    en_txt = (i18n_dir / "en.ts").read_text(encoding="utf-8")
+    zh_txt = (i18n_dir / "zh.ts").read_text(encoding="utf-8")
+    hy_txt = (i18n_dir / "hybrid.ts").read_text(encoding="utf-8")
 
-    en_keys = re.findall(r"^\s{4}([A-Za-z0-9_]+)\s*:", tr_txt[en_idx:zh_idx], flags=re.M)
-    zh_keys = re.findall(r"^\s{4}([A-Za-z0-9_]+)\s*:", tr_txt[zh_idx:hy_idx], flags=re.M)
-    hy_keys = re.findall(r"^\s{4}([A-Za-z0-9_]+)\s*:", tr_txt[hy_idx:], flags=re.M)
+    en_keys = re.findall(r"^\s{2}([A-Za-z0-9_]+)\s*:", en_txt, flags=re.M)
+    zh_keys = re.findall(r"^\s{2}([A-Za-z0-9_]+)\s*:", zh_txt, flags=re.M)
+    hy_keys = re.findall(r"^\s{2}([A-Za-z0-9_]+)\s*:", hy_txt, flags=re.M)
 
     assert len(en_keys) > 150
     assert set(en_keys) == set(zh_keys) == set(hy_keys)
@@ -114,7 +114,7 @@ def test_tc_753_04_frontend_i18n_parity_and_zero_dead_keys():
     active_txt = "\n".join(
         p.read_text(encoding="utf-8")
         for p in list(Path("frontend/src").rglob("*.ts")) + list(Path("frontend/src").rglob("*.tsx"))
-        if p.name != "translations.ts"
+        if p.parent.name != "i18n"
     )
     unused = [k for k in en_keys if not re.search(rf"\b{re.escape(k)}\b", active_txt)]
     assert unused == []

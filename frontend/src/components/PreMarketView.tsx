@@ -11,6 +11,7 @@ import { PreMarketCatalystsAndThesis } from './pre-market/PreMarketCatalystsAndT
 import { PreMarketScorecardPanel } from './pre-market/PreMarketScorecardPanel';
 import { BilingualHoverCard } from './BilingualHoverCard';
 import { GlossaryModal } from './GlossaryModal';
+import { useVisibilityPolling } from '../hooks/useVisibilityPolling';
 
 interface PreMarketViewProps {
   activeStrategy?: QuantStrategyProfile;
@@ -92,29 +93,12 @@ export const PreMarketView: React.FC<PreMarketViewProps> = ({
 
   useEffect(() => {
     loadBriefing(false);
-  }, [loadBriefing]);
-
-  // Live polling + overnight browser tab wake-up guard (force_refresh=true on focus/visibility)
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        loadBriefing(false);
-      }
-    }, AUTO_POLL_MS);
-
-    const handleWakeUp = () => {
-      if (document.visibilityState === 'visible') {
-        loadBriefing(true);
-      }
-    };
-    window.addEventListener('focus', handleWakeUp);
-    document.addEventListener('visibilitychange', handleWakeUp);
     return () => {
-      window.clearInterval(id);
-      window.removeEventListener('focus', handleWakeUp);
-      document.removeEventListener('visibilitychange', handleWakeUp);
+      abortRef.current?.abort();
     };
   }, [loadBriefing]);
+
+  useVisibilityPolling(() => loadBriefing(false), AUTO_POLL_MS, { onResumeCooldownMs: 30000 });
 
   if (loading && !data) {
     return (

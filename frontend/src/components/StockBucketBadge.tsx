@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { Star, Briefcase, Globe } from 'lucide-react';
 import { StockBucket } from '../types';
 import { setStockBucketApi } from '../api/client';
 import { useLanguage } from '../context/LanguageContext';
-import { BuyInHoldingModal } from './BuyInHoldingModal';
-import { SellOffHoldingModal } from './SellOffHoldingModal';
+
+const BuyInHoldingModal = lazy(() => import('./BuyInHoldingModal').then((m) => ({ default: m.BuyInHoldingModal })));
+const SellOffHoldingModal = lazy(() => import('./SellOffHoldingModal').then((m) => ({ default: m.SellOffHoldingModal })));
 
 interface StockBucketBadgeProps {
   symbol: string;
@@ -123,33 +124,39 @@ export const StockBucketBadge: React.FC<StockBucketBadgeProps> = ({
         </button>
       </div>
 
-      {/* Buy-In Modal */}
-      <BuyInHoldingModal
-        isOpen={isBuyInOpen}
-        onClose={() => setIsBuyInOpen(false)}
-        symbol={symbol}
-        companyName={companyName}
-        currentPrice={currentPrice}
-        existingShares={currentBucket === 'HOLDING' ? sharesHeld : undefined}
-        existingBuyInPrice={currentBucket === 'HOLDING' ? buyInPrice : undefined}
-        onSuccess={() => {
-          if (onBucketChange) onBucketChange('HOLDING');
-        }}
-      />
+      {isBuyInOpen && (
+        <Suspense fallback={null}>
+          <BuyInHoldingModal
+            isOpen={isBuyInOpen}
+            onClose={() => setIsBuyInOpen(false)}
+            symbol={symbol}
+            companyName={companyName}
+            currentPrice={currentPrice}
+            existingShares={currentBucket === 'HOLDING' ? sharesHeld : undefined}
+            existingBuyInPrice={currentBucket === 'HOLDING' ? buyInPrice : undefined}
+            onSuccess={() => {
+              if (onBucketChange) onBucketChange('HOLDING');
+            }}
+          />
+        </Suspense>
+      )}
 
-      {/* Sell-Off Modal */}
-      <SellOffHoldingModal
-        isOpen={isSellOffOpen}
-        onClose={() => setIsSellOffOpen(false)}
-        symbol={symbol}
-        companyName={companyName}
-        buyInPrice={buyInPrice}
-        buyInDate={buyInDate}
-        currentPrice={currentPrice}
-        onSuccess={() => {
-          if (onBucketChange) onBucketChange('REGULAR');
-        }}
-      />
+      {isSellOffOpen && (
+        <Suspense fallback={null}>
+          <SellOffHoldingModal
+            isOpen={isSellOffOpen}
+            onClose={() => setIsSellOffOpen(false)}
+            symbol={symbol}
+            companyName={companyName}
+            buyInPrice={buyInPrice}
+            buyInDate={buyInDate}
+            currentPrice={currentPrice}
+            onSuccess={() => {
+              if (onBucketChange) onBucketChange('REGULAR');
+            }}
+          />
+        </Suspense>
+      )}
     </>
   );
 };
