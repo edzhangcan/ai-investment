@@ -775,10 +775,28 @@ class PriceAlertEngine:
                     self._last_scheduled_dispatch["barbell_risk"] = today_str
         except Exception as rb_exc:
             logger.debug(f"Barbell risk budget check skipped: {rb_exc}")
+
+        stock_pick_res = None
+        try:
+            today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+            if self._last_scheduled_dispatch.get("stock_pick_scorecard") != today_str:
+                from backend.services.stock_pick_scorecard import (
+                    capture_daily_sniper_picks,
+                    score_due_stock_picks,
+                )
+                cap_us = capture_daily_sniper_picks(session, country="US", use_live=True)
+                cap_ca = capture_daily_sniper_picks(session, country="CA", use_live=True)
+                sc_res = score_due_stock_picks(session, use_live=True)
+                self._last_scheduled_dispatch["stock_pick_scorecard"] = today_str
+                stock_pick_res = {"capture": [cap_us, cap_ca], "score": sc_res}
+        except Exception as sp_exc:
+            logger.debug(f"Stock pick scorecard daily hook skipped: {sp_exc}")
+
         return {
             "conditional_alerts": conditional_results,
             "scheduled_alerts": scheduled_results,
             "barbell_risk_budget": barbell_risk_res,
+            "stock_pick_scorecard": stock_pick_res,
         }
 
     @staticmethod

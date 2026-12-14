@@ -119,6 +119,14 @@ def ensure_schema_migrations(target_engine: Optional[Any] = None) -> None:
         ("trade_execution_logs", "strategy_profile", "TEXT DEFAULT 'PRISM_SHIELD_2X'"),
         ("trade_execution_logs", "followed_model", "INTEGER DEFAULT 1"),
         ("trade_execution_logs", "override_reason", "TEXT"),
+        ("stock_pick_snapshots", "ndx_correlation_1y", "REAL"),
+        ("stock_pick_snapshots", "diversifier_tag", "TEXT DEFAULT 'MODERATE_CORR'"),
+        ("stock_pick_snapshots", "alpha_vs_qqq_30d_pct", "REAL"),
+        ("stock_pick_snapshots", "alpha_vs_spy_30d_pct", "REAL"),
+        ("stock_pick_snapshots", "alpha_vs_qqq_90d_pct", "REAL"),
+        ("stock_pick_snapshots", "alpha_vs_spy_90d_pct", "REAL"),
+        ("stock_pick_snapshots", "alpha_vs_qqq_180d_pct", "REAL"),
+        ("stock_pick_snapshots", "alpha_vs_spy_180d_pct", "REAL"),
     ]
     with eng.begin() as conn:
         inspector = inspect(conn)
