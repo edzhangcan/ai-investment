@@ -22,7 +22,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlmodel import Session, select
 
-from backend.core.resilience import BROWSER_USER_AGENT, create_ttl_cache, fetch_json_resilient
+from backend.core.market_time import get_ny_tz
+from backend.core.resilience import create_ttl_cache
+from backend.data_sources.market_gateway import MarketDataGateway
 from backend.models.db_models import StockPickSnapshotDB, get_utc_now
 
 logger = logging.getLogger(__name__)
@@ -58,11 +60,7 @@ _HEURISTIC_SYMBOL_NDX_CORR: Dict[str, float] = {
 }
 
 
-def _get_ny_tz() -> ZoneInfo | timezone:
-    try:
-        return ZoneInfo("America/New_York")
-    except ZoneInfoNotFoundError:
-        return timezone(timedelta(hours=-5))
+_get_ny_tz = get_ny_tz
 
 
 def _fetch_1y_daily_closes(symbol: str, use_live: bool = True) -> List[Tuple[str, float]]:
@@ -77,21 +75,11 @@ def _fetch_1y_daily_closes(symbol: str, use_live: bool = True) -> List[Tuple[str
     if cached is not None:
         return cached
 
-    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}?range=1y&interval=1d"
-    data = fetch_json_resilient(
-        url,
-        host_key="yahoo_chart",
-        timeout=5.0,
-        retries=1,
-        extra_headers={"User-Agent": BROWSER_USER_AGENT},
+    chart = MarketDataGateway.fetch_chart(
+        sym, range_str="1y", interval="1d", ttl_seconds=3600.0, use_live=use_live, timeout=5.0
     )
-    if not isinstance(data, dict):
+    if not chart:
         return []
-    results = data.get("chart", {}).get("result") or []
-    if not results:
-        return []
-
-    chart = results[0]
     ts_list = chart.get("timestamp") or []
     closes = ((chart.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
     ny_tz = _get_ny_tz()
@@ -479,10 +467,9 @@ def get_stock_pick_scorecard_summary(
 
     def _fast_cached_px(sym: str) -> Optional[float]:
         u = str(sym or "").upper().strip()
-        with DataProviderManager._LOCK:
-            cached = DataProviderManager._CACHE.get(u)
-            if isinstance(cached, dict) and float(cached.get("current_price") or 0.0) > 0:
-                return float(cached["current_price"])
+        cached = DataProviderManager.get_cached_quote(u)
+        if isinstance(cached, dict) and float(cached.get("current_price") or 0.0) > 0:
+            return float(cached["current_price"])
         fb = FALLBACK_STOCK_DATA.get(u)
         if isinstance(fb, dict) and float(fb.get("current_price") or 0.0) > 0:
             return float(fb["current_price"])

@@ -20,19 +20,14 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlmodel import Session, select
 
-from backend.core.resilience import BROWSER_USER_AGENT, fetch_json_resilient
-from backend.engines.pre_market_engine import is_us_market_holiday
-from backend.engines.too_busy_engine import TooBusyEngine
+from backend.core.market_time import get_ny_tz, is_us_early_close_day, is_us_market_holiday
+from backend.data_sources.market_gateway import MarketDataGateway
 from backend.models.db_models import PreMarketSnapshotDB, get_utc_now
 
 logger = logging.getLogger(__name__)
 
 
-def _get_ny_tz() -> ZoneInfo | timezone:
-    try:
-        return ZoneInfo("America/New_York")
-    except ZoneInfoNotFoundError:
-        return timezone(timedelta(hours=-5))
+_get_ny_tz = get_ny_tz
 
 
 def _coerce_ny_datetime(now_et: Optional[datetime], generated_at_et: Optional[str] = None) -> datetime:
@@ -66,53 +61,22 @@ def _is_row_settle_eligible(snapshot_date_str: str, ref_et: datetime) -> bool:
 
     if ref_et.weekday() >= 5 or is_us_market_holiday(today_date):
         return False
-    settle_hhmm = 1305 if TooBusyEngine._is_us_early_close_day(ref_et) else 1605
+    settle_hhmm = 1305 if is_us_early_close_day(ref_et) else 1605
     now_hhmm = ref_et.hour * 100 + ref_et.minute
     return now_hhmm >= settle_hhmm
 
 
 def _fetch_realized_daily_ohlc_for_symbol(symbol: str) -> Dict[str, Dict[str, float]]:
-    """Fetches last 1mo of realized daily OHLC bars keyed by NY trading date YYYY-MM-DD."""
+    """Fetches last 1mo of realized daily OHLC bars via MarketDataGateway keyed by NY YYYY-MM-DD."""
     sym = symbol.upper().strip()
-    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}?range=1mo&interval=1d"
-    data = fetch_json_resilient(
-        url,
-        host_key="yahoo_chart",
-        timeout=5.0,
-        retries=1,
-        extra_headers={"User-Agent": BROWSER_USER_AGENT},
+    chart = MarketDataGateway.fetch_chart(
+        sym, range_str="1mo", interval="1d", ttl_seconds=300.0, use_live=True, timeout=5.0
     )
-    if not isinstance(data, dict):
-        return {}
-    results = data.get("chart", {}).get("result", [])
-    if not results:
-        return {}
-
-    chart = results[0]
-    ts_list = chart.get("timestamp") or []
-    quote = (chart.get("indicators", {}).get("quote") or [{}])[0]
-    opens = quote.get("open") or []
-    highs = quote.get("high") or []
-    lows = quote.get("low") or []
-    closes = quote.get("close") or []
-    ny_tz = _get_ny_tz()
-
-    bars: Dict[str, Dict[str, float]] = {}
-    for idx, ts in enumerate(ts_list):
-        c = closes[idx] if idx < len(closes) else None
-        h = highs[idx] if idx < len(highs) else None
-        l = lows[idx] if idx < len(lows) else None
-        o = opens[idx] if idx < len(opens) else None
-        if c is None or h is None or l is None or float(c) <= 0:
-            continue
-        d_str = datetime.fromtimestamp(int(ts), timezone.utc).astimezone(ny_tz).strftime("%Y-%m-%d")
-        bars[d_str] = {
-            "open": round(float(o if o is not None else c), 2),
-            "high": round(float(h), 2),
-            "low": round(float(l), 2),
-            "close": round(float(c), 2),
-        }
-    return bars
+    raw_bars = MarketDataGateway.extract_ohlc_bars(chart, ny_tz=_get_ny_tz())
+    return {
+        d: {k: round(v, 2) for k, v in b.items()}
+        for d, b in raw_bars.items()
+    }
 
 
 def capture_premarket_snapshots(
@@ -153,6 +117,14 @@ def capture_premarket_snapshots(
     updated = 0
     skipped = 0
     seen_syms = set()
+    existing_map: Dict[str, PreMarketSnapshotDB] = {
+        row.symbol.upper().strip(): row
+        for row in session.exec(
+            select(PreMarketSnapshotDB)
+            .where(PreMarketSnapshotDB.snapshot_date == snapshot_date)
+            .where(PreMarketSnapshotDB.market == mkt)
+        ).all()
+    }
 
     for asset in briefing.get("asset_ranges") or []:
         sym = str(asset.get("symbol") or "").upper().strip()
@@ -161,12 +133,7 @@ def capture_premarket_snapshots(
             continue
         seen_syms.add(sym)
 
-        existing = session.exec(
-            select(PreMarketSnapshotDB)
-            .where(PreMarketSnapshotDB.snapshot_date == snapshot_date)
-            .where(PreMarketSnapshotDB.market == mkt)
-            .where(PreMarketSnapshotDB.symbol == sym)
-        ).first()
+        existing = existing_map.get(sym)
 
         fields = {
             "is_leveraged_index": bool(asset.get("is_leveraged_index", False)),

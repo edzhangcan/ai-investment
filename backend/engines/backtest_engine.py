@@ -75,8 +75,17 @@ if os.path.exists(DATA_FILE):
         logger.warning(f"Could not load universe historical returns from {DATA_FILE}: {e}")
 
 # In-memory thread-safe cache for on-demand live lookups
+from backend.core.resilience import register_diagnostics_provider
+from backend.data_sources.market_gateway import MarketDataGateway
+
 _CACHE_LOCK = threading.Lock()
 _HISTORICAL_CACHE: Dict[str, Dict[str, float]] = {}
+_HISTORICAL_CACHE_MAX = 512
+
+register_diagnostics_provider(
+    "backtest_historical_cache",
+    lambda: {"name": "backtest_historical_returns", "size": len(_HISTORICAL_CACHE), "max_size": _HISTORICAL_CACHE_MAX},
+)
 
 
 class BacktestEngine:
@@ -97,19 +106,14 @@ class BacktestEngine:
 
         for cand in candidates:
             try:
-                url = f"https://query1.finance.yahoo.com/v8/finance/chart/{cand}?range=6y&interval=1mo"
-                req = urllib.request.Request(
-                    url,
-                    headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+                chart = MarketDataGateway.fetch_chart(
+                    cand, range_str="6y", interval="1mo", ttl_seconds=3600.0, use_live=True, timeout=3.5
                 )
-                with urllib.request.urlopen(req, timeout=3.5) as resp:
-                    data = json.loads(resp.read().decode("utf-8"))
-                    result = data.get("chart", {}).get("result")
-                    if not result:
-                        continue
-                    
-                    timestamps = result[0].get("timestamp", [])
-                    indicators = result[0].get("indicators", {}).get("quote", [{}])[0]
+                if not chart:
+                    continue
+                if True:
+                    timestamps = chart.get("timestamp", [])
+                    indicators = chart.get("indicators", {}).get("quote", [{}])[0]
                     closes = indicators.get("close", [])
                     if not timestamps or not closes:
                         continue
@@ -214,6 +218,8 @@ class BacktestEngine:
             meta_out["is_synthetic_fallback"] = True
         det_rets = cls.generate_deterministic_returns(sym_clean)
         with _CACHE_LOCK:
+            if sym_clean not in _HISTORICAL_CACHE and len(_HISTORICAL_CACHE) >= _HISTORICAL_CACHE_MAX:
+                _HISTORICAL_CACHE.pop(next(iter(_HISTORICAL_CACHE)), None)
             _HISTORICAL_CACHE[sym_clean] = det_rets
         return det_rets
 

@@ -13,7 +13,10 @@ import os
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
-from backend.core.resilience import BROWSER_USER_AGENT, create_ttl_cache, fetch_json_resilient
+from backend.core.resilience import create_ttl_cache, fetch_json_resilient as _default_fetch_json_resilient
+from backend.data_sources.market_gateway import MarketDataGateway
+
+fetch_json_resilient = _default_fetch_json_resilient
 
 logger = logging.getLogger(__name__)
 
@@ -46,33 +49,33 @@ def get_usdcad_rate(
             }
 
     if eff_live:
-        url = "https://query1.finance.yahoo.com/v8/finance/chart/CAD=X?range=5d&interval=1d"
-        data = fetch_json_resilient(
-            url,
-            host_key="yahoo_chart",
-            timeout=4.0,
-            retries=1,
-            extra_headers={"User-Agent": BROWSER_USER_AGENT},
-            force_refresh=force_refresh,
+        custom_fetcher = (
+            fetch_json_resilient
+            if fetch_json_resilient is not _default_fetch_json_resilient
+            else None
         )
-        if isinstance(data, dict):
-            results = (data.get("chart") or {}).get("result") or []
-            if results:
-                chart = results[0]
-                meta_px = (chart.get("meta") or {}).get("regularMarketPrice")
-                rate_val: Optional[float] = None
-                if meta_px and float(meta_px) > 0.5:
-                    rate_val = float(meta_px)
-                else:
-                    closes = [
-                        float(c)
-                        for c in (((chart.get("indicators") or {}).get("quote") or [{}])[0].get("close") or [])
-                        if c is not None and float(c) > 0.5
-                    ]
-                    if closes:
-                        rate_val = closes[-1]
+        chart = MarketDataGateway.fetch_chart(
+            _CACHE_KEY,
+            range_str="5d",
+            interval="1d",
+            ttl_seconds=_FX_TTL_SECONDS,
+            force_refresh=force_refresh,
+            use_live=True,
+            timeout=4.0,
+            fetcher=custom_fetcher,
+        )
+        if isinstance(chart, dict):
+            meta_px = (chart.get("meta") or {}).get("regularMarketPrice")
+            rate_val: Optional[float] = None
+            if meta_px and float(meta_px) > 0.5:
+                rate_val = float(meta_px)
+            else:
+                closes = [c for c in MarketDataGateway.extract_closes(chart) if c > 0.5]
+                if closes:
+                    rate_val = closes[-1]
 
-                if rate_val is not None:
+            if rate_val is not None:
+                if True:
                     rounded = round(rate_val, 4)
                     entry = {"rate": rounded, "is_live": True, "as_of_utc": now_iso}
                     _FX_CACHE.set(_CACHE_KEY, entry, ttl=_FX_TTL_SECONDS)

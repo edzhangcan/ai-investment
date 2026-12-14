@@ -32,7 +32,8 @@ import asyncio
 import urllib.parse
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, Optional, List
-from backend.core.resilience import fetch_json_resilient
+from backend.core.resilience import fetch_json_resilient, register_diagnostics_provider
+from backend.data_sources.market_gateway import MarketDataGateway
 from backend.data_sources.company_profiles import COMPANY_PROFILES_REGISTRY
 from backend.data_sources.yahoo_direct import fetch_yahoo_quote_summary
 
@@ -993,6 +994,7 @@ class DataProviderManager:
     _CACHE: Dict[str, Dict[str, Any]] = {}
     _CACHE_TIMESTAMPS: Dict[str, float] = {}
     _CACHE_TTL_SECONDS = 180  # 3 minutes maximum cache lifetime (well below 5m requirement)
+    _CACHE_MAX_SIZE = 512
     _FUNDAMENTALS_CACHE: Dict[str, Dict[str, Any]] = {}
     _FUNDAMENTALS_TIMESTAMPS: Dict[str, float] = {}
     _FUNDAMENTALS_TTL_SECONDS = 86400  # 24 hours TTL for slow balance-sheet / filing metadata
@@ -1001,6 +1003,21 @@ class DataProviderManager:
     _REGIME_TAPE_CACHE: Dict[str, Dict[str, Any]] = {}
     _REGIME_TAPE_TIMESTAMPS: Dict[str, float] = {}
     _REGIME_TAPE_TTL_SECONDS = 300  # 5 minutes
+
+    @classmethod
+    def get_cached_quote(cls, symbol: str) -> Optional[Dict[str, Any]]:
+        """Public non-blocking lookup returning a shallow copy if present and unexpired in _CACHE."""
+        norm = str(symbol or "").strip().upper()
+        if not norm:
+            return None
+        with cls._LOCK:
+            item = cls._CACHE.get(norm)
+            if not isinstance(item, dict):
+                return None
+            ts = cls._CACHE_TIMESTAMPS.get(norm)
+            if ts is not None and (time.time() - ts) >= cls._CACHE_TTL_SECONDS:
+                return None
+            return item.copy()
 
     SECTOR_DRIVER_MAP: Dict[str, str] = {
         # Energy E&P / Oilfield
@@ -1208,27 +1225,24 @@ class DataProviderManager:
 
         def _fetch_fast_5d_ret(ticker_sym: str) -> Optional[float]:
             try:
-                encoded = urllib.parse.quote(ticker_sym)
-                url = f"https://query1.finance.yahoo.com/v8/finance/chart/{encoded}?interval=1d&range=1mo"
-                c_data = fetch_json_resilient(url, host_key="yahoo_chart", timeout=3.0, retries=0)
-                if isinstance(c_data, dict):
-                    res = (c_data.get("chart", {}).get("result") or [{}])[0]
-                    closes = res.get("indicators", {}).get("quote", [{}])[0].get("close", [])
-                    valid_c = [float(c) for c in closes if c is not None and float(c) > 0]
+                res = MarketDataGateway.fetch_chart(
+                    ticker_sym, range_str="1mo", interval="1d", ttl_seconds=180.0, timeout=3.0
+                )
+                if res:
+                    valid_c = MarketDataGateway.extract_closes(res)
                     if len(valid_c) >= 6:
                         return round(((valid_c[-1] - valid_c[-6]) / valid_c[-6]) * 100.0, 2)
             except Exception:
                 pass
             return None
 
-        # Fetch ^VIX
+        # Fetch ^VIX via unified MarketDataGateway
         try:
-            v_url = "https://query1.finance.yahoo.com/v8/finance/chart/%5EVIX?interval=1d&range=1mo"
-            v_data = fetch_json_resilient(v_url, host_key="yahoo_chart", timeout=3.0, retries=0)
-            if isinstance(v_data, dict):
-                v_res = (v_data.get("chart", {}).get("result") or [{}])[0]
-                v_closes = v_res.get("indicators", {}).get("quote", [{}])[0].get("close", [])
-                valid_vc = [float(c) for c in v_closes if c is not None and float(c) > 0]
+            v_res = MarketDataGateway.fetch_chart(
+                "^VIX", range_str="1mo", interval="1d", ttl_seconds=180.0, timeout=3.0
+            )
+            if v_res:
+                valid_vc = MarketDataGateway.extract_closes(v_res)
                 if valid_vc:
                     vix_level = round(valid_vc[-1], 2)
                     if len(valid_vc) >= 6:
@@ -1255,6 +1269,10 @@ class DataProviderManager:
         }
 
         with cls._LOCK:
+            if cache_key not in cls._REGIME_TAPE_CACHE and len(cls._REGIME_TAPE_CACHE) >= cls._CACHE_MAX_SIZE:
+                old_k = next(iter(cls._REGIME_TAPE_CACHE))
+                cls._REGIME_TAPE_CACHE.pop(old_k, None)
+                cls._REGIME_TAPE_TIMESTAMPS.pop(old_k, None)
             cls._REGIME_TAPE_CACHE[cache_key] = tape_res
             cls._REGIME_TAPE_TIMESTAMPS[cache_key] = now_ts
 
@@ -1328,16 +1346,17 @@ class DataProviderManager:
 
                 # Step 2a: Ultra-Fast Direct Exchange Feed (sub-50ms, circuit-breaker guarded)
                 try:
-                    chart_url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(cand)}?interval=1d&range=2y"
-                    c_data = fetch_json_resilient(
-                        chart_url,
-                        host_key="yahoo_chart",
-                        timeout=4.0,
-                        retries=1,
+                    c_res = MarketDataGateway.fetch_chart(
+                        cand,
+                        range_str="2y",
+                        interval="1d",
+                        ttl_seconds=180.0,
                         force_refresh=force_refresh,
+                        use_live=True,
+                        timeout=4.0,
                     )
-                    if isinstance(c_data, dict) and "chart" in c_data and "result" in c_data["chart"] and c_data["chart"]["result"]:
-                            c_res = c_data["chart"]["result"][0]
+                    if isinstance(c_res, dict):
+                        if True:
                             c_meta = c_res.get("meta", {})
                             c_quotes = c_res.get("indicators", {}).get("quote", [{}])[0]
                             raw_closes = c_quotes.get("close", [])
@@ -1665,6 +1684,10 @@ class DataProviderManager:
                     # Cache live result for maximum 3 minutes
                     stock_result = cls._enrich_with_taxonomy_and_yield(stock_result)
                     with cls._LOCK:
+                        if normalized_symbol not in cls._CACHE and len(cls._CACHE) >= cls._CACHE_MAX_SIZE:
+                            old_k = next(iter(cls._CACHE))
+                            cls._CACHE.pop(old_k, None)
+                            cls._CACHE_TIMESTAMPS.pop(old_k, None)
                         cls._CACHE[normalized_symbol] = stock_result
                         cls._CACHE_TIMESTAMPS[normalized_symbol] = time.time()
 
@@ -1946,3 +1969,15 @@ async def get_stock_data_async(symbol: str, force_refresh: bool = False) -> Dict
     return await DataProviderManager.get_stock_data_async(symbol, force_refresh)
 
 
+
+
+register_diagnostics_provider(
+    "data_provider_caches",
+    lambda: {
+        "name": "data_provider_caches",
+        "quotes_size": len(DataProviderManager._CACHE),
+        "fundamentals_size": len(DataProviderManager._FUNDAMENTALS_CACHE),
+        "regime_tape_size": len(DataProviderManager._REGIME_TAPE_CACHE),
+        "max_size": DataProviderManager._CACHE_MAX_SIZE,
+    },
+)

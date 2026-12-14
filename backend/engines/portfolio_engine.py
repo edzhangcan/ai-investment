@@ -11,6 +11,7 @@ import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, Any, List, Optional
 from backend.core.resilience import BoundedTTLCache, fetch_json_resilient
+from backend.data_sources.market_gateway import MarketDataGateway
 
 from backend.data_sources.data_provider import DataProviderManager
 from backend.engines.recommendation_engine import RecommendationEngine
@@ -469,11 +470,9 @@ class PortfolioEngine:
 
         # Pure-Python resilient Yahoo v8 3y daily closes (zero pandas / numpy / yf.download dependency)
         def _fetch_closes(sym: str) -> Dict[str, float]:
-            url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}?range=3y&interval=1d"
-            data = fetch_json_resilient(url, host_key="yahoo_chart", timeout=4.5, retries=1)
-            if not isinstance(data, dict):
-                return {}
-            res = (data.get("chart", {}).get("result") or [None])[0]
+            res = MarketDataGateway.fetch_chart(
+                sym, range_str="3y", interval="1d", ttl_seconds=3600.0, use_live=True, timeout=4.5
+            )
             if not res:
                 return {}
             ts_list = res.get("timestamp") or []

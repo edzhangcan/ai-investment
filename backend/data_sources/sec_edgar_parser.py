@@ -25,6 +25,8 @@ import urllib.request
 import urllib.error
 from typing import Dict, Any, Optional, Tuple
 
+from backend.core.resilience import fetch_json_resilient, register_diagnostics_provider
+
 logger = logging.getLogger(__name__)
 
 # SEC EDGAR requires a specific User-Agent format: Sample Company Name AdminContact@<sample company domain>.com
@@ -110,6 +112,7 @@ class SECEdgarParser:
     _CIK_CACHE_LAST_REFRESH: float = 0.0
     _COMPANY_FACTS_CACHE: Dict[str, Tuple[float, Dict[str, Any]]] = {}
     _PARSED_METRICS_CACHE: Dict[str, Tuple[float, Dict[str, Any]]] = {}
+    _MAX_CACHE_ENTRIES: int = 512
 
     @classmethod
     def _lookup_cik(cls, symbol: str) -> Optional[str]:
@@ -126,17 +129,21 @@ class SECEdgarParser:
         if now - cls._CIK_CACHE_LAST_REFRESH > CACHE_TTL_SECONDS or not cls._CIK_CACHE_LAST_REFRESH:
             try:
                 headers = {"User-Agent": "AntigravityAI AdminContact@antigravity.ai", "Host": "www.sec.gov"}
-                req = urllib.request.Request("https://www.sec.gov/files/company_tickers.json", headers=headers)
-                with urllib.request.urlopen(req, timeout=5) as resp:
-                    if resp.status == 200:
-                        data = json.loads(resp.read().decode('utf-8'))
-                        for entry in data.values():
-                            ticker = entry.get("ticker", "").upper()
-                            cik_num = str(entry.get("cik_str", ""))
-                            if ticker and cik_num:
-                                cls._CIK_CACHE[ticker] = cik_num
-                        cls._CIK_CACHE_LAST_REFRESH = now
-                        logger.info(f"Loaded {len(cls._CIK_CACHE)} SEC company CIKs into in-memory registry.")
+                data = fetch_json_resilient(
+                    "https://www.sec.gov/files/company_tickers.json",
+                    host_key="sec_edgar",
+                    timeout=5.0,
+                    retries=1,
+                    extra_headers=headers,
+                )
+                if isinstance(data, dict):
+                    for entry in data.values():
+                        ticker = entry.get("ticker", "").upper()
+                        cik_num = str(entry.get("cik_str", ""))
+                        if ticker and cik_num:
+                            cls._CIK_CACHE[ticker] = cik_num
+                    cls._CIK_CACHE_LAST_REFRESH = now
+                    logger.info(f"Loaded {len(cls._CIK_CACHE)} SEC company CIKs into in-memory registry.")
             except Exception as e:
                 logger.warning(f"Failed to fetch SEC company_tickers.json: {e}")
 
@@ -161,20 +168,18 @@ class SECEdgarParser:
             return None
 
         url = f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik.zfill(10)}.json"
-        try:
-            req = urllib.request.Request(url, headers=SEC_HEADERS)
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                if resp.status == 200:
-                    facts = json.loads(resp.read().decode('utf-8'))
-                    cls._COMPANY_FACTS_CACHE[symbol] = (now, facts)
-                    return facts
-        except urllib.error.HTTPError as he:
-            if he.code == 429:
-                logger.warning(f"SEC EDGAR Rate Limit (429) hit for {symbol}. Falling back to cached financials.")
-            else:
-                logger.debug(f"SEC EDGAR HTTP {he.code} for {symbol}.")
-        except Exception as e:
-            logger.debug(f"SEC EDGAR facts fetch exception for {symbol}: {e}")
+        facts = fetch_json_resilient(
+            url,
+            host_key="sec_edgar",
+            timeout=float(timeout),
+            retries=1,
+            extra_headers=SEC_HEADERS,
+        )
+        if isinstance(facts, dict):
+            if symbol not in cls._COMPANY_FACTS_CACHE and len(cls._COMPANY_FACTS_CACHE) >= cls._MAX_CACHE_ENTRIES:
+                cls._COMPANY_FACTS_CACHE.pop(next(iter(cls._COMPANY_FACTS_CACHE)), None)
+            cls._COMPANY_FACTS_CACHE[symbol] = (now, facts)
+            return facts
 
         return None
 
@@ -280,4 +285,16 @@ class SECEdgarParser:
         cls._PARSED_METRICS_CACHE.clear()
         cls._CIK_CACHE = dict(PRESEEDED_CIK_MAP)
         cls._CIK_CACHE_LAST_REFRESH = 0.0
+
+
+register_diagnostics_provider(
+    "sec_edgar_caches",
+    lambda: {
+        "name": "sec_edgar_caches",
+        "cik_size": len(SECEdgarParser._CIK_CACHE),
+        "company_facts_size": len(SECEdgarParser._COMPANY_FACTS_CACHE),
+        "parsed_metrics_size": len(SECEdgarParser._PARSED_METRICS_CACHE),
+        "max_size": SECEdgarParser._MAX_CACHE_ENTRIES,
+    },
+)
 

@@ -21,6 +21,16 @@ logger = logging.getLogger(__name__)
 
 COOLDOWN_HOURS = 12  # Prevent spamming alerts for the same stock within 12 hours
 
+
+def _load_recent_alert_keys(session: Session, cutoff: datetime) -> set[tuple[str, str]]:
+    """Batch-loads recent (SYMBOL, STATUS) pairs since cutoff in one SQL query to avoid N+1 loops."""
+    rows = session.exec(
+        select(PriceAlertLogDB.symbol, PriceAlertLogDB.status).where(
+            PriceAlertLogDB.triggered_at >= cutoff
+        )
+    ).all()
+    return {(str(sym or "").upper(), str(st or "")) for sym, st in rows}
+
 class PriceAlertEngine:
     """
     Price Alert, 3-Path Right-Side Batting Zone & Holdings Kill-Switch Engine.
@@ -63,6 +73,7 @@ class PriceAlertEngine:
                 overrides = {}
 
         cutoff = get_utc_now() - timedelta(hours=COOLDOWN_HOURS)
+        recent_keys = _load_recent_alert_keys(session, cutoff)
 
         symbols = [item.symbol for item in holdings]
         quotes_list = await asyncio.gather(*[
@@ -105,12 +116,11 @@ class PriceAlertEngine:
                 bottom_threshold = float(override_data.get("falsification_floor") or adaptive_falsification["falsification_floor"])
 
                 if bottom_threshold > 0 and current_price < bottom_threshold:
-                    recent_falsification = session.exec(
-                        select(PriceAlertLogDB)
-                        .where(PriceAlertLogDB.symbol == item.symbol)
-                        .where(PriceAlertLogDB.status.in_(["FALSIFICATION_TRIGGERED", "SELL_DANGER_TRIGGERED"]))
-                        .where(PriceAlertLogDB.triggered_at >= cutoff)
-                    ).first()
+                    sym_u = item.symbol.upper()
+                    recent_falsification = any(
+                        (sym_u, st) in recent_keys
+                        for st in ("FALSIFICATION_TRIGGERED", "SELL_DANGER_TRIGGERED")
+                    )
 
                     if not recent_falsification:
                         diff_pct = round(((bottom_threshold - current_price) / bottom_threshold) * 100, 2)
@@ -137,6 +147,7 @@ class PriceAlertEngine:
                         session.add(log_entry)
                         session.commit()
                         session.refresh(log_entry)
+                        recent_keys.add((item.symbol.upper(), log_entry.status))
 
                         triggered_results.append({
                             "log_id": log_entry.id,
@@ -154,12 +165,7 @@ class PriceAlertEngine:
                 if item.buy_in_price and item.buy_in_price > 0:
                     drawdown_pct = round(((current_price - item.buy_in_price) / item.buy_in_price) * 100.0, 2)
                     if drawdown_pct <= -7.0 and trend_state in ["FREEZE", "FLAT"]:
-                        recent_stop = session.exec(
-                            select(PriceAlertLogDB)
-                            .where(PriceAlertLogDB.symbol == item.symbol)
-                            .where(PriceAlertLogDB.status == "STOP_LOSS_TRIGGERED")
-                            .where(PriceAlertLogDB.triggered_at >= cutoff)
-                        ).first()
+                        recent_stop = (item.symbol.upper(), "STOP_LOSS_TRIGGERED") in recent_keys
 
                         if not recent_stop:
                             stop_floor = round(item.buy_in_price * 0.93, 2)
@@ -186,6 +192,7 @@ class PriceAlertEngine:
                             session.add(log_entry)
                             session.commit()
                             session.refresh(log_entry)
+                            recent_keys.add((item.symbol.upper(), log_entry.status))
 
                             triggered_results.append({
                                 "log_id": log_entry.id,
@@ -205,12 +212,7 @@ class PriceAlertEngine:
                     target_sell = pricing_eval.get("ideal_sell_range_min")
 
                 if target_sell and target_sell > 0 and current_price >= target_sell:
-                    recent_sell = session.exec(
-                        select(PriceAlertLogDB)
-                        .where(PriceAlertLogDB.symbol == item.symbol)
-                        .where(PriceAlertLogDB.status == "SELL_TRIGGERED")
-                        .where(PriceAlertLogDB.triggered_at >= cutoff)
-                    ).first()
+                    recent_sell = (item.symbol.upper(), "SELL_TRIGGERED") in recent_keys
 
                     if not recent_sell:
                         dispatch_res = await dispatcher.dispatch_price_alert(
@@ -236,6 +238,7 @@ class PriceAlertEngine:
                         session.add(log_entry)
                         session.commit()
                         session.refresh(log_entry)
+                        recent_keys.add((item.symbol.upper(), log_entry.status))
 
                         triggered_results.append({
                             "log_id": log_entry.id,
@@ -282,6 +285,7 @@ class PriceAlertEngine:
                 overrides = {}
 
         cutoff = get_utc_now() - timedelta(hours=COOLDOWN_HOURS)
+        recent_keys = _load_recent_alert_keys(session, cutoff)
 
         symbols = [item.symbol for item in watchlist_items]
         quotes_list = await asyncio.gather(*[
@@ -337,12 +341,10 @@ class PriceAlertEngine:
 
                 # Condition 2: Must be on Right-Side of Batting Zone
                 if in_buy_zone and is_right_side:
-                    recent_buy = session.exec(
-                        select(PriceAlertLogDB)
-                        .where(PriceAlertLogDB.symbol == item.symbol)
-                        .where(PriceAlertLogDB.status.in_(["TRIGGERED", "BUY_TRIGGERED"]))
-                        .where(PriceAlertLogDB.triggered_at >= cutoff)
-                    ).first()
+                    sym_u = item.symbol.upper()
+                    recent_buy = any(
+                        (sym_u, st) in recent_keys for st in ("TRIGGERED", "BUY_TRIGGERED")
+                    )
 
                     if not recent_buy:
                         dispatch_res = await dispatcher.dispatch_price_alert(
@@ -368,6 +370,7 @@ class PriceAlertEngine:
                         session.add(log_entry)
                         session.commit()
                         session.refresh(log_entry)
+                        recent_keys.add((item.symbol.upper(), log_entry.status))
 
                         triggered_results.append({
                             "log_id": log_entry.id,
@@ -415,6 +418,7 @@ class PriceAlertEngine:
             return triggered_results
 
         cutoff = get_utc_now() - timedelta(hours=COOLDOWN_HOURS)
+        recent_keys = _load_recent_alert_keys(session, cutoff)
 
         # Collect candidate snapshots not in tracked holdings or watchlist
         candidate_snaps: Dict[str, Any] = {}
@@ -437,10 +441,7 @@ class PriceAlertEngine:
 
         for sym, snap in candidate_snaps.items():
             try:
-                quote = quotes_map.get(sym)
-                if not quote:
-                    with DataProviderManager._LOCK:
-                        quote = DataProviderManager._CACHE.get(sym)
+                quote = quotes_map.get(sym) or DataProviderManager.get_cached_quote(sym)
                 if not quote:
                     continue
 
@@ -474,12 +475,7 @@ class PriceAlertEngine:
 
                 # Condition: current_price is 90% or lower than ideal buy zone ceiling AND right-side batting zone
                 if current_price <= regular_target and is_right_side:
-                    recent_discovery = session.exec(
-                        select(PriceAlertLogDB)
-                        .where(PriceAlertLogDB.symbol == sym)
-                        .where(PriceAlertLogDB.status == "REGULAR_DISCOVERY_TRIGGERED")
-                        .where(PriceAlertLogDB.triggered_at >= cutoff)
-                    ).first()
+                    recent_discovery = (sym.upper(), "REGULAR_DISCOVERY_TRIGGERED") in recent_keys
 
                     if not recent_discovery:
                         dispatch_res = await dispatcher.dispatch_price_alert(
@@ -505,6 +501,7 @@ class PriceAlertEngine:
                         session.add(log_entry)
                         session.commit()
                         session.refresh(log_entry)
+                        recent_keys.add((sym.upper(), log_entry.status))
 
                         triggered_results.append({
                             "log_id": log_entry.id,

@@ -208,45 +208,130 @@ class RecommendationEngine:
         }
 
     @classmethod
-    def refresh_stock_universe_job(
+    def _build_localized_row(
+        cls,
+        scored_ctx: Dict[str, Any],
+        *,
+        country: str,
+        cycle_code: str,
+        lang: str,
+        badge: str,
+    ) -> Dict[str, Any]:
+        """Renders a language-specific stock row from language-neutral scored data (no network I/O)."""
+        symbol = scored_ctx["symbol"]
+        stock_raw = scored_ctx["stock_raw"]
+        fundamental = scored_ctx["fundamental"]
+        pricing = scored_ctx["pricing"]
+        info = cls.get_stock_info(symbol, lang=lang)
+        rationale = cls._generate_recommendation_rationale(
+            symbol, cycle_code, fundamental, pricing, info, lang=lang, country=country
+        )
+        curr_px = stock_raw.get("current_price", 0.0)
+        ccy = stock_raw.get("currency", "CAD" if country == "CA" else "USD")
+        sma200 = pricing.get("two_hundred_day_sma", 100.0)
+        buy_min = pricing.get("ideal_buy_range_min", 90.0)
+        buy_max = pricing.get("ideal_buy_range_max", 110.0)
+        tax = fundamental.get("taxonomy") or pricing.get("taxonomy")
+
+        if (curr_px or 0.0) >= sma200:
+            if lang == "zh":
+                downside = f"技术面支撑位于 200日均线 (${sma200} {ccy})。"
+            elif lang == "hybrid":
+                downside = f"技术支撑位位于 200D SMA (${sma200} {ccy})。"
+            else:
+                downside = f"Technical support at 200D SMA (${sma200} {ccy})."
+        else:
+            if lang == "zh":
+                downside = f"下方支撑锚定于买入区间下沿 (${buy_min} {ccy})，200日均线 (${sma200} {ccy}) 构成上方阻力。"
+            elif lang == "hybrid":
+                downside = f"下方支撑锚定于 Buy Range Min (${buy_min} {ccy})，200D SMA (${sma200} {ccy}) 构成上方阻力。"
+            else:
+                downside = f"Support floor anchored at Buy Range Min (${buy_min} {ccy}); 200D SMA (${sma200} {ccy}) acts as overhead resistance."
+
+        row = {
+            "symbol": symbol,
+            "company_name": stock_raw.get("company_name", symbol),
+            "sector": info.get("sector", "General Equities"),
+            "market": stock_raw.get("market", country),
+            "currency": ccy,
+            "data_provenance": "FALLBACK_SNAPSHOT" if stock_raw.get("is_fallback_snapshot") else "LIVE",
+            "current_price": curr_px,
+            "total_recommendation_score": scored_ctx["total_recommendation_score"],
+            "macro_alignment_score": scored_ctx["macro_alignment_score"],
+            "fundamental_score": fundamental.get("score", 50),
+            "pricing_score": pricing.get("valuation_percentile", 50),
+            "why_invest_now": rationale,
+            "company_background": info["company_background"],
+            "core_drivers": info["core_drivers"],
+            "key_catalysts": info["key_catalysts"],
+            "growth_catalysts": info["growth_catalysts"],
+            "revenue_drivers": info["revenue_drivers"],
+            "country": country,
+            "category_badge": badge,
+            "key_metrics": {
+                "free_cash_flow": fundamental.get("free_cash_flow_formatted") or FundamentalEngine.format_free_cash_flow(stock_raw.get("free_cash_flow"), ccy),
+                "pe_ratio": stock_raw.get("pe_ratio") or 22.5,
+                "moat_rating": fundamental.get("moat_rating", "Wide Moat"),
+                "two_hundred_day_sma": sma200,
+                "dcf_fair_value": pricing.get("dcf_fair_value", 120.0),
+                "ideal_buy_range_min": buy_min,
+                "ideal_buy_range_max": buy_max,
+                "ideal_buy_range": f"${buy_min} - ${buy_max} {ccy}",
+            },
+            "downside_risk_summary": downside,
+            "action_status": pricing.get("action_status", "IN_BUY_ZONE"),
+            "batting_zone": pricing.get("batting_zone", "RIGHT_SIDE"),
+            "trend_temperature": pricing.get("trend_temperature", "WARM"),
+            "timing_path": pricing.get("timing_path"),
+            "pilot_tranche_size": pricing.get("pilot_tranche_size"),
+            "taxonomy": tax,
+            "taxonomy_badge": (
+                (tax or {}).get("badge_zh")
+                if lang in ["zh", "hybrid"]
+                else (tax or {}).get("badge_en", "🌲 Tree (Compounder)")
+            ),
+        }
+        # Re-apply precomputed correlation / diversification fields cleanly
+        for ck, cv in scored_ctx.get("corr_fields", {}).items():
+            row[ck] = cv
+        return row
+
+    @classmethod
+    def refresh_country_all_langs(
         cls,
         force: bool = False,
-        lang: str = "en",
-        country: str = "US"
-    ) -> Dict[str, Any]:
+        country: str = "US",
+        langs: tuple[str, ...] = ("en", "zh", "hybrid"),
+    ) -> Dict[str, Dict[str, Any]]:
         """
-        Scans stock universe for given country jurisdiction, scores candidates against
-        macroeconomic regime rules, and saves TOP candidates per category into SQLite:
-        - For US: 32 Sector Champions, 32 Market Leaders, 32 Gold Nuggets (96 total)
-        - For CA: 32 Sector Champions, 32 Market Leaders, 32 Gold Nuggets (96 total)
+        Scans & scores the stock universe ONCE for a given country, then renders & commits
+        each requested language snapshot. Memory cache updates ONLY after SQLite commit succeeds.
         """
         country = country.upper().strip()
         if country not in ["US", "CA"]:
             country = "US"
 
-        cache_key = f"{country}_{lang}"
-        logger.info(f"Executing {country} stock universe recommendation refresh job for lang='{lang}'...")
-        
-        # Analyze regional macroeconomic environment
-        macro_summary = MacroEngine.analyze_macro_environment(lang=lang, country=country)
-        cycle_code = macro_summary["cycle_code"]
-        overweights = macro_summary.get("recommended_overweights", [])
+        base_lang = langs[0] if langs else "en"
+        logger.info(f"Executing single-pass {country} stock universe refresh for langs={langs}...")
 
-        # Establish country-specific candidate universe and quota
+        base_macro = MacroEngine.analyze_macro_environment(lang=base_lang, country=country)
+        cycle_code = base_macro["cycle_code"]
+        overweights = base_macro.get("recommended_overweights", [])
+
         if country == "CA":
             target_sector = CA_SECTOR_SYMBOLS
             target_overall = CA_OVERALL_SYMBOLS
-            target_gold = CA_GOLD_SYMBOLS
             target_symbols = CA_STOCK_SYMBOLS
             pool_quota = 32
         else:
             target_sector = US_SECTOR_SYMBOLS
             target_overall = US_OVERALL_SYMBOLS
-            target_gold = US_GOLD_SYMBOLS
             target_symbols = US_STOCK_SYMBOLS
             pool_quota = 32
 
-        def _eval_single_stock(symbol: str) -> Optional[Dict[str, Any]]:
+        ndx_closes_1y = _fetch_1y_daily_closes("^NDX", use_live=True)
+
+        def _score_single_stock(symbol: str) -> Optional[Dict[str, Any]]:
             try:
                 stock_raw = DataProviderManager.get_stock_data(symbol)
                 if not stock_raw or not stock_raw.get("is_valid", True):
@@ -258,106 +343,57 @@ class RecommendationEngine:
                         logger.debug("Skipping %s during universe refresh: live quote unavailable", symbol)
                         return None
 
-                fundamental = FundamentalEngine.evaluate_fundamentals(stock_raw, lang=lang, use_cache_only=True)
-                pricing = PricingEngine.evaluate_pricing_and_entry_zone(stock_raw, lang=lang)
-                info = cls.get_stock_info(symbol, lang=lang)
+                fundamental = FundamentalEngine.evaluate_fundamentals(stock_raw, lang=base_lang, use_cache_only=True)
+                pricing = PricingEngine.evaluate_pricing_and_entry_zone(stock_raw, lang=base_lang)
+                info_base = cls.get_stock_info(symbol, lang=base_lang)
 
-                macro_score = cls._score_macro_alignment(symbol, cycle_code, overweights, info.get("sector", ""), country=country)
+                macro_score = cls._score_macro_alignment(symbol, cycle_code, overweights, info_base.get("sector", ""), country=country)
                 fundamental_score = (fundamental.get("score") or 75.0) / 100.0
                 pricing_score = (pricing.get("valuation_percentile") or 65.0) / 100.0
-
                 composite_score = round(
                     (0.35 * macro_score) + (0.40 * fundamental_score) + (0.25 * pricing_score), 4
                 )
 
-                rationale = cls._generate_recommendation_rationale(symbol, cycle_code, fundamental, pricing, info, lang=lang, country=country)
-
-                row_payload = {
-                    "symbol": symbol,
-                    "company_name": stock_raw.get("company_name", symbol),
-                    "sector": info.get("sector", "General Equities"),
-                    "market": stock_raw.get("market", country),
-                    "currency": stock_raw.get("currency", "CAD" if country == "CA" else "USD"),
-                    "data_provenance": "FALLBACK_SNAPSHOT" if stock_raw.get("is_fallback_snapshot") else "LIVE",
-                    "current_price": stock_raw.get("current_price", 0.0),
-                    "total_recommendation_score": composite_score,
-                    "macro_alignment_score": round(macro_score * 100, 1),
-                    "fundamental_score": fundamental.get("score", 50),
-                    "pricing_score": pricing.get("valuation_percentile", 50),
-                    "why_invest_now": rationale,
-                    "company_background": info["company_background"],
-                    "core_drivers": info["core_drivers"],
-                    "key_catalysts": info["key_catalysts"],
-                    "growth_catalysts": info["growth_catalysts"],
-                    "revenue_drivers": info["revenue_drivers"],
-                    "country": country,
-                    "key_metrics": {
-                        "free_cash_flow": fundamental.get("free_cash_flow_formatted") or FundamentalEngine.format_free_cash_flow(stock_raw.get("free_cash_flow"), stock_raw.get("currency", "USD")),
-                        "pe_ratio": stock_raw.get("pe_ratio") or 22.5,
-                        "moat_rating": fundamental.get("moat_rating", "Wide Moat"),
-                        "two_hundred_day_sma": pricing.get("two_hundred_day_sma", 100.0),
-                        "dcf_fair_value": pricing.get("dcf_fair_value", 120.0),
-                        "ideal_buy_range_min": pricing.get("ideal_buy_range_min", 90.0),
-                        "ideal_buy_range_max": pricing.get("ideal_buy_range_max", 110.0),
-                        "ideal_buy_range": f"${pricing.get('ideal_buy_range_min', 90.0)} - ${pricing.get('ideal_buy_range_max', 110.0)} {stock_raw.get('currency', 'USD')}"
-                    },
-                    "downside_risk_summary": (
-                        (f"技术面支撑位于 200日均线 (${pricing.get('two_hundred_day_sma', 100.0)} {stock_raw.get('currency', 'USD')})。" if lang == "zh"
-                         else (f"技术支撑位位于 200D SMA (${pricing.get('two_hundred_day_sma', 100.0)} {stock_raw.get('currency', 'USD')})。" if lang == "hybrid"
-                         else f"Technical support at 200D SMA (${pricing.get('two_hundred_day_sma', 100.0)} {stock_raw.get('currency', 'USD')})."))
-                        if (stock_raw.get("current_price") or 0.0) >= pricing.get("two_hundred_day_sma", 100.0)
-                        else (f"下方支撑锚定于买入区间下沿 (${pricing.get('ideal_buy_range_min', 90.0)} {stock_raw.get('currency', 'USD')})，200日均线 (${pricing.get('two_hundred_day_sma', 100.0)} {stock_raw.get('currency', 'USD')}) 构成上方阻力。" if lang == "zh"
-                         else (f"下方支撑锚定于 Buy Range Min (${pricing.get('ideal_buy_range_min', 90.0)} {stock_raw.get('currency', 'USD')})，200D SMA (${pricing.get('two_hundred_day_sma', 100.0)} {stock_raw.get('currency', 'USD')}) 构成上方阻力。" if lang == "hybrid"
-                         else f"Support floor anchored at Buy Range Min (${pricing.get('ideal_buy_range_min', 90.0)} {stock_raw.get('currency', 'USD')}); 200D SMA (${pricing.get('two_hundred_day_sma', 100.0)} {stock_raw.get('currency', 'USD')}) acts as overhead resistance."))
-                    ),
-                    "action_status": pricing.get("action_status", "IN_BUY_ZONE"),
-                    "batting_zone": pricing.get("batting_zone", "RIGHT_SIDE"),
-                    "trend_temperature": pricing.get("trend_temperature", "WARM"),
-                    "timing_path": pricing.get("timing_path"),
-                    "pilot_tranche_size": pricing.get("pilot_tranche_size"),
-                    "taxonomy": fundamental.get("taxonomy") or pricing.get("taxonomy"),
-                    "taxonomy_badge": (
-                        (fundamental.get("taxonomy") or pricing.get("taxonomy", {})).get("badge_zh")
-                        if lang in ["zh", "hybrid"]
-                        else (fundamental.get("taxonomy") or pricing.get("taxonomy", {})).get("badge_en", "🌲 Tree (Compounder)")
-                    )
-                }
+                corr_probe: Dict[str, Any] = {"symbol": symbol}
                 enrich_recommendation_correlation(
-                    row_payload,
-                    sector=info.get("sector", ""),
+                    corr_probe,
+                    sector=info_base.get("sector", ""),
                     ndx_closes=ndx_closes_1y,
                     use_live=bool(ndx_closes_1y),
                 )
-                return row_payload
+                corr_probe.pop("symbol", None)
+
+                return {
+                    "symbol": symbol,
+                    "stock_raw": stock_raw,
+                    "fundamental": fundamental,
+                    "pricing": pricing,
+                    "total_recommendation_score": composite_score,
+                    "macro_alignment_score": round(macro_score * 100, 1),
+                    "corr_fields": corr_probe,
+                }
             except Exception as e:
                 logger.debug(f"Error scoring symbol '{symbol}': {e}")
                 return None
 
-        ndx_closes_1y = _fetch_1y_daily_closes("^NDX", use_live=True)
-        all_scored = []
+        all_scored: List[Dict[str, Any]] = []
         with ThreadPoolExecutor(max_workers=8) as executor:
-            futures = [executor.submit(_eval_single_stock, s) for s in target_symbols]
+            futures = [executor.submit(_score_single_stock, s) for s in target_symbols]
             for future in as_completed(futures):
                 res = future.result()
                 if res:
                     all_scored.append(res)
 
-        # -------------------------------------------------------------
-        # SELECTION PIPELINE: MUTUALLY EXCLUSIVE TOP POOLS
-        # -------------------------------------------------------------
         seen_symbols: Set[str] = set()
 
-        # 1. Category 1: Sector Overweight Champions
         sector_candidates = [s for s in all_scored if s["symbol"] in target_sector]
         sector_candidates.sort(key=lambda x: x["total_recommendation_score"], reverse=True)
-        sector_champions = sector_candidates[:pool_quota]
-        for s in sector_champions:
-            s["category_badge"] = "SECTOR_OVERWEIGHT"
+        sector_ctx = sector_candidates[:pool_quota]
+        for s in sector_ctx:
             seen_symbols.add(s["symbol"])
 
-        # 2. Category 2: Overall Market Leaders (No overlap with Sector)
         overall_candidates = [
-            s for s in all_scored 
+            s for s in all_scored
             if s["symbol"] not in seen_symbols and (s["symbol"] in target_overall or s["symbol"] in target_sector)
         ]
         if len(overall_candidates) < pool_quota:
@@ -365,88 +401,114 @@ class RecommendationEngine:
                 if s["symbol"] not in seen_symbols and s not in overall_candidates:
                     overall_candidates.append(s)
         overall_candidates.sort(key=lambda x: x["total_recommendation_score"], reverse=True)
-        overall_leaders = overall_candidates[:pool_quota]
-        for s in overall_leaders:
-            s["category_badge"] = "OVERALL_LEADER"
+        overall_ctx = overall_candidates[:pool_quota]
+        for s in overall_ctx:
             seen_symbols.add(s["symbol"])
 
-        # 3. Category 3: Hidden Gold Nuggets (No overlap with Sector or Leaders)
         gold_candidates = [s for s in all_scored if s["symbol"] not in seen_symbols]
         gold_candidates.sort(key=lambda x: x["total_recommendation_score"], reverse=True)
-        gold_nuggets = gold_candidates[:pool_quota]
-        for s in gold_nuggets:
-            s["category_badge"] = "GOLD_NUGGET"
+        gold_ctx = gold_candidates[:pool_quota]
+        for s in gold_ctx:
             seen_symbols.add(s["symbol"])
 
-        # Backfill gold_nuggets if transient network drops caused all_scored count < 3 * pool_quota
-        if len(gold_nuggets) < pool_quota:
+        if len(gold_ctx) < pool_quota:
             for sym in target_symbols:
                 if sym not in seen_symbols:
-                    fb = _eval_single_stock(sym)
+                    fb = _score_single_stock(sym)
                     if fb:
-                        fb["category_badge"] = "GOLD_NUGGET"
-                        gold_nuggets.append(fb)
+                        gold_ctx.append(fb)
                         seen_symbols.add(sym)
-                if len(gold_nuggets) >= pool_quota:
+                if len(gold_ctx) >= pool_quota:
                     break
 
-        payload = {
-            "country": country,
-            "macro_context": {
-                "cycle_stage": macro_summary["cycle_stage"],
-                "cycle_code": macro_summary["cycle_code"],
-                "plain_explanation": macro_summary["plain_explanation"],
+        results_by_lang: Dict[str, Dict[str, Any]] = {}
+        for lang in langs:
+            macro_summary = base_macro if lang == base_lang else MacroEngine.analyze_macro_environment(lang=lang, country=country)
+            sector_champions = [
+                cls._build_localized_row(s, country=country, cycle_code=cycle_code, lang=lang, badge="SECTOR_OVERWEIGHT")
+                for s in sector_ctx
+            ]
+            overall_leaders = [
+                cls._build_localized_row(s, country=country, cycle_code=cycle_code, lang=lang, badge="OVERALL_LEADER")
+                for s in overall_ctx
+            ]
+            gold_nuggets = [
+                cls._build_localized_row(s, country=country, cycle_code=cycle_code, lang=lang, badge="GOLD_NUGGET")
+                for s in gold_ctx
+            ]
+
+            payload = {
                 "country": country,
-                "country_name": macro_summary.get("country_name", "United States" if country == "US" else "Canada"),
-                "country_flag": macro_summary.get("country_flag", "🇺🇸" if country == "US" else "🇨🇦")
-            },
-            "sector_overweight_stocks": sector_champions,
-            "overall_recommended_stocks": overall_leaders,
-            "gold_nugget_stocks": gold_nuggets,
-            "recommended_stocks": overall_leaders
-        }
+                "macro_context": {
+                    "cycle_stage": macro_summary["cycle_stage"],
+                    "cycle_code": macro_summary["cycle_code"],
+                    "plain_explanation": macro_summary["plain_explanation"],
+                    "country": country,
+                    "country_name": macro_summary.get("country_name", "United States" if country == "US" else "Canada"),
+                    "country_flag": macro_summary.get("country_flag", "🇺🇸" if country == "US" else "🇨🇦"),
+                },
+                "sector_overweight_stocks": sector_champions,
+                "overall_recommended_stocks": overall_leaders,
+                "gold_nugget_stocks": gold_nuggets,
+                "recommended_stocks": overall_leaders,
+            }
 
-        # Cache in memory (thread-safe)
-        with _RECOMMENDATION_LOCK:
-            _MEM_RECOMMENDATION_CACHE[cache_key] = payload
-            if country == "US":
-                _MEM_RECOMMENDATION_CACHE[lang] = payload  # Legacy fallback
-
-        # Persist to SQLite Database
-        try:
-            with Session(engine) as session:
-                session.exec(
-                    delete(RecommendationSnapshotDB).where(
-                        RecommendationSnapshotDB.lang == lang,
-                        RecommendationSnapshotDB.country == country
+            cache_key = f"{country}_{lang}"
+            commit_ok = False
+            try:
+                with Session(engine) as session:
+                    session.exec(
+                        delete(RecommendationSnapshotDB).where(
+                            RecommendationSnapshotDB.lang == lang,
+                            RecommendationSnapshotDB.country == country,
+                        )
                     )
-                )
-                
-                for item in sector_champions:
-                    session.add(RecommendationSnapshotDB(
-                        country=country, category="SECTOR", symbol=item["symbol"], company_name=item["company_name"],
-                        category_badge="SECTOR_OVERWEIGHT", total_recommendation_score=item["total_recommendation_score"],
-                        financial_payload_json=json.dumps(item), lang=lang
-                    ))
-                for item in overall_leaders:
-                    session.add(RecommendationSnapshotDB(
-                        country=country, category="OVERALL", symbol=item["symbol"], company_name=item["company_name"],
-                        category_badge="OVERALL_LEADER", total_recommendation_score=item["total_recommendation_score"],
-                        financial_payload_json=json.dumps(item), lang=lang
-                    ))
-                for item in gold_nuggets:
-                    session.add(RecommendationSnapshotDB(
-                        country=country, category="GOLD", symbol=item["symbol"], company_name=item["company_name"],
-                        category_badge="GOLD_NUGGET", total_recommendation_score=item["total_recommendation_score"],
-                        financial_payload_json=json.dumps(item), lang=lang
-                    ))
-                session.commit()
-        except Exception as e:
-            logger.warning(f"Database persist fallback triggered for {country}/{lang}: {e}")
+                    for item in sector_champions:
+                        session.add(RecommendationSnapshotDB(
+                            country=country, category="SECTOR", symbol=item["symbol"], company_name=item["company_name"],
+                            category_badge="SECTOR_OVERWEIGHT", total_recommendation_score=item["total_recommendation_score"],
+                            financial_payload_json=json.dumps(item), lang=lang,
+                        ))
+                    for item in overall_leaders:
+                        session.add(RecommendationSnapshotDB(
+                            country=country, category="OVERALL", symbol=item["symbol"], company_name=item["company_name"],
+                            category_badge="OVERALL_LEADER", total_recommendation_score=item["total_recommendation_score"],
+                            financial_payload_json=json.dumps(item), lang=lang,
+                        ))
+                    for item in gold_nuggets:
+                        session.add(RecommendationSnapshotDB(
+                            country=country, category="GOLD", symbol=item["symbol"], company_name=item["company_name"],
+                            category_badge="GOLD_NUGGET", total_recommendation_score=item["total_recommendation_score"],
+                            financial_payload_json=json.dumps(item), lang=lang,
+                        ))
+                    session.commit()
+                    commit_ok = True
+            except Exception as e:
+                logger.warning(f"Database persist rollback for {country}/{lang} (skipping in-memory cache update): {e}")
 
-        with _RECOMMENDATION_LOCK:
-            _SNAPSHOT_LAST_UPDATE[cache_key] = time.time()
-        return payload
+            if commit_ok:
+                with _RECOMMENDATION_LOCK:
+                    _MEM_RECOMMENDATION_CACHE[cache_key] = payload
+                    if country == "US":
+                        _MEM_RECOMMENDATION_CACHE[lang] = payload
+                    _SNAPSHOT_LAST_UPDATE[cache_key] = time.time()
+
+            results_by_lang[lang] = payload
+
+        return results_by_lang
+
+    @classmethod
+    def refresh_stock_universe_job(
+        cls,
+        force: bool = False,
+        lang: str = "en",
+        country: str = "US"
+    ) -> Dict[str, Any]:
+        """Refreshes a single jurisdiction + language snapshot using the unified single-pass scorer."""
+        country_u = country.upper().strip()
+        if country_u not in ["US", "CA"]:
+            country_u = "US"
+        return cls.refresh_country_all_langs(force=force, country=country_u, langs=(lang,))[lang]
 
     @classmethod
     def get_top_recommendations(

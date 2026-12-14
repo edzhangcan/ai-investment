@@ -16,6 +16,8 @@ import re
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, List, Optional
 
+from backend.core.resilience import fetch_bytes_resilient, register_diagnostics_provider
+
 logger = logging.getLogger("NewsClient")
 
 # In-memory TTL Cache Store (15-minute TTL, bounded max 256 keys) guarded by RLock
@@ -656,11 +658,15 @@ class NewsClient:
     def _fetch_google_news_rss(cls, query: str) -> List[Dict[str, Any]]:
         """Parses Google News RSS feed for live news items."""
         url = f"https://news.google.com/rss/search?q={urllib.parse.quote(query)}&hl=en-US&gl=US&ceid=US:en"
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
-        with urllib.request.urlopen(req, timeout=5) as resp:
-            if resp.status != 200:
-                return []
-            content = resp.read()
+        content = fetch_bytes_resilient(
+            url,
+            host_key="google_news_rss",
+            timeout=5.0,
+            retries=1,
+            extra_headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"},
+        )
+        if not content:
+            return []
 
         root = ET.fromstring(content)
         items = []
@@ -713,6 +719,7 @@ class NewsClient:
                 "data": data
             }
             _NEWS_CACHE_EPOCH += 1
+
 
     @classmethod
     def classify_credibility_tier(cls, source_name: str) -> str:
@@ -803,3 +810,13 @@ class NewsClient:
         matched_posts.sort(key=lambda p: (1 if p.get("has_direct_match") else 0, p.get("published_at", "")), reverse=True)
         return matched_posts
 
+
+register_diagnostics_provider(
+    "news_client_cache",
+    lambda: {
+        "name": "news_client_cache",
+        "size": len(_NEWS_CACHE),
+        "max_size": _NEWS_CACHE_MAX_SIZE,
+        "epoch": _NEWS_CACHE_EPOCH,
+    },
+)

@@ -131,11 +131,11 @@ class PortfolioNewsEngine:
                 return dict(cached_briefing)
 
         # Step 2: Pre-warm uncached quotes concurrently before building position pulse telemetry
-        uncached_syms = []
-        with DataProviderManager._LOCK:
-            for sym in dict.fromkeys(all_tracked_symbols):
-                if sym not in DataProviderManager._CACHE:
-                    uncached_syms.append(sym)
+        uncached_syms = [
+            sym
+            for sym in dict.fromkeys(all_tracked_symbols)
+            if DataProviderManager.get_cached_quote(sym) is None
+        ]
         if uncached_syms:
             from concurrent.futures import ThreadPoolExecutor
             with ThreadPoolExecutor(max_workers=min(8, len(uncached_syms))) as executor:
@@ -367,10 +367,7 @@ class PortfolioNewsEngine:
         currency = "CAD" if is_ca else "USD"
 
         # Lookup quote from cache
-        quote = None
-        with DataProviderManager._LOCK:
-            if norm_sym in DataProviderManager._CACHE:
-                quote = DataProviderManager._CACHE[norm_sym]
+        quote = DataProviderManager.get_cached_quote(norm_sym)
         if not quote:
             try:
                 quote = data_provider_manager.get_stock_quote(norm_sym)
