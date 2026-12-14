@@ -28,16 +28,7 @@ export default defineConfig({
             if (id.includes('lucide-react')) {
               return 'vendor-icons';
             }
-            if (
-              id.includes('recharts') ||
-              id.includes('d3-') ||
-              id.includes('victory-vendor') ||
-              id.includes('internmap') ||
-              id.includes('delaunator') ||
-              id.includes('robust-predicates')
-            ) {
-              return 'vendor-charts';
-            }
+
           }
         }
       }

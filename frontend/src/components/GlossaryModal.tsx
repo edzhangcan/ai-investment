@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { BookOpen, X } from 'lucide-react';
-import jargonData from '../../data/jargon_dictionary.json';
+import { getCachedJargonDictionary, loadJargonDictionary } from '../utils/jargonLoader';
 
 interface GlossaryModalProps {
   isOpen: boolean;
@@ -36,9 +36,22 @@ export const GlossaryModal: React.FC<GlossaryModalProps> = ({
   termKeys,
   isZh,
 }) => {
-  if (!isOpen) return null;
+  const [dict, setDict] = useState<Record<string, JargonEntry>>(() => getCachedJargonDictionary() || {});
 
-  const dict = jargonData as Record<string, JargonEntry>;
+  useEffect(() => {
+    if (!isOpen) return;
+    let mounted = true;
+    loadJargonDictionary()
+      .then((loaded) => {
+        if (mounted) setDict(loaded as Record<string, JargonEntry>);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [isOpen]);
+
+  if (!isOpen) return null;
   const entries = termKeys
     .map((k) => ({ key: k, data: dict[k] }))
     .filter((item) => Boolean(item.data));

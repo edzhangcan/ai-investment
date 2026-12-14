@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import { BilingualHoverCard } from './BilingualHoverCard';
-import { FileText, TrendingUp, AlertTriangle, ShieldCheck, Database, FileDiff, ShieldAlert, Activity, CheckCircle2 } from 'lucide-react';
+import { FileText, TrendingUp, AlertTriangle, ShieldCheck, Database, FileDiff, ShieldAlert, Activity } from 'lucide-react';
 import { ProvenanceBadge } from './ProvenanceBadge';
 import { EarningsQuality, DataProvenance } from '../types';
 import { fetchSecTextMining } from '../api/client';

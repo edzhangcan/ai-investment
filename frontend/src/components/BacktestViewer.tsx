@@ -7,20 +7,9 @@ import {
   TrendingUp,
   ShieldAlert,
   RefreshCw,
-  Activity,
-  Layers,
   ArrowDownRight
 } from 'lucide-react';
-import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  Line,
-  XAxis,
-  YAxis,
-  Tooltip as RechartsTooltip,
-  CartesianGrid
-} from 'recharts';
+import { PrismSvgChart } from './charts/PrismSvgChart';
 import {
   DrawdownEvent,
   UnderwaterPoint,
@@ -282,102 +271,52 @@ export const BacktestViewer: React.FC<BacktestViewerProps> = ({ symbol }) => {
 
         {chartView === 'equity' ? (
           <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={data.equity_curve} margin={{ top: 10, right: 15, bottom: 5, left: 5 }}>
-                <defs>
-                  <linearGradient id="equityGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="var(--accent-brand)" stopOpacity={0.22} />
-                    <stop offset="95%" stopColor="var(--accent-brand)" stopOpacity={0.0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-subtle)" />
-                <XAxis dataKey="year" tick={{ fontSize: 12, fill: 'var(--text-muted)' }} />
-                <YAxis
-                  tick={{ fontSize: 12, fill: 'var(--text-muted)' }}
-                  domain={['dataMin - 1000', 'dataMax + 1000']}
-                  tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
-                />
-                <RechartsTooltip
-                  content={({ active, payload }) => {
-                    if (active && payload && payload.length) {
-                      const pt = payload[0].payload as EquityPoint;
-                      return (
-                        <div className="prism-modal-content p-3 text-xs space-y-1">
-                          <div className="font-semibold font-mono text-content-primary border-b border-border-subtle pb-1 mb-1">{pt.year} Benchmark Comparison</div>
-                          <div className="text-brand font-mono font-semibold flex justify-between gap-4">
-                            <span>{symbol}:</span>
-                            <span>${pt.value?.toLocaleString()} {pt.portfolio_return_pct !== undefined ? `(${pt.portfolio_return_pct >= 0 ? '+' : ''}${pt.portfolio_return_pct}%)` : ''}</span>
-                          </div>
-                          <div className="text-positive font-mono font-semibold flex justify-between gap-4">
-                            <span>{data.benchmark}:</span>
-                            <span>${pt.benchmark_value?.toLocaleString()} {pt.benchmark_return_pct !== undefined ? `(${pt.benchmark_return_pct >= 0 ? '+' : ''}${pt.benchmark_return_pct}%)` : ''}</span>
-                          </div>
-                        </div>
-                      );
-                    }
-                    return null;
-                  }}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="value"
-                  name={symbol}
-                  stroke="var(--accent-brand)"
-                  strokeWidth={2.2}
-                  fillOpacity={1}
-                  fill="url(#equityGradient)"
-                />
-                <Line
-                  type="monotone"
-                  dataKey="benchmark_value"
-                  name={data.benchmark}
-                  stroke="var(--accent-positive)"
-                  strokeWidth={1.75}
-                  strokeDasharray="4 4"
-                  dot={false}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
+            <PrismSvgChart
+              data={data.equity_curve}
+              xKey="year"
+              height={224}
+              formatY={(v) => `$${(v / 1000).toFixed(0)}k`}
+              series={[
+                { key: 'value', label: symbol, color: 'var(--accent-brand)', strokeWidth: 2.2, fillArea: true, fillOpacity: 0.22 },
+                { key: 'benchmark_value', label: data.benchmark, color: 'var(--accent-positive)', strokeWidth: 1.75, dashArray: '4 4' },
+              ]}
+              renderTooltip={(pt: any) => (
+                <div className="space-y-1">
+                  <div className="font-semibold font-mono text-content-primary border-b border-border-subtle pb-1 mb-1">{pt.year} Benchmark Comparison</div>
+                  <div className="text-brand font-mono font-semibold flex justify-between gap-4">
+                    <span>{symbol}:</span>
+                    <span>${pt.value?.toLocaleString()} {pt.portfolio_return_pct !== undefined ? `(${pt.portfolio_return_pct >= 0 ? '+' : ''}${pt.portfolio_return_pct}%)` : ''}</span>
+                  </div>
+                  <div className="text-positive font-mono font-semibold flex justify-between gap-4">
+                    <span>{data.benchmark}:</span>
+                    <span>${pt.benchmark_value?.toLocaleString()} {pt.benchmark_return_pct !== undefined ? `(${pt.benchmark_return_pct >= 0 ? '+' : ''}${pt.benchmark_return_pct}%)` : ''}</span>
+                  </div>
+                </div>
+              )}
+              ariaLabel="Cumulative equity comparison chart"
+            />
           </div>
         ) : (
           <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={data.underwater_curve} margin={{ top: 10, right: 15, bottom: 5, left: -5 }}>
-                <defs>
-                  <linearGradient id="drawdownGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="var(--accent-negative)" stopOpacity={0.25} />
-                    <stop offset="95%" stopColor="var(--accent-negative)" stopOpacity={0.0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-subtle)" />
-                <XAxis dataKey="year" tick={{ fontSize: 12, fill: 'var(--text-muted)' }} />
-                <YAxis unit="%" tick={{ fontSize: 12, fill: 'var(--text-muted)' }} domain={['dataMin - 2', 0]} />
-                <RechartsTooltip
-                  content={({ active, payload }) => {
-                    if (active && payload && payload.length) {
-                      const pt = payload[0].payload as UnderwaterPoint;
-                      return (
-                        <div className="prism-modal-content p-3 text-xs font-mono space-y-1">
-                          <div className="font-semibold text-content-primary mb-1">{pt.year} Status</div>
-                          <div className="text-negative font-semibold">Drawdown: {pt.drawdown_pct}%</div>
-                          <div className="text-content-muted">Value: ${pt.portfolio_value.toLocaleString()}</div>
-                          <div className="text-content-muted">Peak: ${pt.peak_value.toLocaleString()}</div>
-                        </div>
-                      );
-                    }
-                    return null;
-                  }}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="drawdown_pct"
-                  stroke="var(--accent-negative)"
-                  strokeWidth={2}
-                  fillOpacity={1}
-                  fill="url(#drawdownGradient)"
-                />
-              </AreaChart>
-            </ResponsiveContainer>
+            <PrismSvgChart
+              data={data.underwater_curve}
+              xKey="year"
+              height={224}
+              yMaxFixed={0}
+              formatY={(v) => `${v.toFixed(0)}%`}
+              series={[
+                { key: 'drawdown_pct', label: 'Drawdown', color: 'var(--accent-negative)', strokeWidth: 2, fillArea: true, fillOpacity: 0.25 },
+              ]}
+              renderTooltip={(pt: any) => (
+                <div className="font-mono space-y-1">
+                  <div className="font-semibold text-content-primary mb-1">{pt.year} Status</div>
+                  <div className="text-negative font-semibold">Drawdown: {pt.drawdown_pct}%</div>
+                  <div className="text-content-muted">Value: ${pt.portfolio_value?.toLocaleString()}</div>
+                  <div className="text-content-muted">Peak: ${pt.peak_value?.toLocaleString()}</div>
+                </div>
+              )}
+              ariaLabel="Underwater drawdown curve"
+            />
           </div>
         )}
       </div>

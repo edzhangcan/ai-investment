@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { RefreshCw, Activity, ShieldAlert, TrendingUp, BookOpen } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { fetchMacroQuantRegimeApi } from '../api/client';
@@ -27,20 +27,27 @@ export const MacroDashboard: React.FC = () => {
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showGlossary, setShowGlossary] = useState<boolean>(false);
+  const abortRef = useRef<AbortController | null>(null);
 
   const loadQuantRegime = useCallback(
     async (forceRefresh = false) => {
+      abortRef.current?.abort();
+      const ctrl = new AbortController();
+      abortRef.current = ctrl;
       if (forceRefresh) setRefreshing(true);
       else if (!regime) setLoading(true);
       setErrorMsg(null);
       try {
-        const res = await fetchMacroQuantRegimeApi(true, forceRefresh, language);
-        setRegime(res);
+        const res = await fetchMacroQuantRegimeApi(true, forceRefresh, language, ctrl.signal);
+        if (abortRef.current === ctrl) setRegime(res);
       } catch (err: unknown) {
+        if (err instanceof Error && err.name === 'AbortError') return;
         setErrorMsg(err instanceof Error ? err.message : 'Failed to load macro regime');
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (abortRef.current === ctrl) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
     [language]
@@ -48,6 +55,9 @@ export const MacroDashboard: React.FC = () => {
 
   useEffect(() => {
     loadQuantRegime(false);
+    return () => {
+      abortRef.current?.abort();
+    };
   }, [loadQuantRegime]);
 
   if (loading && !regime) {

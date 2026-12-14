@@ -3,7 +3,6 @@ import { useLanguage } from '../context/LanguageContext';
 import { StockData, PricingData, DebateData } from '../types';
 import { 
   X, 
-  Share2, 
   Copy, 
   Check, 
   Download, 

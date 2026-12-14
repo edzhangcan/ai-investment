@@ -1,5 +1,10 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { LanguageMode, Translations, TRANSLATIONS } from '../i18n/translations';
+import {
+  LanguageMode,
+  Translations,
+  getCachedTranslations,
+  loadTranslations,
+} from '../i18n/translations';
 
 interface LanguageContextType {
   language: LanguageMode;
@@ -19,18 +24,37 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
     return 'en';
   });
+  const [t, setT] = useState<Translations>(() => getCachedTranslations(language));
 
   useEffect(() => {
+    let active = true;
+    const isCjk = language === 'zh' || language === 'hybrid';
     document.documentElement.dataset.lang = language;
-    document.documentElement.lang = language === 'zh' || language === 'hybrid' ? 'zh-CN' : 'en';
+    document.documentElement.lang = isCjk ? 'zh-CN' : 'en';
+
+    if (isCjk && !document.getElementById('prism-cjk-fonts')) {
+      const link = document.createElement('link');
+      link.id = 'prism-cjk-fonts';
+      link.rel = 'stylesheet';
+      link.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500&family=Noto+Serif+SC:wght@400;500;600;700&display=swap';
+      document.head.appendChild(link);
+    }
+
+    loadTranslations(language)
+      .then((loaded) => {
+        if (active) setT(loaded);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
   }, [language]);
 
   const setLanguage = (mode: LanguageMode) => {
     setLanguageState(mode);
     localStorage.setItem(LOCAL_STORAGE_KEY, mode);
   };
-
-  const t = TRANSLATIONS[language];
 
   return (
     <LanguageContext.Provider value={{ language, setLanguage, t }}>

@@ -1,0 +1,399 @@
+import React from 'react';
+import { BookOpen, Clock, RefreshCw } from 'lucide-react';
+import { BilingualHoverCard } from '../BilingualHoverCard';
+import { QuantStrategySwitcher, getQuantProfileTickers } from '../QuantStrategySwitcher';
+import { TooBusyTrackSelector } from './TooBusyBeginnerSections';
+import {
+  QuantStrategyProfile,
+  TooBusyProfitLockMode,
+  TooBusyRegimeResponse,
+  TooBusyStrategyMode,
+  TooBusyVolThrottleMode,
+} from '../../types';
+
+export interface TooBusyHeaderAndControlsProps {
+  regimeData: TooBusyRegimeResponse;
+  activeStrategy: QuantStrategyProfile;
+  onSelectStrategy: (s: QuantStrategyProfile) => void;
+  strategyMode: TooBusyStrategyMode;
+  onSelectMode: (m: TooBusyStrategyMode) => void;
+  volThrottleMode: TooBusyVolThrottleMode;
+  setVolThrottleMode: (v: TooBusyVolThrottleMode) => void;
+  profitLockMode: TooBusyProfitLockMode;
+  setProfitLockMode: (v: TooBusyProfitLockMode) => void;
+  eventGuardrailEnabled: boolean;
+  setEventGuardrailEnabled: React.Dispatch<React.SetStateAction<boolean>>;
+  market: 'US' | 'CA';
+  setMarket: (m: 'US' | 'CA') => void;
+  plainTalkOn: boolean;
+  setPlainTalkOn: React.Dispatch<React.SetStateAction<boolean>>;
+  refreshingLive: boolean;
+  onRefreshLive: () => void;
+  isZh: boolean;
+}
+
+export const TooBusyHeaderAndControls: React.FC<TooBusyHeaderAndControlsProps> = ({
+  regimeData,
+  activeStrategy,
+  onSelectStrategy: handleSelectQuantStrategy,
+  strategyMode,
+  onSelectMode: setStrategyMode,
+  volThrottleMode,
+  setVolThrottleMode,
+  profitLockMode,
+  setProfitLockMode,
+  eventGuardrailEnabled,
+  setEventGuardrailEnabled,
+  market,
+  setMarket,
+  plainTalkOn,
+  setPlainTalkOn,
+  refreshingLive,
+  onRefreshLive,
+  isZh,
+}) => {
+  const { vehicles, data_freshness, beginner_decision_guide } = regimeData;
+  const loadAll = (_force?: boolean) => onRefreshLive();
+  return (
+      <div className="prism-card p-6">
+        <div className="prism-section-head space-y-4">
+          {/* Top Masthead Strip: Row 1 (Identity, Live Sync & Market Switch) + Row 2 (Quant Risk Guardrails) */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <span className="prism-badge-brand text-xs flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5" />
+                <span>{isZh ? '尾盘看板 · 每日10分钟助手' : 'EOD Kanban · 10-Min EOD Assistant'}</span>
+              </span>
+
+              {data_freshness && (
+                <span
+                  className={`text-xs flex items-center gap-1.5 ${
+                    data_freshness.is_live_intraday ? 'prism-badge-positive' : 'prism-badge-warning'
+                  }`}
+                >
+                  <span aria-hidden="true">●</span>
+                  <span>
+                    {data_freshness.is_live_intraday ? (isZh ? '实时行情已同步' : 'LIVE YAHOO ^NDX') : (isZh ? '离线模拟基准' : 'OFFLINE FALLBACK')} · {data_freshness.last_updated_est}
+                  </span>
+                </span>
+              )}
+
+              <button
+                type="button"
+                onClick={() => loadAll(true)}
+                disabled={refreshingLive}
+                className="px-2.5 py-1 rounded bg-surface-subtle hover:bg-surface-hover border border-border-subtle text-xs font-medium text-content-primary flex items-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <RefreshCw className={`w-3 h-3 text-brand ${refreshingLive ? 'animate-spin' : ''}`} />
+                <span>{refreshingLive ? (isZh ? '刷新中...' : 'Refreshing...') : (isZh ? '立即刷新实时行情' : 'Refresh Live Prices')}</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
+              <button
+                type="button"
+                onClick={() => setPlainTalkOn((prev) => !prev)}
+                className={`px-3 py-1.5 rounded-[4px] text-xs font-medium border flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  plainTalkOn
+                    ? 'bg-positive text-white border-positive'
+                    : 'bg-surface-subtle text-content-secondary border-border-subtle hover:text-content-primary'
+                }`}
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                <span>
+                  {isZh
+                    ? `新手大白话+生活比喻: ${plainTalkOn ? '已开启' : '已关闭'}`
+                    : `Beginner Plain-Talk Guide: ${plainTalkOn ? 'ON' : 'OFF'}`}
+                </span>
+              </button>
+
+              <div className="flex flex-wrap items-center bg-surface-subtle p-1 rounded-[4px] border border-border-subtle text-xs font-mono max-w-full">
+                {(['US', 'CA'] as const).map((mkt) => (
+                  <button
+                    key={mkt}
+                    type="button"
+                    onClick={() => setMarket(mkt)}
+                    className={`px-2.5 py-1 rounded-[4px] font-medium cursor-pointer transition-colors ${
+                      market === mkt ? 'bg-brand text-white' : 'text-content-secondary hover:text-content-primary'
+                    }`}
+                  >
+                    {(() => { const tk = getQuantProfileTickers(activeStrategy, mkt); return `${mkt} (${tk.longEtf} / ${tk.goldEtf} / ${tk.cashEtf})`; })()}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <QuantStrategySwitcher
+            activeStrategy={activeStrategy}
+            onChangeStrategy={handleSelectQuantStrategy}
+            market={market}
+            isZh={isZh}
+          />
+
+          {/* Row 2: Dedicated Quant Risk & Execution Guardrails Control Bar (1px hairline subdivided) */}
+          <div className="pt-3 border-t border-border-subtle flex flex-wrap items-center gap-2.5 min-w-0 max-w-full">
+            <button
+              type="button"
+              onClick={() => setEventGuardrailEnabled((prev) => !prev)}
+              className={`px-2.5 py-1.5 rounded-[4px] text-xs font-medium border flex items-center gap-1.5 cursor-pointer transition-colors ${
+                eventGuardrailEnabled
+                  ? 'bg-brand-bg/50 text-brand-text border-brand-border'
+                  : 'bg-surface-subtle text-content-secondary border-border-subtle hover:text-content-primary'
+              }`}
+            >
+              <BilingualHoverCard termKey="Macro_Binary_Event_Guard">
+                <span className="cursor-help">
+                  {isZh
+                    ? `宏观事件护盾: ${eventGuardrailEnabled ? '开' : '关'}`
+                    : `Event Guard: ${eventGuardrailEnabled ? 'ON' : 'OFF'}`}
+                </span>
+              </BilingualHoverCard>
+            </button>
+
+            <div className="flex flex-wrap items-center gap-1.5 bg-surface-subtle p-1 rounded-[4px] border border-border-subtle text-xs font-mono max-w-full">
+              <BilingualHoverCard termKey="Vol_Regime_Throttle">
+                <span className="px-1.5 text-content-muted font-sans cursor-help">
+                  {isZh ? '高波限仓:' : 'Vol Throttle:'}
+                </span>
+              </BilingualHoverCard>
+              {([
+                { id: 'OFF' as const, label: 'OFF' },
+                { id: 'CAP_60' as const, label: '≤60%' },
+                { id: 'CAP_50' as const, label: '≤50%' },
+              ]).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setVolThrottleMode(opt.id)}
+                  className={`px-2.5 py-1 rounded-[4px] font-medium cursor-pointer transition-colors ${
+                    volThrottleMode === opt.id
+                      ? 'bg-brand text-white'
+                      : 'text-content-secondary hover:text-content-primary'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 bg-surface-subtle p-1 rounded-[4px] border border-border-subtle text-xs font-mono max-w-full">
+              <BilingualHoverCard termKey="Profit_Lock_T1_T2">
+                <span className="px-1.5 text-content-muted font-sans cursor-help">
+                  {isZh ? '分段锁利:' : 'Profit Lock:'}
+                </span>
+              </BilingualHoverCard>
+              {([
+                { id: 'OFF' as const, label: 'OFF' },
+                { id: 'BALANCED' as const, label: isZh ? '均衡' : 'Balanced' },
+                { id: 'CONSERVATIVE' as const, label: isZh ? '稳健' : 'Conserv.' },
+              ]).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setProfitLockMode(opt.id)}
+                  className={`px-2.5 py-1 rounded-[4px] font-medium cursor-pointer transition-colors ${
+                    profitLockMode === opt.id
+                      ? 'bg-brand text-white'
+                      : 'text-content-secondary hover:text-content-primary'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Full-Width Daily 15:50 EST Index Navigator Headline, Signal Basis & Live NQ=F Strip */}
+          <div className="w-full space-y-2.5">
+            <h2 className="text-xl md:text-2xl font-semibold text-content-primary flex flex-wrap items-center gap-2">
+              <BilingualHoverCard termKey="EOD_1550_Window">
+                <span>
+                  {isZh
+                    ? '每日 15:50 尾盘指数导航系统 (今日现价 → 明天持仓)'
+                    : 'Daily 15:50 EST Index Navigator (Today Live Check → Tomorrow Ride)'}
+                </span>
+              </BilingualHoverCard>
+            </h2>
+            <p className="text-xs md:text-sm text-content-secondary leading-relaxed">
+              {isZh ? data_freshness?.signal_basis_zh : data_freshness?.signal_basis_en}
+            </p>
+            {regimeData.event_guardrail && (regimeData.event_guardrail.is_triggered || regimeData.event_guardrail.status === 'EVENT_WATCH_ADVISORY') && (
+              <div
+                className={`w-full px-3.5 py-2.5 rounded-[4px] border text-xs flex flex-col gap-1.5 ${
+                  regimeData.event_guardrail.is_triggered
+                    ? 'border-brand-border bg-brand-bg/40 text-content-primary'
+                    : 'border-warning-border bg-warning-bg/35 text-content-primary'
+                }`}
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <BilingualHoverCard termKey="Macro_Binary_Event_Guard">
+                    <span className={`${regimeData.event_guardrail.is_triggered ? 'prism-badge-brand' : 'prism-badge-warning'} font-mono cursor-help`}>
+                      {regimeData.event_guardrail.is_triggered
+                        ? (isZh ? '明日一级重磅数据 · 过夜限仓生效' : 'BINARY MACRO EVENT TOMORROW · OVERNIGHT CAP')
+                        : (isZh ? '明日一级宏观数据观察' : 'MACRO EVENT WATCH')}
+                    </span>
+                  </BilingualHoverCard>
+                  <span className="font-mono font-semibold text-brand-text">
+                    {regimeData.event_guardrail.events.map((ev) => `${ev.title} (${ev.time_et || '08:30'} ET${ev.forecast ? ` · Fcst ${ev.forecast}` : ''})`).join(' · ')}
+                  </span>
+                  <span className="prism-badge-neutral font-mono">
+                    {isZh ? '双窗口指令: 15:50 轻仓 → 09:45 ET 数据后重估' : 'Two-Window: 15:50 ET Cap → Re-eval 09:45 ET Post-Print'}
+                  </span>
+                </div>
+                <p className="leading-relaxed font-editorial">
+                  {isZh ? regimeData.event_guardrail.note_zh : regimeData.event_guardrail.note_en}
+                </p>
+              </div>
+            )}
+            {regimeData.risk_hardening?.is_triggered && (
+              <div className="w-full px-3.5 py-2.5 rounded-[4px] border border-brand-border bg-surface-subtle text-xs flex flex-wrap items-center gap-2 text-content-primary">
+                <BilingualHoverCard termKey="Inverse_Vol_Cap_50D">
+                  <span className="prism-badge-warning font-mono cursor-help">
+                    {regimeData.risk_hardening.vxn_stress_cap_triggered
+                      ? (isZh ? '50日线下极端隐含波动率硬封顶' : 'EXTREME IV STRESS CAP (<=20%)')
+                      : regimeData.risk_hardening.buffer_250d_triggered && regimeData.risk_hardening.rvol_cap_triggered
+                      ? (isZh ? '250日确认缓冲 + 高波降仓' : '250D CONFIRM BUFFER + RVol_10 INVERSE-VOL CAP')
+                      : regimeData.risk_hardening.buffer_250d_triggered
+                      ? (isZh ? '250日突破两日确认缓冲' : '250D CONFIRM BUFFER')
+                      : (isZh ? '50日线下实际波动率限仓' : 'RVol_10 INVERSE-VOL CAP')}
+                  </span>
+                </BilingualHoverCard>
+                <span className="font-mono font-semibold text-content-primary">
+                  {regimeData.risk_hardening.pre_hardening_long_pct}% → {regimeData.risk_hardening.post_hardening_long_pct}%
+                </span>
+                <span>{isZh ? regimeData.risk_hardening.note_zh : regimeData.risk_hardening.note_en}</span>
+              </div>
+            )}
+            {regimeData.event_guardrail && (regimeData.event_guardrail.calendar_verified === false || regimeData.event_guardrail.status === 'UNVERIFIED_CALENDAR') && !regimeData.event_guardrail.is_triggered && (
+              <div className="w-full px-3.5 py-2.5 rounded-[4px] border border-warning-border bg-warning-bg/35 text-xs flex flex-wrap items-center gap-2 text-content-primary">
+                <span className="prism-badge-warning font-mono">
+                  {isZh ? '日历源未校验 · 静态兜底开启' : 'UNVERIFIED CALENDAR · STATIC FALLBACK'}
+                </span>
+                <span>{isZh ? regimeData.event_guardrail.note_zh : regimeData.event_guardrail.note_en}</span>
+              </div>
+            )}
+            {regimeData.vol_throttle?.is_triggered && (
+              <div className="w-full px-3.5 py-2.5 rounded-[4px] border border-brand-border bg-brand-bg/40 text-xs flex flex-wrap items-center gap-2 text-content-primary">
+                <span className="prism-badge-brand font-mono">
+                  {isZh ? '高波限仓已触发' : 'VOL THROTTLE ACTIVE'}
+                </span>
+                <span className="font-mono font-semibold text-brand-text">
+                  ^VXN {regimeData.vol_throttle.vxn_level?.toFixed(1) ?? '—'} · ^VIX {regimeData.vol_throttle.vix_level?.toFixed(1) ?? '—'} ·{' '}
+                  {regimeData.vol_throttle.pre_throttle_long_pct}% → {regimeData.vol_throttle.post_throttle_long_pct}%
+                </span>
+                <span>{isZh ? regimeData.vol_throttle.note_zh : regimeData.vol_throttle.note_en}</span>
+              </div>
+            )}
+            {regimeData.vol_throttle?.mode === 'OFF' &&
+              ((regimeData.features.vxn_level ?? 0) >= 28 || (regimeData.features.vix_level ?? 0) >= 23) && (
+                <div className="w-full px-3.5 py-2.5 rounded-[4px] border border-warning-border bg-warning-bg text-xs flex flex-wrap items-center justify-between gap-2 text-content-primary">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="prism-badge-warning font-mono">
+                      {isZh ? '高波动预警 · 限仓未开启' : 'HIGH VOL STRESS · THROTTLE OFF'}
+                    </span>
+                    <span className="font-mono font-semibold text-brand-text">
+                      ^VXN {regimeData.features.vxn_level?.toFixed(1) ?? '—'} · ^VIX {regimeData.features.vix_level?.toFixed(1) ?? '—'}
+                    </span>
+                    <span>
+                      {isZh
+                        ? `当前隐含波动率处于高压区 (^VXN≥28 或 ^VIX≥23)，开启高波限仓后腾出资金将先配 ${vehicles.gold_etf || 'GLD'} 黄金趋势盾、余下泊入 ${vehicles.cash_etf}。`
+                        : `Implied vol in stress zone (^VXN≥28 or ^VIX≥23) — Vol Throttle caps ${vehicles.leverage}x equity & rotates freed cash via ${vehicles.gold_etf || 'GLD'} Gold + ${vehicles.cash_etf}.`}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 font-mono shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setVolThrottleMode('CAP_60')}
+                      className="px-2.5 py-1 rounded-[4px] border border-border-ink bg-surface hover:bg-surface-hover text-content-primary font-medium cursor-pointer transition-colors"
+                    >
+                      {isZh ? '开启 ≤60%' : 'Enable ≤60%'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVolThrottleMode('CAP_50')}
+                      className="px-2.5 py-1 rounded-[4px] bg-brand text-white font-medium cursor-pointer transition-opacity hover:opacity-90"
+                    >
+                      {isZh ? '开启 ≤50%' : 'Enable ≤50%'}
+                    </button>
+                  </div>
+                </div>
+              )}
+            {regimeData.profit_lock && regimeData.profit_lock.mode !== 'OFF' && (
+              <div className={`w-full px-3.5 py-2.5 rounded-[4px] border text-xs flex flex-wrap items-center gap-2 text-content-primary ${
+                regimeData.profit_lock.is_triggered
+                  ? 'border-positive-border bg-positive-bg/35'
+                  : 'border-border-subtle bg-surface-subtle'
+              }`}>
+                <BilingualHoverCard termKey="Profit_Lock_T1_T2">
+                  <span className={`${regimeData.profit_lock.is_triggered ? 'prism-badge-positive' : 'prism-badge-neutral'} font-mono cursor-help`}>
+                    {regimeData.profit_lock.stage}
+                  </span>
+                </BilingualHoverCard>
+                {regimeData.profit_lock.is_triggered && (
+                  <span className="font-mono font-semibold">
+                    {regimeData.profit_lock.pre_lock_long_pct}% → {regimeData.profit_lock.post_lock_long_pct}%
+                  </span>
+                )}
+                <span>{isZh ? regimeData.profit_lock.note_zh : regimeData.profit_lock.note_en}</span>
+              </div>
+            )}
+            {regimeData.mental_reset?.is_triggered && (
+              <div className="w-full px-3.5 py-2.5 rounded-[4px] border border-brand-border bg-brand-bg/40 text-xs flex flex-wrap items-center gap-2 text-content-primary">
+                <span className="prism-badge-brand font-mono">
+                  {isZh ? '大跌后情绪冷却提示' : 'POST-LOSS MENTAL RESET'}
+                </span>
+                <span>{isZh ? regimeData.mental_reset.note_zh : regimeData.mental_reset.note_en}</span>
+              </div>
+            )}
+            {regimeData.after_hours_futures &&
+              (regimeData.execution_clock?.window_state === 'MARKET_CLOSED' ||
+                Math.abs(regimeData.after_hours_futures.futures_change_pct) >= 0.25) && (() => {
+                const ah = regimeData.after_hours_futures;
+                const pCode = ah.posture_code || 'NEUTRAL_NOISE';
+                const boxCls =
+                  pCode === 'RAIL_THREAT_DEFENSE_WATCH'
+                    ? 'bg-brand-bg/40 border-brand-border text-content-primary'
+                    : pCode === 'SOFT_PULLBACK_RAILS_INTACT'
+                    ? 'bg-warning-bg/35 border-warning-border text-content-primary'
+                    : pCode === 'BULLISH_BREAKOUT_WATCH' || pCode === 'BULLISH_DRIFT'
+                    ? 'bg-positive-bg/40 border-positive-border text-content-primary'
+                    : 'bg-surface-subtle border-border-subtle text-content-secondary';
+                const badgeCls =
+                  pCode === 'RAIL_THREAT_DEFENSE_WATCH'
+                    ? 'prism-badge-negative'
+                    : pCode === 'SOFT_PULLBACK_RAILS_INTACT'
+                    ? 'prism-badge-warning'
+                    : pCode === 'BULLISH_BREAKOUT_WATCH' || pCode === 'BULLISH_DRIFT'
+                    ? 'prism-badge-positive'
+                    : 'prism-badge-neutral';
+                return (
+                  <div className={`w-full px-3.5 py-2.5 rounded-[4px] border text-xs flex flex-wrap items-center gap-2 ${boxCls}`}>
+                    <BilingualHoverCard termKey="NQ_Futures">
+                      <span className="prism-badge-brand text-xs font-mono cursor-help">
+                        {isZh ? '盘后/夜盘实时监控' : 'AFTER-HOURS LIVE'}
+                      </span>
+                    </BilingualHoverCard>
+                    {(ah.posture_badge_zh || ah.posture_badge_en) && (
+                      <span className={`${badgeCls} font-mono`}>
+                        {isZh ? ah.posture_badge_zh : ah.posture_badge_en}
+                      </span>
+                    )}
+                    <span className="leading-relaxed">
+                      {isZh ? ah.warning_zh : ah.warning_en}
+                    </span>
+                  </div>
+                );
+              })()}
+          </div>
+        </div>
+
+        <TooBusyTrackSelector
+          strategyMode={strategyMode}
+          onSelectMode={setStrategyMode}
+          guide={beginner_decision_guide}
+          isZh={isZh}
+        />
+      </div>
+  );
+};

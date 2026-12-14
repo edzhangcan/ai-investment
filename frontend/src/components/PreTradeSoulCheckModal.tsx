@@ -6,7 +6,6 @@ import {
   Compass,
   AlertTriangle,
   CheckCircle2,
-  HelpCircle,
   ShieldAlert,
   Flame,
   Snowflake,
@@ -27,7 +26,7 @@ export const PreTradeSoulCheckModal: React.FC<PreTradeSoulCheckModalProps> = ({
   isOpen,
   onClose,
   symbol,
-  currentPrice,
+  currentPrice: _currentPrice,
   initialTrendTemp = 'FLAT',
   onConfirmTrade,
 }) => {
