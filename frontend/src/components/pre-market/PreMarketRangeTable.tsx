@@ -144,7 +144,9 @@ export const PreMarketRangeTable: React.FC<PreMarketRangeTableProps> = ({
                     ? isZh ? '2x 棱镜护盾' : '2x SHIELD'
                     : eodRegimeHint?.strategy_profile === 'CORE_1X_DEFENSIVE'
                       ? isZh ? '1x 核心基石' : '1x CORE'
-                      : isZh ? '3x 核心杠杆' : '3x GROWTH'}
+                      : eodRegimeHint?.strategy_profile === 'MULTI_ASSET_1X_CONSERVATIVE'
+                        ? isZh ? '1x 多资产动量' : '1x MULTI'
+                        : isZh ? '3x 核心杠杆' : '3x GROWTH'}
                 </span>
               )}
               {item.days_to_earnings !== null && item.days_to_earnings >= 0 && item.days_to_earnings <= 14 && (

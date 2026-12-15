@@ -81,6 +81,8 @@ def _score_sub_strategies(
     vol_throttle_mode: str = "OFF",
     event_guardrail_enabled: bool = True,
     vol_scale_target: Optional[float] = None,
+    block_s3_breakdown: bool = False,
+    s4_panic_cap_pct: Optional[float] = None,
 ) -> Dict[str, Any]:
     """
     Single source of truth for S1-S7 sub-strategy scoring and 10%-step weight quantization.
@@ -105,6 +107,14 @@ def _score_sub_strategies(
     rvol_10_pct = float(features.get("rvol_10_pct", 99.0))
 
     is_golden_cross = bool(sma_50 > sma_250)
+    sma_50_slope = float(features.get("sma_50_slope_5d_pct") or 0.0)
+    trend_cross_state = features.get("trend_cross_state") or (
+        "LATE_BULL_BREAKDOWN"
+        if (is_golden_cross and c <= sma_250 and (sma_20 <= sma_250 or sma_50_slope < 0.0))
+        else ("GOLDEN_INTACT" if (is_golden_cross and c > sma_250) else ("GOLDEN_SHAKEOUT" if is_golden_cross else "DEATH_CROSS"))
+    )
+    is_late_bull_breakdown = bool(trend_cross_state == "LATE_BULL_BREAKDOWN")
+    s3_breakdown_blocked = False
 
     # S1: Core trend-following floor (+70% in clean bull, +30% in controlled pullback or early recovery)
     s1_weight = 0.0
@@ -121,15 +131,20 @@ def _score_sub_strategies(
     else:
         s2_weight, s2_state = 0.0, "STANDBY"
 
-    # S3: Bull-Market Pullback (+30% above 250D) & Golden-Cross 250D Shakeout Rebound (+40% when 50D > 250D, dROC_5 > 0, and RSI_10 < 45 or Ext_50 <= -6% with RSI_10 < 48)
+    # S3: Bull-Market Pullback (+30% above 250D) & Golden-Cross 250D Shakeout Rebound (+40%),
+    # blocked during lagging LATE_BULL_BREAKDOWN when profile enforces block_s3_breakdown.
     if c > sma_250 and c <= sma_50 and (rsi_10 < 40.0 or roc_5 <= -3.5):
         s3_weight, s3_state = 30.0, "ACTIVE"
     elif is_golden_cross and c <= sma_250 and (rsi_10 < 45.0 or (ext_50 <= -6.0 and rsi_10 < 48.0)) and d_roc_5 > 0.0:
-        s3_weight, s3_state = 40.0, "ACTIVE"
+        if block_s3_breakdown and is_late_bull_breakdown:
+            s3_weight, s3_state = 0.0, "STANDBY"
+            s3_breakdown_blocked = True
+        else:
+            s3_weight, s3_state = 40.0, "ACTIVE"
     else:
         s3_weight, s3_state = 0.0, "STANDBY"
 
-    # S4: Right-side 20D reclaim (+30%), extreme panic capitulation V-bounce (+50%),
+    # S4: Right-side 20D reclaim (+30%), extreme panic capitulation V-bounce (<=50%, capped by profile),
     # or Golden-Cross Vol-Gated Rebound Bridge (+30% EMA_10 continuation / +40% 20D reclaim when RVol_10 <= 52%)
     is_panic_flush = bool(
         rsi_5 < 18.0 or (rsi_10 < 24.5 and roc_5 <= -7.0 and z_bb_20 <= -2.2)
@@ -141,7 +156,9 @@ def _score_sub_strategies(
     if c > sma_250 and c <= sma_50 and c > sma_20 and roc_5 >= 1.0:
         s4_weight, s4_state = 30.0, "ACTIVE"
     elif c <= sma_250 and c <= sma_50 and is_panic_flush:
-        s4_weight, s4_state = 50.0, "ACTIVE"
+        cap_s4 = float(s4_panic_cap_pct) if s4_panic_cap_pct is not None else 50.0
+        s4_weight = min(50.0, max(0.0, round(cap_s4 / 10.0) * 10.0))
+        s4_state = "ACTIVE" if s4_weight > 0.0 else "STANDBY"
     elif is_golden_cross and c <= sma_250 and c <= sma_50 and s3_weight == 0.0:
         meets_20d_bridge = bool(c > sma_20 and roc_5 > 0.0 and d_roc_5 > 0.0)
         meets_ema10_bridge = bool(c > ema_10 and roc_5 >= 2.0 and d_roc_5 > 0.0 and rsi_10 < 58.0)
@@ -301,7 +318,7 @@ def _score_sub_strategies(
     return {
         "s1_state": s1_state, "s1_weight": s1_weight,
         "s2_state": s2_state, "s2_weight": s2_weight,
-        "s3_state": s3_state, "s3_weight": s3_weight,
+        "s3_state": s3_state, "s3_weight": s3_weight, "s3_breakdown_blocked": s3_breakdown_blocked,
         "s4_state": s4_state, "s4_weight": s4_weight,
         "s4_bridge_tier": s4_bridge_tier, "s4_vol_blocked": s4_vol_blocked,
         "s5_state": s5_state, "s5_cap_pct": s5_cap_pct, "s5_effect": s5_effect,
@@ -375,6 +392,7 @@ def evaluate_from_features(
     strategy_profile: Optional[str] = None,
     gold_trend_state: Optional[Dict[str, Any]] = None,
     vol_scale_target: Optional[float] = None,
+    multi_asset_state: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Evaluates S1-S7 rules + risk hardening, macro guardrails, profit-lock & risk telemetry."""
     if "trend_cross_state" not in features:
@@ -391,12 +409,15 @@ def evaluate_from_features(
     vehicles = cls.get_vehicle_map(mode, market, strategy_profile=strategy_profile)
     mode = str(vehicles.get("effective_strategy_mode") or mode)
     eff_vol_scale = profile_cfg.get("vol_scale_target") if (vol_scale_target is None and profile_cfg is not None) else vol_scale_target
+    is_multi_asset = bool(profile_cfg and profile_cfg.get("is_multi_asset"))
     scores = cls._score_sub_strategies(
         features,
         mode,
         vol_throttle_mode=vol_mode,
         event_guardrail_enabled=event_guardrail_enabled,
         vol_scale_target=eff_vol_scale,
+        block_s3_breakdown=bool(profile_cfg.get("block_s3_breakdown", False)) if profile_cfg is not None else False,
+        s4_panic_cap_pct=profile_cfg.get("s4_panic_cap_pct") if profile_cfg is not None else None,
     )
     pl_st = profit_lock_state or {}
     eff_lev = float(pl_st.get("leverage") or vehicles.get("leverage", 3.0))
@@ -418,8 +439,43 @@ def evaluate_from_features(
         scores["target_cash_pct"] = max(0.0, round(100.0 - post_pl_long - scores["target_short_pct"], 1))
 
     target_gold_pct = 0.0
+    target_bond_pct = 0.0
+    target_secondary_pct = 0.0
+    target_primary_long_pct = float(scores["target_long_pct"])
     gold_sleeve: Optional[Dict[str, Any]] = None
-    if profile_cfg is not None:
+    multi_asset_info: Optional[Dict[str, Any]] = None
+    if is_multi_asset:
+        ma_res = multi_asset_state or cls.compute_multi_asset_allocation(
+            market=market,
+            use_live=False,
+            target_vol_pct=float(profile_cfg.get("vol_scale_target") or 16.0),
+        )
+        multi_asset_info = ma_res
+        alloc_by_sym = {row["symbol"]: float(row.get("weight_pct") or 0.0) for row in (ma_res.get("allocations") or [])}
+        target_primary_long_pct = round(alloc_by_sym.get("QQQ", 0.0), 1)
+        target_secondary_pct = round(alloc_by_sym.get("SPY", 0.0), 1)
+        target_gold_pct = round(float(ma_res.get("target_gold_pct") or 0.0), 1)
+        target_bond_pct = round(float(ma_res.get("target_bond_pct") or 0.0), 1)
+        scores["target_long_pct"] = round(float(ma_res.get("target_equity_pct") or 0.0), 1)
+        scores["target_short_pct"] = 0.0
+        scores["target_cash_pct"] = round(float(ma_res.get("target_cash_pct") or 0.0), 1)
+        gold_sym = str(vehicles.get("gold_etf") or "GLD")
+        g_row = next((r for r in (ma_res.get("allocations") or []) if r.get("symbol") == "GLD"), {})
+        gold_on = bool(g_row.get("eligible", False))
+        gold_sleeve = {
+            "symbol": gold_sym,
+            "reference_symbol": "GLD",
+            "trend_on": gold_on,
+            "target_gold_pct": target_gold_pct,
+            "idle_cap_pct": float(g_row.get("max_cap_pct") or 45.0),
+            "price": None,
+            "sma_20": None,
+            "sma_100": None,
+            "source": "MULTI_ASSET_DUAL_MOMENTUM",
+            "note_en": f"Cross-Asset Dual Momentum + Vol16 sleeve assigns {target_gold_pct:.0f}% to {gold_sym} and {target_bond_pct:.0f}% to {vehicles.get('bond_etf', 'TLT')}.",
+            "note_zh": f"跨资产双动量 + Vol16 策略当前配置 {target_gold_pct:.0f}% {gold_sym} 黄金与 {target_bond_pct:.0f}% {vehicles.get('bond_etf', 'TLT')} 长债。",
+        }
+    elif profile_cfg is not None:
         gold_cap = float(profile_cfg.get("gold_idle_cap_pct") or 0.0)
         g_state = gold_trend_state or cls.fetch_gold_trend_state(market=market, use_live=False)
         gold_on = bool(g_state.get("trend_on", True))
@@ -625,10 +681,14 @@ def evaluate_from_features(
         "regime_label_en": label_en,
         "regime_label_zh": label_zh,
         "target_long_pct": scores["target_long_pct"],
+        "target_primary_long_pct": target_primary_long_pct,
+        "target_secondary_pct": target_secondary_pct,
         "target_short_pct": scores["target_short_pct"],
         "target_gold_pct": target_gold_pct,
+        "target_bond_pct": target_bond_pct,
         "target_cash_pct": scores["target_cash_pct"],
         "gold_sleeve": gold_sleeve,
+        "multi_asset": multi_asset_info,
         "would_allocate_short_pct": scores["would_allocate_short_pct"],
         "risk_hardening": risk_hardening_info,
         "event_guardrail": event_guardrail_info,
@@ -1121,11 +1181,32 @@ def evaluate_live_regime(
         features.setdefault("calendar_source", "DETERMINISTIC_OFFLINE")
         features.setdefault("calendar_verified", True)
     profile_cfg = cls.resolve_strategy_profile(strategy_profile)
+    is_multi_asset = bool(profile_cfg and profile_cfg.get("is_multi_asset"))
     gold_trend_state = (
         cls.fetch_gold_trend_state(market=market, use_live=use_live, force_refresh=force_refresh)
-        if profile_cfg is not None
+        if (profile_cfg is not None and not is_multi_asset)
         else None
     )
+    multi_asset_state = None
+    if is_multi_asset:
+        v_raw = features.get("vix_level")
+        v3_px, v3_p = (
+            cls.fetch_live_price_with_provenance("^VIX3M", use_live=use_live, force_refresh=force_refresh)
+            if use_live
+            else (None, "OFFLINE_DETERMINISTIC")
+        )
+        vr_arg = (
+            float(v_raw) / float(v3_px)
+            if (use_live and v_raw and v3_px and float(v3_px) > 0 and v3_p != "FALLBACK_DEFAULT")
+            else (0.92 if not use_live else None)
+        )
+        multi_asset_state = cls.compute_multi_asset_allocation(
+            market=market,
+            use_live=use_live,
+            force_refresh=force_refresh,
+            target_vol_pct=float(profile_cfg.get("vol_scale_target") or 16.0),
+            vix_term_ratio=vr_arg,
+        )
     v_map = cls.get_vehicle_map(strategy_mode, market, strategy_profile=strategy_profile)
     eff_mode = str(v_map.get("effective_strategy_mode") or strategy_mode)
     pl_mode = cls._normalize_profit_lock_mode(profit_lock_mode)
@@ -1155,6 +1236,7 @@ def evaluate_live_regime(
         profit_lock_state=pl_state,
         strategy_profile=strategy_profile,
         gold_trend_state=gold_trend_state,
+        multi_asset_state=multi_asset_state,
     )
 
     v = res["vehicles"]
@@ -1170,6 +1252,12 @@ def evaluate_live_regime(
             if (gold_px and float(gold_px) > 0)
             else cls.fetch_live_price(v["gold_etf"], use_live=use_live, force_refresh=force_refresh)
         )
+    for extra_key in ("secondary_etf", "bond_etf"):
+        extra_sym = v.get(extra_key)
+        if extra_sym and extra_sym not in live_prices:
+            ep, ep_prov = cls.fetch_live_price_with_provenance(extra_sym, use_live=use_live, force_refresh=force_refresh)
+            live_prices[extra_sym] = ep
+            price_provenance[extra_sym] = ep_prov
     res["live_etf_prices"] = live_prices
     res["price_provenance"] = price_provenance
     signal_status = (
@@ -1180,8 +1268,11 @@ def evaluate_live_regime(
     rebalance_locked = bool(fail_closed_outage)
     if fail_closed_outage:
         res["target_long_pct"] = 0.0
+        res["target_primary_long_pct"] = 0.0
+        res["target_secondary_pct"] = 0.0
         res["target_short_pct"] = 0.0
         res["target_gold_pct"] = 0.0
+        res["target_bond_pct"] = 0.0
         res["target_cash_pct"] = 100.0
     res["signal_status"] = signal_status
     res["rebalance_locked"] = rebalance_locked
@@ -1283,9 +1374,10 @@ def compute_cross_border_duet(
     us_l, us_s, us_c = float(us_dual["target_long_pct"]), float(us_dual["target_short_pct"]), float(us_dual["target_cash_pct"])
     ca_l, ca_c = float(ca_long["target_long_pct"]), float(ca_long["target_cash_pct"])
 
-    max_bull_lev = round(3.0 * usd_share + 2.0 * cad_share, 2)
+    ca_lev = float((ca_long.get("vehicles") or {}).get("leverage") or 3.0)
+    max_bull_lev = round(3.0 * usd_share + ca_lev * cad_share, 2)
     max_bear_lev = round(-3.0 * 0.8 * usd_share, 2)
-    today_net_lev = round(((us_l - us_s) / 100.0) * 3.0 * usd_share + ((ca_l / 100.0) * 2.0 * cad_share), 2)
+    today_net_lev = round(((us_l - us_s) / 100.0) * 3.0 * usd_share + ((ca_l / 100.0) * ca_lev * cad_share), 2)
 
     us_alloc = f"{int(us_l)}% TQQQ / {int(us_s)}% SQQQ / {int(us_c)}% SGOV" if us_s > 0 else f"{int(us_l)}% TQQQ / {int(us_c)}% SGOV"
     ca_alloc = f"{int(ca_l)}% TQQQ.TO / {int(ca_c)}% CASH.TO"

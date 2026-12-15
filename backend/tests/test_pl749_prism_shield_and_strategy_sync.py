@@ -153,9 +153,9 @@ def test_tc_749_02_continuous_vol18_scaling_and_panic_exemption():
     """TC-749-02: Continuous Vol18 throttle scales proportionally in high vol and exempts panic flushes."""
     high_vol = _bull_features(vxn_level=30.0, rvol_10_pct=22.0)
     res_hv = TooBusyEngine.evaluate_from_features(high_vol, strategy_profile="PRISM_SHIELD_2X", market="US")
-    # factor = 18 / 30 = 0.6 -> 60% QLD + 40% idle cash (all 40% in GLD since gold cap is 45%)
-    assert res_hv["target_long_pct"] == 60.0
-    assert res_hv["target_gold_pct"] == 40.0
+    # Option A Vol20: factor = 20 / 30 = 0.667 -> 70% QLD + 30% GLD (under 40% gold cap)
+    assert res_hv["target_long_pct"] == 70.0
+    assert res_hv["target_gold_pct"] == 30.0
     assert res_hv["target_cash_pct"] == 0.0
 
     calm = _bull_features(vxn_level=15.0, rvol_10_pct=12.0)
@@ -165,8 +165,8 @@ def test_tc_749_02_continuous_vol18_scaling_and_panic_exemption():
 
     panic = _bear_features(rsi_5=14.0, rsi_10=21.0, z_bb_20=-2.6, roc_5_pct=-9.0, vxn_level=40.0, rvol_10_pct=42.0)
     res_panic = TooBusyEngine.evaluate_from_features(panic, strategy_profile="PRISM_SHIELD_2X", market="US")
-    # Panic flush S4 (+50%) is exempt from Vol18 shrinkage
-    assert res_panic["target_long_pct"] == 50.0
+    # Option A caps S4 panic knife-catch in PRISM_SHIELD_2X at 30% (exempt from Vol20 scaling)
+    assert res_panic["target_long_pct"] == 30.0
 
 
 def test_tc_749_03_trend_gated_gold_sleeve_and_weight_invariant():
@@ -177,8 +177,8 @@ def test_tc_749_03_trend_gated_gold_sleeve_and_weight_invariant():
         bear, strategy_profile="PRISM_SHIELD_2X", market="CA", gold_trend_state=gold_on
     )
     assert res_on["target_long_pct"] == 0.0
-    assert res_on["target_gold_pct"] == 45.0
-    assert res_on["target_cash_pct"] == 55.0
+    assert res_on["target_gold_pct"] == 40.0
+    assert res_on["target_cash_pct"] == 60.0
     assert res_on["target_long_pct"] + res_on["target_short_pct"] + res_on["target_gold_pct"] + res_on["target_cash_pct"] == 100.0
 
     res_3x_on = TooBusyEngine.evaluate_from_features(
@@ -328,8 +328,13 @@ def test_tc_749_07_backtest_min_hold_safety_exit_and_cad_unhedged(client: TestCl
     assert payload["strategy_profile"] == "PRISM_SHIELD_2X"
     assert payload["cad_unhedged"] is True
     comp = payload["strategy_profile_comparison"]
-    assert len(comp) == 3
-    assert {r["strategy_profile"] for r in comp} == {"PRISM_SHIELD_2X", "TOO_BUSY_3X_GROWTH", "CORE_1X_DEFENSIVE"}
+    assert len(comp) == 4
+    assert {r["strategy_profile"] for r in comp} == {
+        "PRISM_SHIELD_2X",
+        "TOO_BUSY_3X_GROWTH",
+        "CORE_1X_DEFENSIVE",
+        "MULTI_ASSET_1X_CONSERVATIVE",
+    }
     assert sum(1 for r in comp if r["is_selected"]) == 1
 
 

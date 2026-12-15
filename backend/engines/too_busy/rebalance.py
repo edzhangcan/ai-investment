@@ -89,9 +89,16 @@ def compute_rebalance_ticket(
     event_guardrail_enabled: bool = True,
     profit_lock_mode: str = "OFF",
     avg_long_entry_price: Optional[float] = None,
+    peak_long_price: Optional[float] = None,
+    days_since_last_entry: Optional[int] = None,
+    min_hold_days: Optional[int] = None,
     strategy_profile: Optional[str] = None,
     current_gold_shares: int = 0,
     custom_gold_price: Optional[float] = None,
+    current_secondary_shares: int = 0,
+    custom_secondary_price: Optional[float] = None,
+    current_bond_shares: int = 0,
+    custom_bond_price: Optional[float] = None,
 ) -> Dict[str, Any]:
     """Calculates exact whole-share <$10K EOD orders with 10% hysteresis and SELL-before-BUY sequencing."""
     pl_mode = cls._normalize_profit_lock_mode(profit_lock_mode)
@@ -110,6 +117,9 @@ def compute_rebalance_ticket(
     v = regime["vehicles"]
     long_sym, short_sym, cash_sym = v["long_etf"], v["short_etf"], v["cash_etf"]
     gold_sym = v.get("gold_etf") or ("CGL.TO" if market.upper() == "CA" else "GLD")
+    sec_sym = v.get("secondary_etf") or ("XIC.TO" if market.upper() == "CA" else "SPY")
+    bond_sym = v.get("bond_etf") or ("ZTL.TO" if market.upper() == "CA" else "TLT")
+    is_multi_asset = bool(profile_cfg and profile_cfg.get("is_multi_asset"))
 
     p_long = float(custom_long_price) if (custom_long_price and custom_long_price > 0) else float(regime["live_etf_prices"][long_sym])
     p_short = float(custom_short_price) if (custom_short_price and custom_short_price > 0) else float(regime["live_etf_prices"][short_sym])
@@ -119,22 +129,38 @@ def compute_rebalance_ticket(
         if (custom_gold_price and custom_gold_price > 0)
         else float(regime["live_etf_prices"].get(gold_sym) or cls.DEFAULT_ETF_PRICES.get(gold_sym, 244.0))
     )
+    p_sec = (
+        float(custom_secondary_price)
+        if (custom_secondary_price and custom_secondary_price > 0)
+        else float(regime["live_etf_prices"].get(sec_sym) or cls.DEFAULT_ETF_PRICES.get(sec_sym, 540.0))
+    )
+    p_bond = (
+        float(custom_bond_price)
+        if (custom_bond_price and custom_bond_price > 0)
+        else float(regime["live_etf_prices"].get(bond_sym) or cls.DEFAULT_ETF_PRICES.get(bond_sym, 92.0))
+    )
 
     n_long, n_short, n_cash = max(0, int(current_long_shares)), max(0, int(current_short_shares)), max(0, int(current_cash_etf_shares))
     n_gold = max(0, int(current_gold_shares))
+    n_sec = max(0, int(current_secondary_shares))
+    n_bond = max(0, int(current_bond_shares))
     raw_cash = max(0.0, float(cash_balance))
 
     val_long = n_long * p_long
+    val_sec = n_sec * p_sec
     val_short = n_short * p_short if short_sym != cash_sym else 0.0
     val_gold = n_gold * p_gold
+    val_bond = n_bond * p_bond
     val_cash_etf = n_cash * p_cash
-    total_equity = round(raw_cash + val_long + val_short + val_gold + val_cash_etf, 2)
+    total_equity = round(raw_cash + val_long + val_sec + val_short + val_gold + val_bond + val_cash_etf, 2)
     has_capital = total_equity > 0.0
 
-    curr_long_pct = round((val_long / total_equity) * 100.0, 2) if has_capital else 0.0
+    curr_long_pct = round(((val_long + val_sec) / total_equity) * 100.0, 2) if has_capital else 0.0
+    curr_sec_pct = round((val_sec / total_equity) * 100.0, 2) if has_capital else 0.0
     curr_short_pct = round((val_short / total_equity) * 100.0, 2) if has_capital else 0.0
     curr_gold_pct = round((val_gold / total_equity) * 100.0, 2) if has_capital else 0.0
-    curr_cash_pct = max(0.0, round(100.0 - curr_long_pct - curr_short_pct - curr_gold_pct, 2)) if has_capital else 100.0
+    curr_bond_pct = round((val_bond / total_equity) * 100.0, 2) if has_capital else 0.0
+    curr_cash_pct = max(0.0, round(100.0 - curr_long_pct - curr_short_pct - curr_gold_pct - curr_bond_pct, 2)) if has_capital else 100.0
 
     target_long_pct = float(override_target_long_pct) if override_target_long_pct is not None else float(regime["target_long_pct"])
     target_short_pct = float(override_target_short_pct) if override_target_short_pct is not None else float(regime["target_short_pct"])
@@ -142,13 +168,16 @@ def compute_rebalance_ticket(
         target_short_pct = 0.0
     if pl_mode != "OFF" and avg_long_entry_price is not None and float(avg_long_entry_price) > 0.0 and n_long > 0 and override_target_long_pct is None:
         pre_pl = float((regime.get("profit_lock") or {}).get("pre_lock_long_pct") or regime["target_long_pct"])
-        user_gain_pct = ((p_long / float(avg_long_entry_price)) - 1.0) * 100.0
+        entry_px = float(avg_long_entry_price)
+        peak_px = max(entry_px, p_long, float(peak_long_price)) if (peak_long_price and float(peak_long_price) > 0) else max(entry_px, p_long)
+        user_gain_pct = ((p_long / entry_px) - 1.0) * 100.0
+        user_peak_gain_pct = ((peak_px / entry_px) - 1.0) * 100.0
         post_user_pl, updated_pl = cls._apply_profit_lock(
             pre_pl,
             profit_lock_mode=pl_mode,
             leverage=float(v.get("leverage", 3.0)),
             current_gain_pct=user_gain_pct,
-            peak_gain_pct=user_gain_pct,
+            peak_gain_pct=user_peak_gain_pct,
             anchor_source="USER_AVG_ENTRY",
             long_etf=long_sym,
             cash_etf=cash_sym,
@@ -156,36 +185,63 @@ def compute_rebalance_ticket(
         target_long_pct = post_user_pl
         regime["profit_lock"] = updated_pl
 
+    target_primary_long_pct = target_long_pct
+    target_sec_pct = 0.0
     target_gold_pct = 0.0
-    if profile_cfg is not None:
+    target_bond_pct = 0.0
+    if is_multi_asset and override_target_long_pct is None:
+        target_primary_long_pct = float(regime.get("target_primary_long_pct") or 0.0)
+        target_sec_pct = float(regime.get("target_secondary_pct") or 0.0)
+        target_gold_pct = float(regime.get("target_gold_pct") or 0.0)
+        target_bond_pct = float(regime.get("target_bond_pct") or 0.0)
+    elif profile_cfg is not None:
         g_sleeve = regime.get("gold_sleeve") or {}
         g_on = bool(g_sleeve.get("trend_on", True))
         g_cap = float(profile_cfg.get("gold_idle_cap_pct") or 0.0)
         idle_cash = max(0.0, 100.0 - target_long_pct - target_short_pct)
         target_gold_pct = round(min(idle_cash, g_cap) if (g_on and g_cap > 0.0) else 0.0, 2)
-    target_cash_pct = max(0.0, round(100.0 - target_long_pct - target_short_pct - target_gold_pct, 2))
+    target_cash_pct = max(0.0, round(100.0 - target_long_pct - target_short_pct - target_gold_pct - target_bond_pct, 2))
 
     hyst = max(0.0, min(30.0, float(hysteresis_pct)))
+    eff_min_hold = int(min_hold_days) if min_hold_days is not None else int((profile_cfg or {}).get("min_hold_days") or 0)
+    def_step = float((profile_cfg or {}).get("defensive_exit_step_pct") or 20.0)
     is_locked_outage = bool(regime.get("rebalance_locked"))
-    is_safety_zero_exit = bool(has_capital and target_long_pct == 0.0 and curr_long_pct > 0.0 and n_long > 0)
-    is_defensive_cut = bool(has_capital and (curr_long_pct - target_long_pct) >= 20.0 and n_long > 0)
+    has_long_holding = (n_long + n_sec) > 0
+    is_safety_zero_exit = bool(has_capital and target_long_pct == 0.0 and curr_long_pct > 0.0 and has_long_holding)
+    is_defensive_cut = bool(has_capital and (curr_long_pct - target_long_pct) >= def_step and has_long_holding)
     within_hyst_trigger = bool(
         abs(target_long_pct - curr_long_pct) >= hyst
+        or abs(target_sec_pct - curr_sec_pct) >= hyst
         or abs(target_short_pct - curr_short_pct) >= hyst
         or abs(target_gold_pct - curr_gold_pct) >= hyst
+        or abs(target_bond_pct - curr_bond_pct) >= hyst
     )
-    exit_override_applied = bool(has_capital and not is_locked_outage and (is_safety_zero_exit or is_defensive_cut) and not within_hyst_trigger)
+    # Asymmetric minimum hold period: defensive exits (0% or >=20% cut) execute immediately; entries/adds pause inside window
+    in_hold_window = bool(eff_min_hold > 0 and days_since_last_entry is not None and int(days_since_last_entry) < eff_min_hold)
+    is_defensive_action = bool(is_safety_zero_exit or is_defensive_cut)
+    entry_hold_blocked = bool(has_capital and not is_locked_outage and within_hyst_trigger and in_hold_window and not is_defensive_action and target_long_pct >= curr_long_pct)
+    exit_override_applied = bool(has_capital and not is_locked_outage and is_defensive_action and not within_hyst_trigger)
     rebalance_required = bool(
-        has_capital and not is_locked_outage and (within_hyst_trigger or is_safety_zero_exit or is_defensive_cut)
+        has_capital and not is_locked_outage and not entry_hold_blocked and (within_hyst_trigger or is_defensive_action)
     )
 
     if not has_capital or is_locked_outage or not rebalance_required:
-        target_long_shares, target_short_shares, target_gold_shares, target_cash_shares = n_long, n_short, n_gold, n_cash
+        target_long_shares, target_sec_shares, target_short_shares, target_gold_shares, target_bond_shares, target_cash_shares = n_long, n_sec, n_short, n_gold, n_bond, n_cash
     else:
-        target_long_shares = int(math.floor((total_equity * (target_long_pct / 100.0)) / p_long))
+        target_long_shares = int(math.floor((total_equity * (target_primary_long_pct / 100.0)) / p_long)) if (target_primary_long_pct > 0 and p_long > 0) else 0
+        target_sec_shares = int(math.floor((total_equity * (target_sec_pct / 100.0)) / p_sec)) if (target_sec_pct > 0 and p_sec > 0) else 0
         target_short_shares = int(math.floor((total_equity * (target_short_pct / 100.0)) / p_short)) if (target_short_pct > 0 and short_sym != cash_sym) else 0
         target_gold_shares = int(math.floor((total_equity * (target_gold_pct / 100.0)) / p_gold)) if (target_gold_pct > 0 and p_gold > 0) else 0
-        rem_equity = max(0.0, total_equity - (target_long_shares * p_long) - (target_short_shares * p_short) - (target_gold_shares * p_gold))
+        target_bond_shares = int(math.floor((total_equity * (target_bond_pct / 100.0)) / p_bond)) if (target_bond_pct > 0 and p_bond > 0) else 0
+        rem_equity = max(
+            0.0,
+            total_equity
+            - (target_long_shares * p_long)
+            - (target_sec_shares * p_sec)
+            - (target_short_shares * p_short)
+            - (target_gold_shares * p_gold)
+            - (target_bond_shares * p_bond),
+        )
         target_cash_shares = int(math.floor(rem_equity / p_cash))
 
     sell_orders: List[Dict[str, Any]] = []
@@ -194,8 +250,10 @@ def compute_rebalance_ticket(
     if rebalance_required:
         order_specs = [
             (long_sym, target_long_shares - n_long, p_long, "GROWTH_ETF"),
+            (sec_sym, target_sec_shares - n_sec, p_sec, "CORE_EQUITY_ETF"),
             (short_sym, (target_short_shares - n_short) if short_sym != cash_sym else 0, p_short, "INVERSE_ETF"),
             (gold_sym, target_gold_shares - n_gold, p_gold, "GOLD_HEDGE_ETF"),
+            (bond_sym, target_bond_shares - n_bond, p_bond, "TREASURY_BOND_ETF"),
             (cash_sym, target_cash_shares - n_cash, p_cash, "TBILL_CASH_ETF"),
         ]
         for sym, diff, price, role in order_specs:
@@ -269,6 +327,9 @@ def compute_rebalance_ticket(
         "rebalance_required": rebalance_required,
         "exit_override_applied": exit_override_applied,
         "rebalance_locked": is_locked_outage,
+        "min_hold_days": eff_min_hold,
+        "days_since_last_entry": days_since_last_entry,
+        "entry_hold_blocked": entry_hold_blocked,
         "pdt_status": pdt_status,
         "current_allocation": {
             "long_etf": long_sym,
@@ -279,10 +340,18 @@ def compute_rebalance_ticket(
             "short_shares": n_short,
             "short_value": round(val_short, 2),
             "short_pct": curr_short_pct,
+            "secondary_etf": sec_sym if is_multi_asset else None,
+            "secondary_shares": n_sec,
+            "secondary_value": round(val_sec, 2),
+            "secondary_pct": curr_sec_pct,
             "gold_etf": gold_sym,
             "gold_shares": n_gold,
             "gold_value": round(val_gold, 2),
             "gold_pct": curr_gold_pct,
+            "bond_etf": bond_sym if is_multi_asset else None,
+            "bond_shares": n_bond,
+            "bond_value": round(val_bond, 2),
+            "bond_pct": curr_bond_pct,
             "cash_etf": cash_sym,
             "cash_etf_shares": n_cash,
             "uninvested_cash": round(raw_cash, 2),
@@ -290,12 +359,17 @@ def compute_rebalance_ticket(
         },
         "target_allocation": {
             "target_long_pct": target_long_pct,
+            "target_primary_long_pct": target_primary_long_pct,
+            "target_secondary_pct": target_sec_pct,
             "target_short_pct": target_short_pct,
             "target_gold_pct": target_gold_pct,
+            "target_bond_pct": target_bond_pct,
             "target_cash_pct": target_cash_pct,
             "target_long_shares": target_long_shares,
+            "target_secondary_shares": target_sec_shares,
             "target_short_shares": target_short_shares,
             "target_gold_shares": target_gold_shares,
+            "target_bond_shares": target_bond_shares,
             "target_cash_etf_shares": target_cash_shares,
         },
         "gold_sleeve": regime.get("gold_sleeve"),
@@ -320,7 +394,11 @@ def compute_rebalance_ticket(
                         else f"Execute {len(ordered_steps)} EOD order(s) at 15:50 EST to align {long_sym} to {target_long_pct:.0f}%{gold_frag_en} and {cash_sym} to {target_cash_pct:.0f}%."
                     )
                     if rebalance_required
-                    else f"HOLD — Current allocation ({curr_long_pct:.1f}% {long_sym}) is within the {hyst:.0f}% hysteresis band of target ({target_long_pct:.0f}%)."
+                    else (
+                        f"HOLD ({days_since_last_entry}/{eff_min_hold}d Asymmetric Hold): New entries paused during {eff_min_hold}-day hold window; defensive exits still execute immediately."
+                        if entry_hold_blocked
+                        else f"HOLD — Current allocation ({curr_long_pct:.1f}% {long_sym}) is within the {hyst:.0f}% hysteresis band of target ({target_long_pct:.0f}%)."
+                    )
                 )
             )
         ),
@@ -337,7 +415,11 @@ def compute_rebalance_ticket(
                         else f"请在 15:50 EST 尾盘执行 {len(ordered_steps)} 笔整数股调仓指令：将 {long_sym} 调整至 {target_long_pct:.0f}%{gold_frag_zh}，{cash_sym} 国债现金调整至 {target_cash_pct:.0f}%。"
                     )
                     if rebalance_required
-                    else f"按兵不动 (HOLD) — 当前仓位 ({curr_long_pct:.1f}% {long_sym}) 与目标仓位 ({target_long_pct:.0f}%) 的偏差小于 {hyst:.0f}% 迟滞过滤阈值，无需交易。"
+                    else (
+                        f"非对称持仓锁定期 ({days_since_last_entry}/{eff_min_hold}天)：加仓暂缓执行，仅防守止损减仓保持即时通道。"
+                        if entry_hold_blocked
+                        else f"按兵不动 (HOLD) — 当前仓位 ({curr_long_pct:.1f}% {long_sym}) 与目标仓位 ({target_long_pct:.0f}%) 的偏差小于 {hyst:.0f}% 迟滞过滤阈值，无需交易。"
+                    )
                 )
             )
         ),
@@ -365,8 +447,13 @@ def get_daily_launch_advice(
     event_guardrail_enabled: bool = True,
     profit_lock_mode: str = "OFF",
     avg_long_entry_price: Optional[float] = None,
+    peak_long_price: Optional[float] = None,
+    days_since_last_entry: Optional[int] = None,
+    min_hold_days: Optional[int] = None,
     strategy_profile: Optional[str] = None,
     current_gold_shares: int = 0,
+    current_secondary_shares: int = 0,
+    current_bond_shares: int = 0,
 ) -> Dict[str, Any]:
     """Generates the App-Launch Daily Advice Banner banner payload with live clock & beginner verdict."""
     ticket = cls.compute_rebalance_ticket(
@@ -388,8 +475,13 @@ def get_daily_launch_advice(
         event_guardrail_enabled=event_guardrail_enabled,
         profit_lock_mode=profit_lock_mode,
         avg_long_entry_price=avg_long_entry_price,
+        peak_long_price=peak_long_price,
+        days_since_last_entry=days_since_last_entry,
+        min_hold_days=min_hold_days,
         strategy_profile=strategy_profile,
         current_gold_shares=current_gold_shares,
+        current_secondary_shares=current_secondary_shares,
+        current_bond_shares=current_bond_shares,
     )
     regime = ticket.pop("_regime")
     clock = cls.get_execution_clock_status(now_est=now_est)

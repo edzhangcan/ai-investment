@@ -21,14 +21,14 @@ export interface QuantStrategyMeta {
 export const QUANT_STRATEGY_OPTIONS: ReadonlyArray<QuantStrategyMeta> = [
   {
     id: 'PRISM_SHIELD_2X',
-    titleEn: 'Prism Shield 2x',
-    titleZh: '棱镜护盾 2x',
+    titleEn: 'Prism Shield 2x v2.0',
+    titleZh: '棱镜护盾 2x v2.0',
     usTicker: 'QLD + GLD',
     caTicker: 'QQU.TO + CGL.TO',
-    specEn: 'Vol18 · 45% Gold · 5d Min-Hold',
-    specZh: 'Vol18 降波 · 45% 黄金 · 5日稳仓',
-    cashNoteEn: 'Cash Reserve: 55%–100% SGOV / CBIL.TO (~4.5% idle sweep)',
-    cashNoteZh: '现金底仓: 闲置资金先配至 45% 黄金，余下 55%–100% 泊入 SGOV / CBIL.TO',
+    specEn: 'Vol20 · 40% Gold · 10d Entry Hold',
+    specZh: 'Vol20 降波 · 40% 黄金 · 10日开仓锁',
+    cashNoteEn: 'Cash: 60%–100% SGOV / CBIL.TO · Immediate >=20% defensive exits',
+    cashNoteZh: '现金底仓: 闲置先配至 40% 月度黄金，余下泊入短债 · 止损零延迟平仓',
     recommended: true,
   },
   {
@@ -37,8 +37,8 @@ export const QUANT_STRATEGY_OPTIONS: ReadonlyArray<QuantStrategyMeta> = [
     titleZh: '3x 进攻成长',
     usTicker: 'TQQQ + GLD',
     caTicker: 'TQQQ.TO + CGL.TO',
-    specEn: 'Vol18 · 35% Gold · High-Beta',
-    specZh: 'Vol18 降波 · 35% 黄金 · 高弹性',
+    specEn: 'Vol20 · 35% Gold · High-Beta',
+    specZh: 'Vol20 降波 · 35% 黄金 · 高弹性',
     cashNoteEn: 'Cash Reserve: 65%–100% SGOV / CBIL.TO when defensive',
     cashNoteZh: '现金底仓: 闲置先配至 35% 黄金，余下 65%–100% 泊入国债短融',
   },
@@ -48,21 +48,37 @@ export const QUANT_STRATEGY_OPTIONS: ReadonlyArray<QuantStrategyMeta> = [
     titleZh: '1x 稳健基石',
     usTicker: 'QQQ + GLD',
     caTicker: 'QQC.TO + CGL.TO',
-    specEn: '1x Spot · 45% Gold · Low-DD',
-    specZh: '1x 现货 · 45% 黄金 · 极低回撤',
+    specEn: '1x Spot · 45% Gold · 5d Entry',
+    specZh: '1x 现货 · 45% 黄金 · 5日稳仓',
     cashNoteEn: 'Cash Reserve: 55%–100% SGOV / CBIL.TO unleveraged buffer',
     cashNoteZh: '现金底仓: 55%–100% 短债无杠杆稳健安全垫',
+  },
+  {
+    id: 'MULTI_ASSET_1X_CONSERVATIVE',
+    titleEn: 'Multi-Asset 1x Conservative',
+    titleZh: '多资产 1x 稳健动量',
+    usTicker: 'QQQ / SPY / GLD / TLT',
+    caTicker: 'QQC.TO / XIC.TO / CGL.TO / ZTL.TO',
+    specEn: 'Dual Mom · Vol16 · Cross-Asset',
+    specZh: '跨资产双动量 · Vol16 风险平价',
+    cashNoteEn: 'Cash: residual sweeps to SGOV / CBIL.TO under VIX backwardation brake',
+    cashNoteZh: '现金底仓: 剩余自动泊入短债；VIX 近高远低即刻压降股票敞口',
   },
 ];
 
 export const getQuantProfileTickers = (
   profile: QuantStrategyProfile,
   market: 'US' | 'CA'
-): { longEtf: string; shortEtf: string; goldEtf: string; cashEtf: string; leverage: number } => {
+): { longEtf: string; secondaryEtf?: string; shortEtf: string; goldEtf: string; bondEtf?: string; cashEtf: string; leverage: number } => {
   if (profile === 'TOO_BUSY_3X_GROWTH') {
     return market === 'CA'
       ? { longEtf: 'TQQQ.TO', shortEtf: 'SQQQ.TO', goldEtf: 'CGL.TO', cashEtf: 'CBIL.TO', leverage: 3 }
       : { longEtf: 'TQQQ', shortEtf: 'SQQQ', goldEtf: 'GLD', cashEtf: 'SGOV', leverage: 3 };
+  }
+  if (profile === 'MULTI_ASSET_1X_CONSERVATIVE') {
+    return market === 'CA'
+      ? { longEtf: 'QQC.TO', secondaryEtf: 'XIC.TO', shortEtf: 'CBIL.TO', goldEtf: 'CGL.TO', bondEtf: 'ZTL.TO', cashEtf: 'CBIL.TO', leverage: 1 }
+      : { longEtf: 'QQQ', secondaryEtf: 'SPY', shortEtf: 'SGOV', goldEtf: 'GLD', bondEtf: 'TLT', cashEtf: 'SGOV', leverage: 1 };
   }
   if (profile === 'CORE_1X_DEFENSIVE') {
     return market === 'CA'
@@ -95,11 +111,11 @@ export const QuantStrategySwitcher: React.FC<QuantStrategySwitcherProps> = ({
         </span>
         <div className="flex flex-wrap items-center gap-2 font-mono text-content-muted">
           <BilingualHoverCard termKey="Vol18_Target">
-            <span className="underline decoration-dotted cursor-help">Vol18?</span>
+            <span className="underline decoration-dotted cursor-help">Vol20 / Vol16?</span>
           </BilingualHoverCard>
           <span>·</span>
           <BilingualHoverCard termKey="MinHold_5D">
-            <span className="underline decoration-dotted cursor-help">5d Min-Hold?</span>
+            <span className="underline decoration-dotted cursor-help">{isZh ? '非对称持仓锁?' : 'Asymmetric Hold?'}</span>
           </BilingualHoverCard>
           <span>·</span>
           <BilingualHoverCard termKey="Cash_Reserve_Waterfall">
@@ -112,7 +128,7 @@ export const QuantStrategySwitcher: React.FC<QuantStrategySwitcherProps> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-2.5">
         {QUANT_STRATEGY_OPTIONS.map((opt) => {
           const isActive = activeStrategy === opt.id;
           const Icon = opt.id === 'PRISM_SHIELD_2X' ? ShieldCheck : opt.id === 'TOO_BUSY_3X_GROWTH' ? Flame : Layers;

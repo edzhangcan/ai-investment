@@ -24,7 +24,7 @@ export const getStoredTooBusyState = (): TooBusyRebalancePayload => {
     strategy_profile: 'PRISM_SHIELD_2X',
     strategy_mode: 'TOO_BUSY_LONG_ONLY',
     vol_throttle_mode: 'OFF',
-    profit_lock_mode: 'BALANCED',
+    profit_lock_mode: 'OFF',
     event_guardrail_enabled: true,
     market: 'US',
     account_type: 'ROTH_IRA',
@@ -34,7 +34,7 @@ export const getStoredTooBusyState = (): TooBusyRebalancePayload => {
     current_short_shares: 0,
     current_gold_shares: 0,
     current_cash_etf_shares: 0,
-    hysteresis_pct: 25,
+    hysteresis_pct: 30,
     opened_intraday_today: false,
   };
   if (typeof window === 'undefined') return defaults;
@@ -186,6 +186,7 @@ export const TooBusyView: React.FC<TooBusyViewProps> = ({
         targetShortPct={regimeData.target_short_pct}
         targetGoldPct={regimeData.target_gold_pct || 0}
         targetCashPct={regimeData.target_cash_pct}
+        multiAsset={regimeData.multi_asset}
         plainTalkOn={plainTalkOn}
         isZh={isZh}
       />
@@ -270,12 +271,13 @@ export const TooBusyView: React.FC<TooBusyViewProps> = ({
                   {regimeData.target_short_pct}%
                 </div>
                 <div className="text-xs text-content-muted mt-1 font-mono">
-                  {strategyMode !== 'TOO_BUSY_DUAL'
+                  {regimeData.strategy_mode !== 'TOO_BUSY_DUAL'
                     ? (isZh ? `双工模式今日: ${regimeData.would_allocate_short_pct || 0}%` : `Dual Mode: ${regimeData.would_allocate_short_pct || 0}%`)
                     : `${vehicles.short_etf}: $${regimeData.live_etf_prices[vehicles.short_etf]?.toFixed(2)}`}
                 </div>
               </div>
             </div>
+
 
             {/* Compact Live Telemetry Snapshot inside Action Cockpit */}
             <div className="mt-4 pt-4 border-t border-border-subtle">

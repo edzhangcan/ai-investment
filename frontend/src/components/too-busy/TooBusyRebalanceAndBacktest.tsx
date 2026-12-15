@@ -267,7 +267,9 @@ export const TooBusyRebalanceTicketCard: React.FC<RebalanceTicketCardProps> = ({
             </span>
             <span
               className={`text-xs ${
-                ticketData.rebalance_required ? 'prism-badge-warning' : 'prism-badge-positive'
+                ticketData.entry_hold_blocked
+                  ? 'prism-badge-neutral'
+                  : ticketData.rebalance_required ? 'prism-badge-warning' : 'prism-badge-positive'
               }`}
             >
               {ticketData.rebalance_required
@@ -473,9 +475,9 @@ export const TooBusyBacktestAuditorCard: React.FC<BacktestAuditorCardProps> = ({
                 <BilingualHoverCard termKey="CalmarRatio"><span>Calmar / Deflated SR</span></BilingualHoverCard>
               </div>
               <div className="text-base font-semibold text-brand font-mono">
-                {backtestData.calmar_ratio} / {backtestData.deflated_sharpe_ratio}
+                {backtestData.calmar_ratio} / p={backtestData.deflated_sharpe_ratio}
               </div>
-              <div className="text-xs font-mono text-content-muted">M=350 Adjusted</div>
+              <div className="text-xs font-mono text-content-muted">DSR (M=24 Trial p-val)</div>
             </div>
             <div className="p-3 rounded bg-surface-subtle border border-border-subtle">
               <div className="text-xs text-content-muted font-medium">
@@ -490,7 +492,7 @@ export const TooBusyBacktestAuditorCard: React.FC<BacktestAuditorCardProps> = ({
             <div className="overflow-x-auto rounded-[4px] border border-border-subtle">
               <div className="px-3 py-2 bg-surface-subtle border-b border-border-subtle flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-content-primary font-editorial">
-                  {isZh ? '三大量化策略档案实盘净值对比 (点击行同步切换顶部策略)' : 'Quant Strategy Profile Matrix (Click Row to Sync Active Strategy)'}
+                  {isZh ? '四大量化策略档案真实净值对比 (点击行同步切换顶部策略)' : '4-Profile Quant Strategy Matrix (Click Row to Sync Active Strategy)'}
                 </span>
                 <span className="text-xs font-mono text-content-muted">
                   {cadUnhedged ? 'CAD Unhedged (USD→CAD FX)' : 'USD Native'}
@@ -529,7 +531,7 @@ export const TooBusyBacktestAuditorCard: React.FC<BacktestAuditorCardProps> = ({
                           )}
                         </td>
                         <td className="py-2 px-3 text-content-secondary whitespace-nowrap">
-                          {row.leverage}x · {row.avg_equity_pct != null ? `${row.avg_equity_pct}% Eq` : ''} / Max {row.gold_idle_cap_pct}% Gold ({row.avg_gold_pct ?? '—'}%) / {row.avg_cash_pct ?? '—'}% Cash · {row.min_hold_days}d Hold
+                          {row.leverage}x · {row.avg_equity_pct != null ? `${row.avg_equity_pct}% Eq` : ''} / {row.strategy_profile === 'MULTI_ASSET_1X_CONSERVATIVE' ? `Bond ${row.avg_bond_pct ?? 0}% · Gold ${row.avg_gold_pct ?? 0}%` : `Max ${row.gold_idle_cap_pct}% Gold (${row.avg_gold_pct ?? '—'}%)`} / {row.avg_cash_pct ?? '—'}% Cash · {row.min_hold_days}d Hold
                         </td>
                         <td className="py-2 px-3 text-positive-text">+{row.realistic_net_cagr_pct}%</td>
                         <td className="py-2 px-3 text-negative">-{row.max_drawdown_pct}%</td>
@@ -544,16 +546,16 @@ export const TooBusyBacktestAuditorCard: React.FC<BacktestAuditorCardProps> = ({
                 <BilingualHoverCard termKey="Cash_Reserve_Waterfall">
                   <span className="underline decoration-dotted cursor-help">
                     {isZh
-                      ? '现金占比说明：所有未满仓股指与黄金 (45%/35% 上限) 的剩余资金 100% 自动泊入 SGOV/CBIL.TO 生息；三项之和恒等于 100%。'
-                      : 'Cash % Waterfall: 100% − Equity − Gold (up to 45%/35% cap when Gold ON) auto-parks in SGOV/CBIL.TO (~4.5% yield).'}
+                      ? '现金占比说明：所有未满仓股指与月度黄金 (40%/35%/45% 上限) 的剩余资金 100% 自动泊入 SGOV/CBIL.TO 生息；各仓位之和恒等于 100%。'
+                      : 'Cash % Waterfall: 100% − Equity − Monthly Gold (40%/35%/45% cap) − Bond (Multi-Asset) auto-parks in SGOV/CBIL.TO.'}
                   </span>
                 </BilingualHoverCard>
                 <span>·</span>
                 <BilingualHoverCard termKey="MinHold_5D">
                   <span className="underline decoration-dotted cursor-help">
                     {isZh
-                      ? '为何设 5日最小持仓？过滤 200日线附近假破位洗盘（减少 ~40% 无效换手）并满足 TFSA 低频合规。'
-                      : 'Why 5d Min-Hold? Filters 200D SMA whipsaws (~40% less churn) and safeguards TFSA low-turnover compliance.'}
+                      ? '非对称持仓锁 (5–10日)：仅限制新开仓与加仓频次（保障 TFSA 低频合规），触发 0% 破位或 >=20% 降仓时立即零延迟逃生！'
+                      : 'Asymmetric Min-Hold (5–10d): throttles entries/adds for TFSA compliance, while 0% safety & >=20% defensive cuts execute IMMEDIATELY.'}
                   </span>
                 </BilingualHoverCard>
               </div>

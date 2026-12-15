@@ -19,19 +19,26 @@ class TooBusyRebalanceRequest(BaseModel):
     profit_lock_mode: str = Field(default="OFF")
     event_guardrail_enabled: bool = Field(default=True)
     avg_long_entry_price: Optional[float] = Field(default=None, gt=0.0)
+    peak_long_price: Optional[float] = Field(default=None, gt=0.0)
+    days_since_last_entry: Optional[int] = Field(default=None, ge=0)
+    min_hold_days: Optional[int] = Field(default=None, ge=0, le=60)
     market: str = Field(default="US")
     account_type: str = Field(default="ROTH_IRA")
     has_usd_subaccount: bool = Field(default=True)
     cash_balance: float = Field(default=2000.0, ge=0.0)
     current_long_shares: int = Field(default=50, ge=0)
+    current_secondary_shares: int = Field(default=0, ge=0)
     current_short_shares: int = Field(default=0, ge=0)
     current_gold_shares: int = Field(default=0, ge=0)
+    current_bond_shares: int = Field(default=0, ge=0)
     current_cash_etf_shares: int = Field(default=20, ge=0)
     hysteresis_pct: float = Field(default=10.0, ge=0.0, le=30.0)
     opened_intraday_today: bool = Field(default=False)
     custom_long_price: Optional[float] = Field(default=None)
+    custom_secondary_price: Optional[float] = Field(default=None)
     custom_short_price: Optional[float] = Field(default=None)
     custom_gold_price: Optional[float] = Field(default=None)
+    custom_bond_price: Optional[float] = Field(default=None)
     custom_cash_etf_price: Optional[float] = Field(default=None)
     override_target_long_pct: Optional[float] = Field(default=None)
     override_target_short_pct: Optional[float] = Field(default=None)
@@ -49,13 +56,18 @@ def _extract_shared_ticket_kwargs(payload: TooBusyRebalanceRequest) -> Dict[str,
         "profit_lock_mode": payload.profit_lock_mode,
         "event_guardrail_enabled": payload.event_guardrail_enabled,
         "avg_long_entry_price": payload.avg_long_entry_price,
+        "peak_long_price": payload.peak_long_price,
+        "days_since_last_entry": payload.days_since_last_entry,
+        "min_hold_days": payload.min_hold_days,
         "market": payload.market,
         "account_type": payload.account_type,
         "has_usd_subaccount": payload.has_usd_subaccount,
         "cash_balance": payload.cash_balance,
         "current_long_shares": payload.current_long_shares,
+        "current_secondary_shares": payload.current_secondary_shares,
         "current_short_shares": payload.current_short_shares,
         "current_gold_shares": payload.current_gold_shares,
+        "current_bond_shares": payload.current_bond_shares,
         "current_cash_etf_shares": payload.current_cash_etf_shares,
         "hysteresis_pct": payload.hysteresis_pct,
         "opened_intraday_today": payload.opened_intraday_today,
@@ -156,8 +168,10 @@ def calculate_too_busy_rebalance_ticket(payload: TooBusyRebalanceRequest, respon
     res = TooBusyEngine.compute_rebalance_ticket(
         **_extract_shared_ticket_kwargs(payload),
         custom_long_price=payload.custom_long_price,
+        custom_secondary_price=payload.custom_secondary_price,
         custom_short_price=payload.custom_short_price,
         custom_gold_price=payload.custom_gold_price,
+        custom_bond_price=payload.custom_bond_price,
         custom_cash_etf_price=payload.custom_cash_etf_price,
         override_target_short_pct=payload.override_target_short_pct,
     )
@@ -172,8 +186,8 @@ def get_too_busy_backtest(
     strategy_profile: Optional[str] = Query(default=None),
     strategy_mode: str = Query(default="TOO_BUSY_LONG_ONLY"),
     vol_throttle_mode: str = Query(default="OFF"),
-    profit_lock_mode: str = Query(default="OFF"),
-    hysteresis_pct: float = Query(default=10.0),
+    profit_lock_mode: Optional[str] = Query(default=None),
+    hysteresis_pct: Optional[float] = Query(default=None),
     initial_capital: float = Query(default=10000.0),
     cad_unhedged: bool = Query(default=False),
     min_hold_days: Optional[int] = Query(default=None),

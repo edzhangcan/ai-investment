@@ -91,12 +91,12 @@ export const App: React.FC = () => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const sParam = (params.get('strategy') || '').toUpperCase().trim();
-      if (sParam === 'PRISM_SHIELD_2X' || sParam === 'TOO_BUSY_3X_GROWTH' || sParam === 'CORE_1X_DEFENSIVE') {
+      if (sParam === 'PRISM_SHIELD_2X' || sParam === 'TOO_BUSY_3X_GROWTH' || sParam === 'CORE_1X_DEFENSIVE' || sParam === 'MULTI_ASSET_1X_CONSERVATIVE') {
         return sParam;
       }
       try {
         const saved = (window.localStorage.getItem(QUANT_STRATEGY_STORAGE_KEY) || '').toUpperCase().trim();
-        if (saved === 'PRISM_SHIELD_2X' || saved === 'TOO_BUSY_3X_GROWTH' || saved === 'CORE_1X_DEFENSIVE') {
+        if (saved === 'PRISM_SHIELD_2X' || saved === 'TOO_BUSY_3X_GROWTH' || saved === 'CORE_1X_DEFENSIVE' || saved === 'MULTI_ASSET_1X_CONSERVATIVE') {
           return saved;
         }
       } catch {
@@ -626,7 +626,7 @@ export const App: React.FC = () => {
                 fetchPushAlertConfig()
                   .then((cfg) => {
                     const prof = cfg?.active_strategy_profile;
-                    if (prof === 'PRISM_SHIELD_2X' || prof === 'TOO_BUSY_3X_GROWTH' || prof === 'CORE_1X_DEFENSIVE') {
+                    if (prof === 'PRISM_SHIELD_2X' || prof === 'TOO_BUSY_3X_GROWTH' || prof === 'CORE_1X_DEFENSIVE' || prof === 'MULTI_ASSET_1X_CONSERVATIVE') {
                       setActiveQuantStrategy(prof);
                     }
                   })

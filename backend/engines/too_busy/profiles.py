@@ -54,7 +54,7 @@ def get_vehicle_map(
     if profile is not None:
         eff_mode = mode if (profile.get("allow_dual_override") and mode == "TOO_BUSY_DUAL") else profile["default_strategy_mode"]
         suffix = "ca" if mkt == "CA" else "us"
-        return {
+        out_v: Dict[str, Any] = {
             "strategy_profile": profile["id"],
             "effective_strategy_mode": eff_mode,
             "long_etf": profile[f"long_etf_{suffix}"],
@@ -64,6 +64,10 @@ def get_vehicle_map(
             "leverage": float(profile["leverage"]),
             "currency": "CAD" if mkt == "CA" else "USD",
         }
+        if profile.get("is_multi_asset"):
+            out_v["secondary_etf"] = profile[f"secondary_etf_{suffix}"]
+            out_v["bond_etf"] = profile[f"bond_etf_{suffix}"]
+        return out_v
 
     if mkt == "CA":
         # Global X BetaPro TQQQ.TO / SQQQ.TO provide native CAD 3x Alternative ETF exposure on TSX/Cboe Canada
@@ -435,6 +439,7 @@ def _compute_synthetic_swing_state(
     t1_hit = False
     t2_hit = False
 
+    pl_cooldown = 0
     for idx in range(250, len(closes)):
         if idx > 250:
             r_ndx = (closes[idx] / closes[idx - 1]) - 1.0
@@ -467,7 +472,13 @@ def _compute_synthetic_swing_state(
         }
         sc = cls._score_sub_strategies(feat, mode, vol_throttle_mode=vol_mode, vol_scale_target=vol_scale_target)
         w = sc["target_long_pct"]
-        if in_pos:
+        if pl_cooldown > 0:
+            if c > sma_20:
+                pl_cooldown = 0
+            else:
+                pl_cooldown -= 1
+                w = 0.0
+        if in_pos and w > 0.0:
             cur_gain = ((cur_px / entry_px) - 1.0) * 100.0
             peak_gain = max(peak_gain, cur_gain)
             w, _pl = cls._apply_profit_lock(
@@ -476,6 +487,8 @@ def _compute_synthetic_swing_state(
             )
             t1_hit = t1_hit or (_pl["stage"] in ("T1_ACTIVE", "T2_ACTIVE"))
             t2_hit = t2_hit or (_pl["stage"] == "T2_ACTIVE")
+            if _pl.get("stage") == "FLOOR_STOP_TRIGGERED":
+                pl_cooldown = 5
         if not in_pos and w > 0.0:
             in_pos = True
             entry_date = dates[idx]
@@ -501,6 +514,164 @@ def _compute_synthetic_swing_state(
         "anchor_source": "REGIME_ENTRY" if in_pos else "NONE",
         "params": params,
     }
+
+def compute_multi_asset_allocation(
+    cls,
+    market: str = "US",
+    use_live: bool = True,
+    force_refresh: bool = False,
+    target_vol_pct: float = 16.0,
+    preloaded_closes: Optional[Dict[str, List[float]]] = None,
+    rf_ann: Optional[float] = None,
+    vix_term_ratio: Optional[float] = None,
+) -> Dict[str, Any]:
+    """
+    Cross-Asset 1x Dual Momentum + Vol16 Allocator (MULTI_ASSET_1X_CONSERVATIVE):
+    Scores QQQ, SPY, GLD, TLT by 1M/3M/6M excess momentum above T-Bills, applies
+    200D (equity) / 100D (gold & bond) trend filters + VIX backwardation brake,
+    and weights top 1-2 passing sleeves by inverse 20D volatility (<=100%, residual in SGOV/CBIL.TO).
+    """
+    mkt = (market or "US").upper().strip()
+    is_ca = mkt == "CA"
+    asset_specs = [
+        ("QQQ", "QQC.TO" if is_ca else "QQQ", "EQUITY", 200, 75.0),
+        ("SPY", "XIC.TO" if is_ca else "SPY", "EQUITY", 200, 75.0),
+        ("GLD", "CGL.TO" if is_ca else "GLD", "GOLD", 100, 45.0),
+        ("TLT", "ZTL.TO" if is_ca else "TLT", "BOND", 100, 40.0),
+    ]
+    cash_sym = "CBIL.TO" if is_ca else "SGOV"
+
+    def _offline_series(base: float, drift: float, phase: float) -> List[float]:
+        out: List[float] = []
+        px = base
+        for idx in range(260):
+            px *= math.exp((drift / 252.0) + 0.004 * math.sin(idx * 0.14 + phase))
+            out.append(round(px, 2))
+        return out
+
+    series_map: Dict[str, List[float]] = {}
+    if preloaded_closes is not None:
+        series_map = {k: list(v) for k, v in preloaded_closes.items()}
+    elif not use_live:
+        series_map = {
+            "QQQ": _offline_series(450.0, 0.14, 0.2),
+            "SPY": _offline_series(540.0, 0.11, 1.1),
+            "GLD": _offline_series(225.0, 0.09, 2.0),
+            "TLT": _offline_series(92.0, -0.02, 2.8),
+        }
+    else:
+        def _load_2y(sym: str) -> List[float]:
+            chart = cls._fetch_yahoo_chart_json(sym, "range=2y&interval=1d", timeout=5.0, force_refresh=force_refresh)
+            if not chart:
+                return []
+            raw = chart.get("indicators", {}).get("quote", [{}])[0].get("close", [])
+            return [float(x) for x in raw if x is not None and float(x) > 0]
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            futs = {ref: pool.submit(_load_2y, ref) for ref, *_ in asset_specs}
+            for ref, fut in futs.items():
+                series_map[ref] = fut.result()
+
+    if rf_ann is None:
+        if use_live:
+            irx_px, irx_prov = cls.fetch_live_price_with_provenance("^IRX", use_live=True, force_refresh=force_refresh)
+            eff_rf = (irx_px / 100.0) if irx_prov != "FALLBACK_DEFAULT" and irx_px > 0 else 0.042
+        else:
+            eff_rf = 0.042
+    else:
+        eff_rf = float(rf_ann)
+
+    if vix_term_ratio is None and use_live:
+        vix_px, v_p = cls.fetch_live_price_with_provenance("^VIX", use_live=True, force_refresh=force_refresh)
+        vix3m_px, v3_p = cls.fetch_live_price_with_provenance("^VIX3M", use_live=True, force_refresh=force_refresh)
+        vr = (vix_px / vix3m_px) if (v_p != "FALLBACK_DEFAULT" and v3_p != "FALLBACK_DEFAULT" and vix3m_px > 0) else 0.92
+    else:
+        vr = float(vix_term_ratio) if vix_term_ratio is not None else 0.92
+
+    eq_backwardation_brake = bool(vr >= 1.02)
+    candidates: List[Dict[str, Any]] = []
+    scored_rows: List[Dict[str, Any]] = []
+
+    for ref, native, role, trend_win, max_cap in asset_specs:
+        cls_list = series_map.get(ref) or []
+        if len(cls_list) < max(127, trend_win):
+            scored_rows.append({
+                "symbol": ref, "native_symbol": native, "role": role, "weight_pct": 0.0,
+                "score_pct": None, "rvol_20_pct": None, "trend_ok": False, "eligible": False,
+            })
+            continue
+        curr = cls_list[-1]
+        r21 = (curr / cls_list[-22]) - 1.0
+        r63 = (curr / cls_list[-64]) - 1.0
+        r126 = (curr / cls_list[-127]) - 1.0
+        score = (
+            0.25 * (r21 - eff_rf * (21.0 / 252.0))
+            + 0.40 * (r63 - eff_rf * (63.0 / 252.0))
+            + 0.35 * (r126 - eff_rf * (126.0 / 252.0))
+        )
+        rets_20 = [(cls_list[k] / cls_list[k - 1]) - 1.0 for k in range(-20, 0)]
+        mu_20 = sum(rets_20) / 20.0
+        rvol_20 = max(8.0, math.sqrt(sum((r - mu_20) ** 2 for r in rets_20) / 20.0) * math.sqrt(252.0) * 100.0)
+        sma_trend = sum(cls_list[-trend_win:]) / float(trend_win)
+        trend_ok = bool(curr > sma_trend)
+        if role == "EQUITY" and eq_backwardation_brake:
+            trend_ok = False
+        eligible = bool(score > 0.0 and trend_ok)
+        row = {
+            "symbol": ref,
+            "native_symbol": native,
+            "role": role,
+            "weight_pct": 0.0,
+            "score_pct": round(score * 100.0, 2),
+            "rvol_20_pct": round(rvol_20, 2),
+            "trend_ok": trend_ok,
+            "eligible": eligible,
+            "max_cap_pct": max_cap,
+        }
+        scored_rows.append(row)
+        if eligible:
+            candidates.append(row)
+
+    candidates.sort(key=lambda r: float(r["score_pct"]), reverse=True)
+    top = candidates[:2]
+    if top:
+        inv_vols = [1.0 / float(r["rvol_20_pct"]) for r in top]
+        sum_inv = sum(inv_vols)
+        raw_total = 0.0
+        for row, iv in zip(top, inv_vols):
+            base_w = iv / max(1e-9, sum_inv)
+            vol_mult = min(1.0, float(target_vol_pct) / float(row["rvol_20_pct"]))
+            wt = min(float(row["max_cap_pct"]), base_w * vol_mult * 100.0)
+            row["weight_pct"] = round(wt / 5.0) * 5.0
+            raw_total += row["weight_pct"]
+        if raw_total > 100.0:
+            scale = 100.0 / raw_total
+            for row in top:
+                row["weight_pct"] = round((row["weight_pct"] * scale) / 5.0) * 5.0
+
+    # Aggregate into primary equity (QQQ/SPY -> target_long_pct), gold (GLD -> target_gold_pct), bond (TLT -> target_bond_pct), cash (SGOV/CBIL)
+    weights_by_role = {"EQUITY": 0.0, "GOLD": 0.0, "BOND": 0.0}
+    for row in scored_rows:
+        if row["weight_pct"] > 0:
+            weights_by_role[row["role"]] += float(row["weight_pct"])
+    eq_pct = round(weights_by_role["EQUITY"], 1)
+    gold_pct = round(weights_by_role["GOLD"], 1)
+    bond_pct = round(weights_by_role["BOND"], 1)
+    cash_pct = max(0.0, round(100.0 - eq_pct - gold_pct - bond_pct, 1))
+
+    return {
+        "market": mkt,
+        "cash_symbol": cash_sym,
+        "rf_ann_pct": round(eff_rf * 100.0, 2),
+        "vix_term_ratio": round(vr, 3),
+        "eq_backwardation_brake": eq_backwardation_brake,
+        "allocations": scored_rows,
+        "target_equity_pct": eq_pct,
+        "target_gold_pct": gold_pct,
+        "target_bond_pct": bond_pct,
+        "target_cash_pct": cash_pct,
+    }
+
 
 def get_vol_daily_map(
     cls,

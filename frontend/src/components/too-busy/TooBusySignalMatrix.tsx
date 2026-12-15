@@ -43,9 +43,9 @@ export const TooBusySignalMatrix: React.FC<TooBusySignalMatrixProps> = ({
                 {isZh ? '核心 7 大子规则联动归因与沙盘推演 (S1–S7)' : 'Interactive Sub-Strategy Attribution Breakdown (S1–S7)'}
               </h3>
               <span className="prism-badge-neutral text-xs">
-                {market} · {strategyMode === 'TOO_BUSY_DUAL'
+                {market} · {(regimeData.strategy_mode || strategyMode) === 'TOO_BUSY_DUAL'
                   ? (isZh ? `激进双向 (${vehicles.leverage}x ${vehicles.long_etf}/${vehicles.short_etf})` : `Dual Attack (${vehicles.leverage}x ${vehicles.long_etf}/${vehicles.short_etf})`)
-                  : strategyMode === 'CORE_1X'
+                  : (regimeData.strategy_mode || strategyMode) === 'CORE_1X'
                     ? (isZh ? `1倍无杠杆 (${vehicles.long_etf}/${vehicles.cash_etf})` : `1x Core (${vehicles.long_etf}/${vehicles.cash_etf})`)
                     : (isZh ? `稳健长多护盾 (${vehicles.leverage}x ${vehicles.long_etf}/${vehicles.cash_etf})` : `Long-Only Shield (${vehicles.leverage}x ${vehicles.long_etf}/${vehicles.cash_etf})`)}
               </span>
@@ -65,7 +65,7 @@ export const TooBusySignalMatrix: React.FC<TooBusySignalMatrixProps> = ({
             <span className="prism-badge-positive text-xs">
               Long (S1–S4) = {regimeData.target_long_pct}% {vehicles.long_etf}
             </span>
-            {strategyMode === 'TOO_BUSY_DUAL' ? (
+            {(regimeData.strategy_mode || strategyMode) === 'TOO_BUSY_DUAL' ? (
               <>
                 <span>+</span>
                 <span className="prism-badge-brand text-xs">
@@ -187,7 +187,7 @@ export const TooBusySignalMatrix: React.FC<TooBusySignalMatrixProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                {isShortRule && strategyMode !== 'TOO_BUSY_DUAL' && (
+                {isShortRule && (regimeData.strategy_mode || strategyMode) !== 'TOO_BUSY_DUAL' && (!regimeData.strategy_profile || regimeData.strategy_profile === 'TOO_BUSY_3X_GROWTH') && (
                   <button
                     type="button"
                     onClick={() => setStrategyMode('TOO_BUSY_DUAL')}
