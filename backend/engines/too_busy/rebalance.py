@@ -547,6 +547,8 @@ def get_daily_launch_advice(
         "cash_etf": cash_sym,
         "gold_sleeve": regime.get("gold_sleeve"),
         "rebalance_required": ticket["rebalance_required"],
+        "days_since_last_entry": ticket.get("days_since_last_entry"),
+        "entry_hold_blocked": ticket.get("entry_hold_blocked"),
         "order_steps": ticket["order_steps"],
         "friction_warnings": ticket["friction_warnings"],
         "execution_clock": clock,

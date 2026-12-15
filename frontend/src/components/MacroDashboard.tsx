@@ -149,9 +149,16 @@ export const MacroDashboard: React.FC = () => {
                 : `Live formula at eff. σ = ${dragEst.sigma_pct_used}% and ^IRX T-Bill rf = ${dragEst.rf_pct_used}% (${rates_and_drag.drag_rf_source || 'BENCHMARK'})`}
             </p>
             {rates_and_drag.policy_rates_provenance && (
-              <p className="text-xs text-content-muted font-editorial mt-0.5">
-                {isZh ? rates_and_drag.policy_rates_provenance.note_zh : rates_and_drag.policy_rates_provenance.note_en}
-              </p>
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <span className="prism-badge-neutral font-mono text-xs">
+                  {isZh
+                    ? `央行固定基准 · ${rates_and_drag.policy_rates_provenance.fed_funds_as_of}`
+                    : `STATIC POLICY BENCHMARK · AS OF ${rates_and_drag.policy_rates_provenance.fed_funds_as_of}`}
+                </span>
+                <p className="text-xs text-content-muted font-editorial">
+                  {isZh ? rates_and_drag.policy_rates_provenance.note_zh : rates_and_drag.policy_rates_provenance.note_en}
+                </p>
+              </div>
             )}
           </div>
           {dragEst.excess_drag_warning && (

@@ -561,6 +561,7 @@ export interface TooBusyRebalanceResponse {
   rebalance_required: boolean;
   exit_override_applied?: boolean;
   rebalance_locked?: boolean;
+  days_since_last_entry?: number | null;
   entry_hold_blocked?: boolean;
   min_hold_days?: number;
   pdt_status: string;

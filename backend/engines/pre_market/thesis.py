@@ -68,7 +68,8 @@ def build_bilingual_thesis(
 
     asia_chg = nq_sessions.get("asia", {}).get("change_pct", 0.0)
     eu_chg = nq_sessions.get("europe", {}).get("change_pct", 0.0)
-    nq_chg = float(futures_quotes.get("NQ=F", {}).get("change_pct") or 0.0)
+    ov_nq_chg = nq_sessions.get("overnight_change_pct")
+    nq_chg = float(ov_nq_chg) if ov_nq_chg is not None else float(futures_quotes.get("NQ=F", {}).get("change_pct") or 0.0)
     vxn_px = float(futures_quotes.get("^VXN", {}).get("price") or 0.0)
     tnx_chg = float(futures_quotes.get("^TNX", {}).get("change_pct") or 0.0)
 
@@ -445,6 +446,7 @@ def generate_pre_market_briefing(
         today_date=now_et.date(),
         leverage=primary_leverage,
         calendar_source=cal_status,
+        nq_sessions=nq_sessions,
     )
     thesis_bundle = cls.build_bilingual_thesis(
         market=mkt,
@@ -478,6 +480,7 @@ def generate_pre_market_briefing(
         reg = TooBusyEngine.evaluate_live_regime(
             strategy_profile=profile_id,
             strategy_mode="TOO_BUSY_LONG_ONLY",
+            profit_lock_mode="OFF",
             market=mkt,
             lang=lang,
             use_live=use_live,
@@ -488,6 +491,8 @@ def generate_pre_market_briefing(
         )
         eod_regime_hint = {
             "strategy_profile": reg.get("strategy_profile"),
+            "profit_lock_mode": reg.get("profit_lock_mode", "OFF"),
+            "vol_throttle_mode": reg.get("vol_throttle_mode", "OFF"),
             "primary_etf": (reg.get("vehicles") or {}).get("long_etf", tqqq_sym),
             "gold_etf": (reg.get("vehicles") or {}).get("gold_etf"),
             "bond_etf": (reg.get("vehicles") or {}).get("bond_etf"),

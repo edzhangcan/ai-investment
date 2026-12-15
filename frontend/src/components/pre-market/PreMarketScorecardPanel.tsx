@@ -5,11 +5,12 @@ import {
   capturePreMarketSnapshotApi,
   scorePreMarketSnapshotsApi,
 } from '../../api/client';
-import { PreMarketScorecardResponse, PreMarketScorecardRow } from '../../types';
+import { PreMarketScorecardResponse, PreMarketScorecardRow, QuantStrategyProfile } from '../../types';
 import { BilingualHoverCard } from '../BilingualHoverCard';
 
 interface PreMarketScorecardPanelProps {
   market: 'US' | 'CA';
+  activeStrategy?: QuantStrategyProfile;
   onSelectTicker: (symbol: string) => void;
   isZh: boolean;
   briefingGeneratedAt?: string;
@@ -43,6 +44,7 @@ const getCalibrationBadgeClass = (verdict: string): string => {
 
 export const PreMarketScorecardPanel: React.FC<PreMarketScorecardPanelProps> = ({
   market,
+  activeStrategy,
   onSelectTicker,
   isZh,
   briefingGeneratedAt,
@@ -88,7 +90,7 @@ export const PreMarketScorecardPanel: React.FC<PreMarketScorecardPanelProps> = (
     setBusyAction('capture');
     setStatusNote(null);
     try {
-      const res = await capturePreMarketSnapshotApi(market);
+      const res = await capturePreMarketSnapshotApi(market, activeStrategy);
       setData(res.scorecard);
       const cap = Number(res.captured || 0);
       const upd = Number(res.updated || 0);

@@ -4,10 +4,15 @@ and App-Launch Daily Advice & Action Signal Banner.
 Completely isolated from existing Prism Loop single-stock and macro engines.
 """
 
+from datetime import date, datetime
 from typing import Optional, Dict, Any
+from zoneinfo import ZoneInfo
 from pydantic import BaseModel, Field
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, Depends, Query, Response
+from sqlmodel import Session, select
+from backend.database import get_session
 from backend.engines.too_busy_engine import TooBusyEngine
+from backend.models.db_models import TradeExecutionLogDB
 
 router = APIRouter(prefix="/api/too-busy", tags=["Too Busy 10-Min EOD Strategy"])
 
@@ -45,6 +50,48 @@ class TooBusyRebalanceRequest(BaseModel):
     lang: str = Field(default="en")
     use_live: bool = Field(default=True)
     force_refresh: bool = Field(default=False)
+
+
+def _resolve_days_since_last_entry(session: Session, payload: TooBusyRebalanceRequest) -> Optional[int]:
+    """Hydrates days_since_last_entry from TradeExecutionLogDB latest BUY when not explicitly provided."""
+    if payload.days_since_last_entry is not None:
+        return int(payload.days_since_last_entry)
+    try:
+        prof = TooBusyEngine.resolve_strategy_profile(payload.strategy_profile)
+        prof_id = str(prof["id"]) if prof is not None else None
+        mkt = (payload.market or "US").strip().upper()
+        stmt = (
+            select(TradeExecutionLogDB)
+            .where(TradeExecutionLogDB.action == "BUY")
+            .order_by(TradeExecutionLogDB.trade_date.desc(), TradeExecutionLogDB.id.desc())
+        )
+        rows = session.exec(stmt).all()
+        if not rows:
+            return None
+        target_symbols = set()
+        if prof is not None:
+            m_map = (prof.get("vehicles") or {}).get("CA" if mkt == "CA" else "US") or {}
+            if m_map.get("long"):
+                target_symbols.add(str(m_map["long"]).upper())
+            if m_map.get("secondary"):
+                target_symbols.add(str(m_map["secondary"]).upper())
+        else:
+            target_symbols.update({"TQQQ", "TQQQ.TO", "QLD", "QQQ", "QQQ.TO"})
+        latest_match = next(
+            (
+                r for r in rows
+                if str(r.symbol or "").upper() in target_symbols
+                or (prof_id is not None and str(r.strategy_profile or "") == prof_id)
+            ),
+            None,
+        )
+        if latest_match is None or not latest_match.trade_date:
+            return None
+        buy_dt = date.fromisoformat(str(latest_match.trade_date)[:10])
+        today_et = datetime.now(ZoneInfo("America/New_York")).date()
+        return max(0, (today_et - buy_dt).days)
+    except Exception:
+        return None
 
 
 def _extract_shared_ticket_kwargs(payload: TooBusyRebalanceRequest) -> Dict[str, Any]:
@@ -155,18 +202,30 @@ def get_too_busy_daily_advice(
 
 
 @router.post("/daily-advice")
-def post_too_busy_daily_advice(payload: TooBusyRebalanceRequest, response: Response):
+def post_too_busy_daily_advice(
+    payload: TooBusyRebalanceRequest,
+    response: Response,
+    session: Session = Depends(get_session),
+):
     """Returns personalized App-Launch Daily Advice & Action Signal based on saved <$10K holdings."""
     response.headers["Cache-Control"] = "no-store"
-    return TooBusyEngine.get_daily_launch_advice(**_extract_shared_ticket_kwargs(payload))
+    kwargs = _extract_shared_ticket_kwargs(payload)
+    kwargs["days_since_last_entry"] = _resolve_days_since_last_entry(session, payload)
+    return TooBusyEngine.get_daily_launch_advice(**kwargs)
 
 
 @router.post("/rebalance-ticket")
-def calculate_too_busy_rebalance_ticket(payload: TooBusyRebalanceRequest, response: Response):
+def calculate_too_busy_rebalance_ticket(
+    payload: TooBusyRebalanceRequest,
+    response: Response,
+    session: Session = Depends(get_session),
+):
     """Generates an exact whole-share <$10K EOD Rebalance Ticket with 10% hysteresis and PDT/Tax/FX audits."""
     response.headers["Cache-Control"] = "no-store"
+    kwargs = _extract_shared_ticket_kwargs(payload)
+    kwargs["days_since_last_entry"] = _resolve_days_since_last_entry(session, payload)
     res = TooBusyEngine.compute_rebalance_ticket(
-        **_extract_shared_ticket_kwargs(payload),
+        **kwargs,
         custom_long_price=payload.custom_long_price,
         custom_secondary_price=payload.custom_secondary_price,
         custom_short_price=payload.custom_short_price,

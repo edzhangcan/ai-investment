@@ -159,6 +159,11 @@ export const PreMarketRangeTable: React.FC<PreMarketRangeTableProps> = ({
                   <span>{item.days_to_earnings === 0 ? (isZh ? '今日财报' : 'EARN TODAY') : `${item.days_to_earnings}d`}</span>
                 </span>
               )}
+              {item.earnings_iv_warning && (
+                <span className="prism-badge-negative font-mono">
+                  {isZh ? '财报波动突增' : 'IV JUMP RISK'}
+                </span>
+              )}
             </div>
             <p className="text-xs text-content-muted truncate font-editorial">
               {item.company_name}
