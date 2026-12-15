@@ -479,7 +479,7 @@ export const TooBusyKeySignalsChecklist: React.FC<KeySignalsChecklistProps> = ({
         <div className="flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 text-positive" />
           <h3 className="text-base font-semibold text-content-primary">
-            {isZh ? '支撑今日建议的 4 个核心体检指标（红绿灯清单）' : '4 Key Signals Behind Today’s Recommendation'}
+            {isZh ? '决定今日仓位的 5 大核心信号（红绿灯雷达）' : '5 Key Signals Behind Today’s Recommendation'}
           </h3>
         </div>
         <span className="text-xs text-content-muted">
@@ -487,7 +487,7 @@ export const TooBusyKeySignalsChecklist: React.FC<KeySignalsChecklistProps> = ({
         </span>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-3">
         {signals.map((sig) => (
           <div key={sig.id} className="p-4 rounded bg-surface-subtle border border-border-subtle flex flex-col justify-between gap-3">
             <div>

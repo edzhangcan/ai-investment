@@ -299,9 +299,14 @@ def predict_asset_range(
             currency = meta.get("currency") or currency
             company_name = meta.get("shortName") or meta.get("longName") or company_name
             q = (daily_chart.get("indicators", {}).get("quote") or [{}])[0]
-            closes = [float(x) for x in (q.get("close") or []) if x is not None]
-            highs = [float(x) for x in (q.get("high") or []) if x is not None]
-            lows = [float(x) for x in (q.get("low") or []) if x is not None]
+            aligned = [
+                (float(h), float(l), float(c))
+                for h, l, c in zip(q.get("high") or [], q.get("low") or [], q.get("close") or [])
+                if h is not None and l is not None and c is not None and float(c) > 0
+            ]
+            highs = [t[0] for t in aligned]
+            lows = [t[1] for t in aligned]
+            closes = [t[2] for t in aligned]
             if closes:
                 is_live = True
                 reg_px = meta.get("regularMarketPrice")
@@ -313,7 +318,7 @@ def predict_asset_range(
                 if highs and lows:
                     prior_day_high = round(float(highs[-1]), 2)
                     prior_day_low = round(float(lows[-1]), 2)
-                if len(closes) >= 16 and len(highs) >= 16 and len(lows) >= 16:
+                if len(closes) >= 16:
                     trs = []
                     for i in range(1, len(closes)):
                         tr = max(
@@ -490,18 +495,19 @@ def predict_asset_range(
     pm_change_pct = round(((pre_market_px - pm_anchor) / pm_anchor) * 100.0, 2) if (pre_market_px and pm_anchor > 0) else 0.0
     overnight_gap_pct = round(((ref_price - prior_close) / prior_close) * 100.0, 2) if prior_close > 0 else 0.0
 
-    # 1-sigma Daily Move %
-    atr_pct = ((atr_14 / prior_close) * 100.0 * 0.85) if (atr_14 > 0 and prior_close > 0) else (4.2 if is_leveraged_index else 2.2)
+    # 1-sigma Remaining Regular-Session Move % (~65% of 24h daily variance falls inside 09:30-16:00 ET)
+    intraday_scale = math.sqrt(0.65)
+    atr_pct = ((atr_14 / prior_close) * 100.0 * intraday_scale) if (atr_14 > 0 and prior_close > 0) else (3.6 if is_leveraged_index else 1.9)
     if is_leveraged_index:
         eff_lev = max(1.0, float(index_leverage or 3.0))
         if vxn_price and vxn_price > 0:
-            vxn_lev_daily = eff_lev * (vxn_price / math.sqrt(252.0))
-            em_1sigma_pct = 0.60 * vxn_lev_daily + 0.40 * atr_pct
+            vxn_lev_intraday = eff_lev * (vxn_price / math.sqrt(252.0)) * intraday_scale
+            em_1sigma_pct = 0.60 * vxn_lev_intraday + 0.40 * atr_pct
         else:
             em_1sigma_pct = atr_pct
     else:
-        rvol_daily = rvol_20 / math.sqrt(252.0)
-        em_1sigma_pct = 0.50 * rvol_daily + 0.50 * atr_pct
+        rvol_intraday = (rvol_20 / math.sqrt(252.0)) * intraday_scale
+        em_1sigma_pct = 0.50 * rvol_intraday + 0.50 * atr_pct
 
     em_1sigma_pct = round(max(0.6, min(15.0, em_1sigma_pct)), 2)
 
@@ -597,7 +603,9 @@ def predict_asset_range(
         "vah": vp["vah"],
         "poc": vp["poc"],
         "val": vp["val"],
+        "vwap_2d": vp["vwap_5d"],
         "vwap_5d": vp["vwap_5d"],
+        "earnings_iv_warning": bool(days_to_earnings is not None and 0 <= days_to_earnings <= 2),
         "sma_50": sma_50 or None,
         "sma_200": sma_200 or None,
         "buy_in_price": buy_in_price,

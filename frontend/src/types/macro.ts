@@ -80,6 +80,15 @@ export interface LeverageDragTier {
 export interface MacroRatesAndDrag {
   fed_funds_pct: number;
   boc_rate_pct: number;
+  irx_tbill_pct?: number;
+  drag_rf_source?: string;
+  policy_rates_provenance?: {
+    source_mode: string;
+    fed_funds_as_of: string;
+    boc_rate_as_of: string;
+    note_en: string;
+    note_zh: string;
+  };
   us_10y_pct: number;
   yield_spread_10y_2y: number;
   dxy_price: number;

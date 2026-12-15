@@ -1015,30 +1015,20 @@ def fetch_live_futures_gap(
 def fetch_market_news(cls, use_live: bool = True, force_refresh: bool = False) -> List[Dict[str, Any]]:
     """
     Fetches live Nasdaq-100 / QQQ / macro market news headlines from Yahoo Finance (300s TTL)
-    with catalyst & sentiment classification, falling back to deterministic items when offline.
+    with honest offline telemetry (never fabricating fake calendar-month headlines when live fetch fails).
     """
-    fallback_items = [
-        {
-            "title": "Nasdaq-100 Rebounds Into Weekend Close as AI & Mega-Cap Tech Momentum Stabilizes",
-            "publisher": "Market Desk",
-            "published_at_est": "Recent Session",
-            "sentiment": "BULLISH",
-            "catalyst_en": "AI & Tech Momentum Inflection",
-            "catalyst_zh": "AI 与科技龙头动能企稳回升",
-            "link": "https://finance.yahoo.com/quote/QQQ",
-        },
-        {
-            "title": "Month-End & Early-December Institutional Flows Support Large-Cap Growth Benchmarks",
-            "publisher": "Quantitative Research",
-            "published_at_est": "Seasonal Window",
-            "sentiment": "BULLISH",
-            "catalyst_en": "Late-Nov / Early-Dec Seasonal Inflows",
-            "catalyst_zh": "11月末至12月初机构季节性资金流入",
-            "link": "https://finance.yahoo.com/quote/%5ENDX",
-        },
-    ]
     if not use_live:
-        return fallback_items
+        return [
+            {
+                "title": "Live news feed disabled in offline mode (use_live=False) — signals depend strictly on ^NDX price & volatility math.",
+                "publisher": "System Telemetry (Offline Mode)",
+                "published_at_est": "Offline Simulation",
+                "sentiment": "NEUTRAL",
+                "catalyst_en": "Offline Deterministic Audit",
+                "catalyst_zh": "离线确定性回放模式（无实时新闻源）",
+                "link": "https://finance.yahoo.com/quote/%5ENDX",
+            }
+        ]
 
     now = time.time()
     if not force_refresh:
@@ -1109,7 +1099,7 @@ def fetch_market_news(cls, use_live: bool = True, force_refresh: bool = False) -
             _facade()._MARKET_NEWS_CACHE["timestamp"] = now
             _facade()._MARKET_NEWS_CACHE["items"] = items
         return items
-    return fallback_items
+    return []
 
 def evaluate_live_regime(
     cls,
@@ -1395,8 +1385,8 @@ def compute_cross_border_duet(
             "target_cash_pct": us_c,
             "allocation_summary_en": us_alloc,
             "allocation_summary_zh": us_alloc,
-            "rationale_en": f"Uses native USD zero-FX 3x liquidity. Today Dual mode sets {us_alloc} under the RSI_10 >= 30 anti-squeeze floor.",
-            "rationale_zh": f"利用美股零换汇成本与最高 3倍流动性。今日双工策略目标配置 {us_alloc}（含 RSI_10 >= 30 防轧空保护）。",
+            "rationale_en": f"Uses native USD zero-FX 3x liquidity. Today Dual mode sets {us_alloc} under the RSI_10 >= 35 & RSI_5 >= 28 anti-squeeze floor.",
+            "rationale_zh": f"利用美股零换汇成本与最高 3倍流动性。今日双工策略目标配置 {us_alloc}（含 RSI_10 >= 35 且 RSI_5 >= 28 防轧空保护）。",
         },
         "cad_pod": {
             "role_en": "3x Native CAD Shield Anchor",

@@ -242,7 +242,7 @@ def test_too_busy_fastapi_endpoints():
     assert "balanced_long_only_track" in guide["recommended_strategy"]
     assert len(guide["execution_timeline_explainer"]["steps"]) == 4
     assert len(guide["execution_timeline_explainer"]["why_today_predicts_tomorrow"]) == 3
-    assert len(guide["key_signals_checklist"]) == 4
+    assert len(guide["key_signals_checklist"]) == 5
     assert "headline_en" in guide["action_verdict"]
     assert "proposal_rationale" in guide
     assert len(guide["proposal_rationale"]["metric_drivers"]) == 4

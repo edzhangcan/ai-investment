@@ -664,6 +664,7 @@ class MacroEngine:
                     hyg_f = pool.submit(_quote_with_chg, "HYG", 79.4)
                     tnx_f = pool.submit(_quote_with_chg, "^TNX", float(us_m.get("dgs10_10y_yield_pct", 4.25)))
                     dxy_f = pool.submit(_quote_with_chg, "DX-Y.NYB", 103.2)
+                    irx_f = pool.submit(_quote_with_chg, "^IRX", float(us_m.get("fed_funds_rate", 4.125)))
 
                     matrix = [f.result() for f in asset_futs]
                     vxn_px, _ = vxn_f.result()
@@ -672,12 +673,16 @@ class MacroEngine:
                     _, hyg_chg = hyg_f.result()
                     us_10y_px, _ = tnx_f.result()
                     dxy_px, _ = dxy_f.result()
+                    irx_px, _ = irx_f.result()
+                    drag_rf_src = "YAHOO_FINANCE_LIVE (^IRX 13W T-Bill)"
             else:
                 matrix = [cls._fetch_series_snapshot(sp, False, False) for sp in _QUANT_ASSET_SPECS]
                 vxn_px, vix_px, vix3m_px = 20.8, 15.2, 17.6
                 hyg_chg = 0.12
                 us_10y_px = float(us_m.get("dgs10_10y_yield_pct", 4.25))
                 dxy_px = 103.2
+                irx_px = float(us_m.get("fed_funds_rate", 4.125))
+                drag_rf_src = "STATIC_POLICY_BENCHMARK"
 
             if vol_credit_overrides:
                 vxn_px = float(vol_credit_overrides.get("vxn", vxn_px))
@@ -694,13 +699,15 @@ class MacroEngine:
             else:
                 stress_level = "CALM"
 
-            fed_funds = float(us_m.get("fed_funds_rate", 5.25))
-            boc_rate = float(ca_m.get("boc_overnight_rate", 4.50))
+            fed_funds = float(us_m.get("fed_funds_rate", 4.125))
+            boc_rate = float(ca_m.get("boc_overnight_rate", 2.75))
+            drag_rf_pct = round(irx_px, 2) if (irx_px and irx_px > 0) else fed_funds
             spread_10_2 = float(us_m.get("ten_two_yield_spread", 0.15))
             usdcad_rate = float(next((r["price"] for r in matrix if r["symbol"] == "CAD=X"), ca_m.get("usdcad_exchange_rate", 1.368)))
             ndx_rvol = float(next((r["rvol_10_pct"] for r in matrix if r["symbol"] == "^NDX"), 18.4))
             eff_vol = max(ndx_rvol, vxn_px)
-            drag_est = cls._compute_drag_tiers(eff_vol, fed_funds)
+            drag_est = cls._compute_drag_tiers(eff_vol, drag_rf_pct)
+            pr_meta = macro_raw.get("policy_rates_meta") or {}
 
             live_cnt = sum(1 for r in matrix if r.get("is_live"))
             total_cnt = len(matrix)
@@ -729,6 +736,15 @@ class MacroEngine:
                 "rates_and_drag": {
                     "fed_funds_pct": fed_funds,
                     "boc_rate_pct": boc_rate,
+                    "irx_tbill_pct": round(drag_rf_pct, 2),
+                    "drag_rf_source": drag_rf_src,
+                    "policy_rates_provenance": {
+                        "source_mode": pr_meta.get("source_mode", "STATIC_POLICY_BENCHMARK"),
+                        "fed_funds_as_of": pr_meta.get("fed_funds_as_of", us_m.get("statement_date", "2026-12-09")),
+                        "boc_rate_as_of": pr_meta.get("boc_rate_as_of", ca_m.get("statement_date", "2026-12-09")),
+                        "note_en": "Fed Funds & BoC Overnight are static central-bank target benchmarks; financing drag tracks live ^IRX 13-week T-Bill yield.",
+                        "note_zh": "联邦基金利率与加拿大央行隔夜利率为官方公告静态基准；杠杆借贷损耗则实时追踪 ^IRX 短期美债收益率。",
+                    },
                     "us_10y_pct": round(us_10y_px, 2),
                     "yield_spread_10y_2y": spread_10_2,
                     "dxy_price": round(dxy_px, 2),

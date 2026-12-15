@@ -15,6 +15,7 @@ from backend.core.market_time import (
     get_next_trading_day,
     get_ny_tz,
     is_opex_day,
+    is_us_early_close_day,
     is_us_market_holiday,
 )
 from backend.data_sources.market_gateway import MarketDataGateway
@@ -233,9 +234,19 @@ def slice_nq_sessions_and_profile(
     eu_bars = [b for b in bars_15m if eu_start <= b["dt_et"] < eu_end]
     us_bars = [b for b in bars_15m if us_start <= b["dt_et"] < us_end]
 
-    # Prior regular close proxy: last bar strictly before asia_start (around 16:00-17:00 ET)
+    # Prior cash close anchor: last bar at or before official cash close (16:00 ET / 13:00 ET early close)
     prior_bars = [b for b in bars_15m if b["dt_et"] < asia_start]
-    prior_cash_close = round(prior_bars[-1]["close"], 2) if prior_bars else round(bars_15m[0]["open"], 2)
+    if prior_bars:
+        last_prior_day = prior_bars[-1]["dt_et"].date()
+        close_hhmm = 1300 if is_us_early_close_day(last_prior_day) else 1600
+        cash_bars = [
+            b for b in prior_bars
+            if b["dt_et"].date() == last_prior_day
+            and (b["dt_et"].hour * 100 + b["dt_et"].minute) <= close_hhmm
+        ]
+        prior_cash_close = round((cash_bars[-1] if cash_bars else prior_bars[-1])["close"], 2)
+    else:
+        prior_cash_close = round(bars_15m[0]["open"], 2)
 
     def _summarize_session(s_bars: List[Dict[str, Any]], anchor_px: Optional[float]) -> Dict[str, Any]:
         if not s_bars:
@@ -267,9 +278,14 @@ def slice_nq_sessions_and_profile(
     current_nq = overnight_all[-1]["close"] if overnight_all else bars_15m[-1]["close"]
 
     # Sweep Detection (Asia vs Europe/US Pre-Market)
-    sweep_status = "INSIDE_ASIA_RANGE"
-    sweep_en = "Range-bound inside Asia highs/lows — wait for 09:30–10:00 ET Clearing Range break."
-    sweep_zh = "欧盘及美盘盘前仍处于亚洲高低点区间内震荡 —— 耐心等待 09:30–10:00 ET 清理区间突破。"
+    if europe["bar_count"] == 0 and us_pre["bar_count"] == 0:
+        sweep_status = "ASIA_IN_PROGRESS"
+        sweep_en = "Asia session underway — Europe/Pre-Market liquidity sweep window opens at 03:00 ET."
+        sweep_zh = "亚洲交易时段进行中 —— 欧盘与美盘盘前流动性扫荡窗口将于 03:00 ET 开启。"
+    else:
+        sweep_status = "INSIDE_ASIA_RANGE"
+        sweep_en = "Range-bound inside Asia highs/lows — wait for 09:30–10:00 ET Clearing Range break."
+        sweep_zh = "欧盘及美盘盘前仍处于亚洲高低点区间内震荡 —— 耐心等待 09:30–10:00 ET 清理区间突破。"
 
     if asia["high"] is not None and europe["high"] is not None:
         broke_high = europe["high"] > asia["high"] or (us_pre["high"] is not None and us_pre["high"] > asia["high"])

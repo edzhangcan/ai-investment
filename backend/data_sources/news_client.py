@@ -54,8 +54,15 @@ def parse_published_date(published_at_str: str) -> Optional[datetime]:
     except Exception:
         pass
 
-    # Attempt standard ISO and common datetime formats
-    for fmt in ("%Y-%m-%d", "%Y-%m-%dT%H:%M:%SZ", "%Y-%m-%dT%H:%M:%S%z", "%Y-%m-%d %H:%M:%S"):
+    # Attempt ISO-8601 (fractional seconds, Z or offset) and common datetime formats
+    try:
+        dt_iso = datetime.fromisoformat(s.replace("Z", "+00:00"))
+        if dt_iso.tzinfo is None:
+            dt_iso = dt_iso.replace(tzinfo=timezone.utc)
+        return dt_iso.astimezone(timezone.utc)
+    except ValueError:
+        pass
+    for fmt in ("%Y-%m-%d", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M %Z"):
         try:
             dt = datetime.strptime(s, fmt)
             if dt.tzinfo is None:

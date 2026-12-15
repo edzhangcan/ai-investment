@@ -502,8 +502,8 @@ def get_daily_launch_advice(
     elif tgt_short_pct > 0.0:
         action_signal = "ROTATE_TO_BEAR_SHORT"
         sig_en, sig_zh = f"BEAR SHORT ACTIVE ({tgt_short_pct:.0f}% {short_sym} / {tgt_cash_pct:.0f}% {cash_sym})", f"开启熊市反向做空 ({tgt_short_pct:.0f}% {short_sym} / {tgt_cash_pct:.0f}% {cash_sym})"
-        adv_en = f"Dual Attack detected a confirmed bear downtrend while RSI(10) >= 30. Rotate into {tgt_short_pct:.0f}% {short_sym} + {tgt_cash_pct:.0f}% {cash_sym} at 15:50 EST."
-        adv_zh = f"双工激进引擎检测到确诊熊市下跌（且 RSI_10 >= 30 无暴弹风险），请在 15:50 EST 配置 {tgt_short_pct:.0f}% {short_sym} + {tgt_cash_pct:.0f}% {cash_sym}。"
+        adv_en = f"Dual Attack detected a confirmed bear downtrend while RSI(10) >= 35 & RSI(5) >= 28. Rotate into {tgt_short_pct:.0f}% {short_sym} + {tgt_cash_pct:.0f}% {cash_sym} at 15:50 EST."
+        adv_zh = f"双工激进引擎检测到确诊熊市下跌（且 RSI_10 >= 35 与 RSI_5 >= 28 均通过防暴弹底线），请在 15:50 EST 配置 {tgt_short_pct:.0f}% {short_sym} + {tgt_cash_pct:.0f}% {cash_sym}。"
     elif tgt_long_pct == 0.0:
         action_signal = "ROTATE_TO_CASH_SHIELD"
         sig_en, sig_zh = f"MOVE TO T-BILL SHIELD (0% {long_sym} / 100% {cash_sym})", f"切换国债避险护盾 (0% {long_sym} / 100% {cash_sym})"

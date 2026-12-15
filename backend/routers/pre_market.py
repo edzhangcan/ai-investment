@@ -102,14 +102,15 @@ def get_pre_market_scorecard(
 def capture_pre_market_scorecard(
     response: Response,
     market: str = Query(default="US"),
+    strategy_profile: Optional[str] = Query(default=None),
     use_live: bool = Query(default=True),
     session: Session = Depends(get_session),
 ):
-    """Manually captures today's Pre-Market forecast snapshot for TQQQ/TQQQ.TO + HOLDING positions."""
+    """Manually captures today's Pre-Market forecast snapshot for the active strategy ETF + HOLDING positions."""
     response.headers["Cache-Control"] = "no-store"
     mkt = "CA" if (market or "US").strip().upper() == "CA" else "US"
     briefing = PreMarketEngine.generate_pre_market_briefing(
-        market=mkt, lang="en", use_live=use_live, force_refresh=False, session=session
+        market=mkt, lang="en", use_live=use_live, force_refresh=False, session=session, strategy_profile=strategy_profile
     )
     cap = capture_premarket_snapshots(session, briefing, capture_source="MANUAL")
     return {**cap, "scorecard": get_scorecard_summary(session, market=mkt)}

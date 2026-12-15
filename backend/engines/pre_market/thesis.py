@@ -273,12 +273,12 @@ def _load_holding_positions(cls, session: Any = None) -> List[Dict[str, Any]]:
         _facade().logger.debug("Could not load HOLDING positions: %s", exc)
         return []
 
-def _fetch_overnight_news(cls, symbols: List[str], use_live: bool = True) -> List[Dict[str, Any]]:
+def _fetch_overnight_news(cls, symbols: List[str], use_live: bool = True, force_refresh: bool = False) -> List[Dict[str, Any]]:
     if not use_live:
         return []
     try:
         from backend.data_sources.news_client import NewsClient, parse_published_date
-        raw_map = NewsClient.fetch_batch_stock_news(symbols[:6], force_refresh=False)
+        raw_map = NewsClient.fetch_batch_stock_news(symbols[:6], force_refresh=force_refresh)
         now_utc = datetime.datetime.now(datetime.timezone.utc)
         cutoff = now_utc - datetime.timedelta(hours=18)
         fresh: List[Dict[str, Any]] = []
@@ -384,7 +384,7 @@ def generate_pre_market_briefing(
                 cls._fetch_yahoo_chart, "NQ=F", "interval=15m&range=5d&includePrePost=true", 5.5, force_refresh
             )
             cal_fut = pool.submit(cls.fetch_economic_calendar, True, force_refresh)
-            news_fut = pool.submit(cls._fetch_overnight_news, list(dict.fromkeys([tqqq_sym, "QQQ"] + holding_syms)), True)
+            news_fut = pool.submit(cls._fetch_overnight_news, list(dict.fromkeys([tqqq_sym, "QQQ"] + holding_syms)), True, force_refresh)
 
             asia_indices = [f.result() for f in asia_futs]
             europe_indices = [f.result() for f in eu_futs]
@@ -490,12 +490,15 @@ def generate_pre_market_briefing(
             "strategy_profile": reg.get("strategy_profile"),
             "primary_etf": (reg.get("vehicles") or {}).get("long_etf", tqqq_sym),
             "gold_etf": (reg.get("vehicles") or {}).get("gold_etf"),
+            "bond_etf": (reg.get("vehicles") or {}).get("bond_etf"),
             "cash_etf": (reg.get("vehicles") or {}).get("cash_etf"),
+            "rebalance_locked": bool(reg.get("rebalance_locked")),
             "regime_code": reg.get("regime_code"),
             "regime_label_en": reg.get("regime_label_en"),
             "regime_label_zh": reg.get("regime_label_zh"),
             "target_long_pct": reg.get("target_long_pct", 0),
             "target_gold_pct": reg.get("target_gold_pct", 0),
+            "target_bond_pct": reg.get("target_bond_pct", 0),
             "target_cash_pct": reg.get("target_cash_pct", 100),
         }
     except Exception:

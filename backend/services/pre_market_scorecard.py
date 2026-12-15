@@ -67,10 +67,10 @@ def _is_row_settle_eligible(snapshot_date_str: str, ref_et: datetime) -> bool:
 
 
 def _fetch_realized_daily_ohlc_for_symbol(symbol: str) -> Dict[str, Dict[str, float]]:
-    """Fetches last 1mo of realized daily OHLC bars via MarketDataGateway keyed by NY YYYY-MM-DD."""
+    """Fetches last 6mo of realized daily OHLC bars via MarketDataGateway keyed by NY YYYY-MM-DD."""
     sym = symbol.upper().strip()
     chart = MarketDataGateway.fetch_chart(
-        sym, range_str="1mo", interval="1d", ttl_seconds=300.0, use_live=True, timeout=5.0
+        sym, range_str="6mo", interval="1d", ttl_seconds=300.0, use_live=True, timeout=5.0
     )
     raw_bars = MarketDataGateway.extract_ohlc_bars(chart, ny_tz=_get_ny_tz())
     return {
@@ -96,7 +96,11 @@ def capture_premarket_snapshots(
     mkt = "CA" if str(briefing.get("market") or "US").strip().upper() == "CA" else "US"
     src = (capture_source or "SCHEDULED_0920").upper().strip()
 
-    if src != "MANUAL" and (ref_et.weekday() >= 5 or is_us_market_holiday(ref_et.date())):
+    if src == "MANUAL" and ref_et.weekday() < 5 and not is_us_market_holiday(ref_et.date()):
+        if (ref_et.hour * 100 + ref_et.minute) >= 1000:
+            src = "LATE_MANUAL_UNGRADED"
+
+    if src not in ("MANUAL", "LATE_MANUAL_UNGRADED") and (ref_et.weekday() >= 5 or is_us_market_holiday(ref_et.date())):
         return {
             "snapshot_date": snapshot_date,
             "market": mkt,
@@ -358,10 +362,10 @@ def get_scorecard_summary(
         PreMarketSnapshotDB.symbol.asc(),
     )
     rows = list(session.exec(stmt).all())
-    scored_rows = [r for r in rows if r.scored_at is not None]
+    scored_rows = [r for r in rows if r.scored_at is not None and r.capture_source != "LATE_MANUAL_UNGRADED"]
     total_snapshots = len(rows)
     scored_count = len(scored_rows)
-    pending_count = total_snapshots - scored_count
+    pending_count = sum(1 for r in rows if r.scored_at is None)
 
     if scored_count > 0:
         hit_half = round(

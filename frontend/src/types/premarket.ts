@@ -206,12 +206,15 @@ export interface PreMarketBriefingResponse {
     strategy_profile?: QuantStrategyProfile | null;
     primary_etf?: string;
     gold_etf?: string;
+    bond_etf?: string;
     cash_etf?: string;
+    rebalance_locked?: boolean;
     regime_code?: string;
     regime_label_en?: string;
     regime_label_zh?: string;
     target_long_pct?: number;
     target_gold_pct?: number;
+    target_bond_pct?: number;
     target_cash_pct?: number;
   } | null;
 }
