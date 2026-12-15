@@ -194,9 +194,10 @@ def _simulate_backtest_series(
         r_gold_d, gold_on, r_fx_d = aux_records[idx_rec] if aux_records is not None else (0.0, False, 0.0)
         d_str = str(day_features.get("date_str") or f"{yr:04d}-01")
         ym_key = d_str[:7]
-        if prev_ym is None or ym_key != prev_ym:
+        is_month_edge = (prev_ym is None or ym_key != prev_ym)
+        prev_ym = ym_key
+        if not gold_monthly_only or is_month_edge:
             monthly_gold_on = bool(gold_on)
-            prev_ym = ym_key
         eff_gold_on = monthly_gold_on if gold_monthly_only else bool(gold_on)
 
         scores = cls._score_sub_strategies(
@@ -254,8 +255,16 @@ def _simulate_backtest_series(
             w_l = prev_w_l
 
         idle_w = max(0.0, 1.0 - w_l - w_s)
+        eq_shifted_material = abs(w_l - prev_w_l) >= 0.15 - 1e-9
+        if gold_monthly_only and not is_month_edge and eq_shifted_material:
+            eff_gold_on = bool(gold_on)
+            monthly_gold_on = eff_gold_on
         w_gold = min(idle_w, gold_cap) if (gold_cap > 0.0 and eff_gold_on) else 0.0
-        if not is_defensive_exit and abs(w_gold - prev_w_g) < min(0.15, hyst) and w_l == prev_w_l and w_gold > 0.0 and prev_w_g > 0.0:
+        if gold_monthly_only:
+            if not is_defensive_exit and not eq_shifted_material:
+                if not is_month_edge or (abs(w_gold - prev_w_g) < 0.20 and w_gold > 0.0 and prev_w_g > 0.0):
+                    w_gold = min(idle_w, prev_w_g)
+        elif not is_defensive_exit and abs(w_gold - prev_w_g) < min(0.15, hyst) and w_l == prev_w_l and w_gold > 0.0 and prev_w_g > 0.0:
             w_gold = min(idle_w, prev_w_g)
 
         turnover = abs(w_l - prev_w_l) + abs(w_s - prev_w_s) + abs(w_gold - prev_w_g)
@@ -291,8 +300,12 @@ def _simulate_backtest_series(
         r_long_real = max(-0.99, lev * r_ndx - drag_long_daily)
         r_short_real = max(-0.99, -3.0 * r_ndx - drag_short_daily)
         r_gold_real = r_gold_d - drag_gold_daily
-        r_port_usd = w_l * r_long_real + w_s * r_short_real + w_gold * r_gold_real + w_cash * rf_daily - slippage
-        r_port_real = ((1.0 + r_port_usd) * (1.0 + r_fx_d) - 1.0) if cad_unhedged else r_port_usd
+        if cad_unhedged:
+            r_long_cad = (1.0 + r_long_real) * (1.0 + r_fx_d) - 1.0
+            r_short_cad = (1.0 + r_short_real) * (1.0 + r_fx_d) - 1.0
+            r_port_real = w_l * r_long_cad + w_s * r_short_cad + w_gold * r_gold_real + w_cash * rf_daily - slippage
+        else:
+            r_port_real = w_l * r_long_real + w_s * r_short_real + w_gold * r_gold_real + w_cash * rf_daily - slippage
         r_port_naive = w_l * max(-0.99, lev * r_ndx) + w_s * max(-0.99, -3.0 * r_ndx) + w_gold * r_gold_d + w_cash * rf_daily
         r_tqqq_day = max(-0.99, 3.0 * r_ndx - ((2.0 * (rf_ann + 0.0050) + 0.0095) / 252.0))
 
@@ -429,6 +442,7 @@ def _simulate_multi_asset_backtest_series(
     cad_unhedged: bool = False,
     target_vol_pct: float = 16.0,
     include_curve: bool = False,
+    rf_ann_series: Optional[List[float]] = None,
 ) -> Dict[str, Any]:
     """
     Simulates MULTI_ASSET_1X_CONSERVATIVE (Cross-Asset Dual Momentum + Vol16)
@@ -467,7 +481,7 @@ def _simulate_multi_asset_backtest_series(
             continue
         day_count += 1
         idx = i - 1
-        rf_ann = cls.get_historical_rf_rate(yr)
+        rf_ann = float(rf_ann_series[idx]) if (rf_ann_series is not None and 0 <= idx < len(rf_ann_series)) else cls.get_historical_rf_rate(yr)
         rf_daily = rf_ann / 252.0
         ym_key = dates[i][:7]
         if prev_ym is not None and ym_key != prev_ym:
@@ -518,11 +532,19 @@ def _simulate_multi_asset_backtest_series(
                 for s in w_tgt:
                     w_tgt[s] = round((w_tgt[s] * scale) / 0.05) * 0.05
 
+        import datetime as _dt
+        is_friday = _dt.date.fromisoformat(dates[idx]).weekday() == 4
+        sma200_qqq = sum(closes_ndx[idx - 199 : idx + 1]) / 200.0
+        sma200_spy = sum(spy_closes[idx - 199 : idx + 1]) / 200.0
+        below_200_override = bool((w_prev["QQQ"] > 0.0 and closes_ndx[idx] <= sma200_qqq) or (w_prev["SPY"] > 0.0 and spy_closes[idx] <= sma200_spy))
+        crash_override = bool(eq_brake or below_200_override)
         eq_prev = w_prev["QQQ"] + w_prev["SPY"]
         eq_now = w_tgt["QQQ"] + w_tgt["SPY"]
         is_defensive_cut = ((eq_prev - eq_now) >= 0.15 - 1e-9) and eq_prev > 0.0
         max_diff = max(abs(w_tgt[s] - w_prev[s]) for s in w_tgt)
-        if not is_defensive_cut:
+        if day_count > 1 and not is_friday and not crash_override:
+            w_tgt = dict(w_prev)
+        elif not is_defensive_cut and not crash_override:
             if max_diff < hyst:
                 w_tgt = dict(w_prev)
             elif min_hold_days > 0 and days_since_trade < min_hold_days:
@@ -553,8 +575,16 @@ def _simulate_multi_asset_backtest_series(
 
         er_map = {"QQQ": 0.0020 / 252.0, "SPY": 0.0009 / 252.0, "GLD": 0.0040 / 252.0, "TLT": 0.0015 / 252.0}
         ret_map = {"QQQ": r_qqq_d, "SPY": r_spy_d, "GLD": r_gld_d, "TLT": r_tlt_d}
-        r_port_usd = sum(w_tgt[s] * (ret_map[s] - er_map[s]) for s in w_tgt) + w_cash * rf_daily - slippage
-        r_port_real = ((1.0 + r_port_usd) * (1.0 + r_fx_d) - 1.0) if cad_unhedged else r_port_usd
+        if cad_unhedged:
+            usd_sleeves = ("QQQ", "SPY", "TLT")
+            r_port_real = (
+                sum(w_tgt[s] * ((1.0 + ret_map[s] - er_map[s]) * (1.0 + r_fx_d) - 1.0) for s in usd_sleeves)
+                + w_tgt["GLD"] * (ret_map["GLD"] - er_map["GLD"])
+                + w_cash * rf_daily
+                - slippage
+            )
+        else:
+            r_port_real = sum(w_tgt[s] * (ret_map[s] - er_map[s]) for s in w_tgt) + w_cash * rf_daily - slippage
         r_port_naive = sum(w_tgt[s] * ret_map[s] for s in w_tgt) + w_cash * rf_daily
 
         port_rets.append(r_port_real)
@@ -727,13 +757,14 @@ def run_backtest(
     rvol20_series = cls._compute_rvol_series(closes, 20)
 
     if use_live:
-        with ThreadPoolExecutor(max_workers=6) as pool:
+        with ThreadPoolExecutor(max_workers=8) as pool:
             fut_vxn = pool.submit(cls.get_vol_daily_map, "^VXN", True, force_refresh)
             fut_vix = pool.submit(cls.get_vol_daily_map, "^VIX", True, force_refresh)
             fut_vix3m = pool.submit(cls.get_vol_daily_map, "^VIX3M", True, force_refresh)
             fut_gld = pool.submit(cls.get_vol_daily_map, "GLD", True, force_refresh)
             fut_spy = pool.submit(cls.get_vol_daily_map, "SPY", True, force_refresh)
             fut_tlt = pool.submit(cls.get_vol_daily_map, "TLT", True, force_refresh)
+            fut_irx = pool.submit(cls.get_vol_daily_map, "^IRX", True, force_refresh)
             fut_cad = pool.submit(cls.get_vol_daily_map, "CAD=X", True, force_refresh) if cad_unhedged else None
             vxn_map = fut_vxn.result()
             vix_map = fut_vix.result()
@@ -741,9 +772,10 @@ def run_backtest(
             gld_map = fut_gld.result()
             spy_map = fut_spy.result()
             tlt_map = fut_tlt.result()
+            irx_map = fut_irx.result()
             cad_map = fut_cad.result() if fut_cad is not None else {}
     else:
-        vxn_map, vix_map, vix3m_map, gld_map, spy_map, tlt_map, cad_map = {}, {}, {}, {}, {}, {}, {}
+        vxn_map, vix_map, vix3m_map, gld_map, spy_map, tlt_map, irx_map, cad_map = {}, {}, {}, {}, {}, {}, {}, {}
 
     # Backward-ratio-anchored cross-asset & FX series eliminate IPO / missing-bar splice cliffs
     gold_closes = _build_aligned_series(dates, gld_map, default_base=110.0, drift_ann=0.085, amp=0.003, freq=0.09, max_step_ret=0.35, min_floor=20.0)
@@ -757,6 +789,7 @@ def run_backtest(
 
     vix_series: List[float] = []
     vix3m_series: List[float] = []
+    rf_ann_series: List[float] = []
     for idx_all, d_str in enumerate(dates):
         v_day = vix_map.get(d_str)
         v_eff = float(v_day) if (v_day is not None and float(v_day) > 0.0) else (rvol20_series[idx_all] / 1.18)
@@ -764,6 +797,9 @@ def run_backtest(
         v3_eff = float(v3_day) if (v3_day is not None and float(v3_day) > 0.0) else max(12.0, v_eff * 1.08)
         vix_series.append(v_eff)
         vix3m_series.append(v3_eff)
+        irx_raw = irx_map.get(d_str)
+        rf_eff = max(0.0, min(0.20, float(irx_raw) / 100.0)) if (irx_raw is not None and float(irx_raw) >= 0.0) else cls.get_historical_rf_rate(int(d_str[:4]))
+        rf_ann_series.append(rf_eff)
 
     day_records: List[Tuple[int, float, float, float, Dict[str, Any]]] = []
     aux_records: List[Tuple[float, bool, float]] = []
@@ -772,11 +808,10 @@ def run_backtest(
         if yr < start_year:
             continue
         r_ndx = (closes[i] / closes[i - 1]) - 1.0
-        rf_ann = cls.get_historical_rf_rate(yr)
-        rf_daily = rf_ann / 252.0
-
         # Decision uses day (i-1) 15:50 EST snapshot -> captures day (i) return (zero look-ahead bias)
         idx = i - 1
+        rf_ann = rf_ann_series[idx]
+        rf_daily = rf_ann / 252.0
         c = closes[idx]
         w20 = closes[idx - 19 : idx + 1]
         sma_20 = sum(w20) / 20.0
@@ -960,6 +995,7 @@ def run_backtest(
                 cad_unhedged=cad_unhedged,
                 target_vol_pct=float(pcfg.get("vol_scale_target") or 16.0),
                 include_curve=(selected_profile_id == prof_id),
+                rf_ann_series=rf_ann_series,
             )
             rule_en = "Cross-Asset Dual Momentum + Vol16: top 2 of QQQ/SPY/GLD/TLT, remainder in SGOV/CBIL.TO"
             rule_zh = "跨资产双动量 + Vol16：QQQ/SPY/GLD/TLT 择优配置，余下资金自动泊入 SGOV/CBIL.TO"
@@ -1015,6 +1051,30 @@ def run_backtest(
     yearly_stats = primary["yearly_stats"]
     drag_diff = primary["annual_financing_drag_pct"]
 
+    if selected_profile_cfg is not None and selected_profile_cfg.get("is_multi_asset"):
+        disc_en = (
+            f"Cross-Asset 1x Strategy Audit: Simulates Weekly (W-FRI) + Crash-Override Dual Momentum (QQQ/SPY/GLD/TLT + Vol16) "
+            f"with 0x swap financing, asset-specific ETF ER (0.09%–0.40%), and 5 bps EOD slippage (-{drag_diff:.2f}%/yr vs naive) "
+            f"while crediting ^IRX T-Bill yield when parked in SGOV/CBIL.TO."
+        )
+        disc_zh = (
+            f"跨资产 1x 轮动审计：以周五周期及风险突破即刻日频切换回测双动量 (QQQ/SPY/GLD/TLT + Vol16)，无杠杆融资利息，"
+            f"按标的扣除真实 ETF 费率 (0.09%–0.40%) 及 5 bps 滑点（较未扣息净修 -{drag_diff:.2f}%/年），现金位计入 ^IRX 国债利息。"
+        )
+    else:
+        swap_mult = max(0.0, active_lev - 1.0)
+        swap_str_en = f"{swap_mult:.0f}x historical ^IRX / Fed Funds swap financing" if swap_mult > 0 else "0x swap financing (unleveraged)"
+        swap_str_zh = f"{swap_mult:.0f}倍历史 ^IRX 融资成本" if swap_mult > 0 else "0倍免融资利息（无杠杆）"
+        er_str = "0.95%" if active_lev > 1.0 else "0.20%"
+        disc_en = (
+            f"{int(active_lev)}x Strategy Backtest Audit: Simulates exact S1–S7 rule sequence after deducting "
+            f"{swap_str_en}, {er_str} annual ETF expense ratio, and 5 bps EOD slippage "
+            f"(-{drag_diff:.2f}%/yr vs naive) while crediting T-Bill yield when parked in SGOV/CBIL.TO."
+        )
+        disc_zh = (
+            f"{int(active_lev)}倍策略真实净值审计：完整回测 S1–S7 规则链路，扣除 {swap_str_zh}、"
+            f"{er_str} ETF 年管理费及 5 bps 尾盘滑点（较未扣息回测修正 -{drag_diff:.2f}%/年），空仓期计入短债利息。"
+        )
     return {
         "horizon": h_code,
         "strategy_profile": selected_profile_id,
@@ -1054,13 +1114,6 @@ def run_backtest(
         "vol_throttle_comparison": vol_throttle_comparison,
         "profit_lock_comparison": profit_lock_comparison,
         "equity_curve": primary["equity_curve"],
-        "audit_disclosure_en": (
-            f"Leveraged Strategy Backtest Audit: Simulates the exact S1–S7 rule sequence above after deducting "
-            f"2x historical Fed Funds swap financing, 0.95% annual ETF expense ratio, and 5 bps EOD slippage "
-            f"(-{drag_diff:.2f}%/yr vs naive) while crediting T-Bill yield when parked in SGOV/CASH.TO."
-        ),
-        "audit_disclosure_zh": (
-            f"杠杆策略真实净值审计：完整回测上方 S1–S7 子策略执行链路，全额扣除 2倍历史联邦基金利率融资成本、"
-            f"0.95% ETF 年管理费及 5 bps 尾盘滑点（较未扣息回测修正 -{drag_diff:.2f}%/年），空仓期计入国债利息收益。"
-        ),
+        "audit_disclosure_en": disc_en,
+        "audit_disclosure_zh": disc_zh,
     }

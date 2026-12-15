@@ -195,7 +195,7 @@ export const PreMarketView: React.FC<PreMarketViewProps> = ({
               className="h-8 px-3 bg-surface hover:bg-surface-subtle border border-border-subtle hover:border-brand text-content-primary rounded-[4px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
             >
               <BookOpen className="w-3.5 h-3.5 text-brand" />
-              <span>{isZh ? '盘前术语词典 (Vol18)' : 'Pre-Market Glossary (Vol18)'}</span>
+              <span>{isZh ? '盘前术语词典 (Vol20 / Vol16)' : 'Pre-Market Glossary (Vol20 / Vol16)'}</span>
             </button>
             <button
               type="button"
@@ -296,6 +296,7 @@ export const PreMarketView: React.FC<PreMarketViewProps> = ({
       {/* Section 5: Pre-Market Forecast Accuracy Scorecard Ledger */}
       <PreMarketScorecardPanel
         market={market}
+        activeStrategy={activeStrategy}
         onSelectTicker={onSelectTicker}
         isZh={isZh}
         briefingGeneratedAt={data.generated_at_et}
@@ -304,10 +305,10 @@ export const PreMarketView: React.FC<PreMarketViewProps> = ({
       <GlossaryModal
         isOpen={showGlossary}
         onClose={() => setShowGlossary(false)}
-        titleEn="Pre-Market Kanban & Vol18 Terms Glossary"
-        titleZh="盘前看板、Vol18 降波与区间预测词典"
-        subtitleEn="Includes Vol18 inverse-volatility weighting, ±0.5σ tactical band vs ±1.0σ risk envelope, Gap_Sigma, and VIX Term Structure."
-        subtitleZh="涵盖 Vol18 靶向波动定仓、±0.5σ 精细带宽 vs ±1.0σ 包络、跳空标准差 (Gap_Sigma) 与 VIX 期限结构。"
+        titleEn="Pre-Market Kanban & Vol20 / Vol16 Terms Glossary"
+        titleZh="盘前看板、Vol20/Vol16 降波与区间预测词典"
+        subtitleEn="Includes Vol20 / Vol16 inverse-volatility weighting, ±0.5σ tactical band vs ±1.0σ risk envelope, Gap_Sigma, and VIX Term Structure."
+        subtitleZh="涵盖 Vol20/Vol16 靶向波动定仓、±0.5σ 精细带宽 vs ±1.0σ 包络、跳空标准差 (Gap_Sigma) 与 VIX 期限结构。"
         termKeys={['Vol18_Target', 'Half_Sigma_Band', 'Range_Hit_Rate_1Sigma', 'Gap_Sigma_Threshold', 'RVol_10D', 'VIX_Contango', 'TNX_10Y', 'DXY_Index', 'MinHold_5D']}
         isZh={isZh}
       />

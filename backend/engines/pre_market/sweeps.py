@@ -146,7 +146,7 @@ def _parse_intraday_bars(cls, chart: Optional[Dict[str, Any]]) -> List[Dict[str,
             "high": float(h),
             "low": float(l),
             "close": float(c),
-            "volume": float(v if v is not None and v > 0 else 1.0),
+            "volume": float(v) if (v is not None and float(v) > 0.0) else 0.0,
         })
     return bars
 
@@ -204,6 +204,8 @@ def slice_nq_sessions_and_profile(
             "overnight_high": None,
             "overnight_low": None,
             "prior_cash_close": None,
+            "current_nq": None,
+            "overnight_change_pct": None,
         }
 
     latest_dt = ref_now_et or bars_15m[-1]["dt_et"]
@@ -276,6 +278,11 @@ def slice_nq_sessions_and_profile(
     overnight_high = round(max(b["high"] for b in overnight_all), 2) if overnight_all else None
     overnight_low = round(min(b["low"] for b in overnight_all), 2) if overnight_all else None
     current_nq = overnight_all[-1]["close"] if overnight_all else bars_15m[-1]["close"]
+    overnight_change_pct = (
+        round(((current_nq / prior_cash_close) - 1.0) * 100.0, 2)
+        if (prior_cash_close is not None and prior_cash_close > 0.0)
+        else None
+    )
 
     # Sweep Detection (Asia vs Europe/US Pre-Market)
     if europe["bar_count"] == 0 and us_pre["bar_count"] == 0:
@@ -327,24 +334,29 @@ def slice_nq_sessions_and_profile(
         "overnight_high": overnight_high,
         "overnight_low": overnight_low,
         "prior_cash_close": prior_cash_close,
+        "current_nq": round(current_nq, 2),
+        "overnight_change_pct": overnight_change_pct,
     }
 
 def _compute_volume_profile(bars: List[Dict[str, Any]], num_bins: int = 24) -> Dict[str, Optional[float]]:
     if not bars:
         return {"vah": None, "poc": None, "val": None, "vwap_5d": None}
-    min_p = min(b["low"] for b in bars)
-    max_p = max(b["high"] for b in bars)
+    vol_bars = [b for b in bars if float(b.get("volume") or 0.0) > 0.0]
+    use_bars = vol_bars if vol_bars else bars
+    has_real_vol = bool(vol_bars)
+    min_p = min(b["low"] for b in use_bars)
+    max_p = max(b["high"] for b in use_bars)
     if max_p <= min_p:
-        px = round(bars[-1]["close"], 2)
+        px = round(use_bars[-1]["close"], 2)
         return {"vah": px, "poc": px, "val": px, "vwap_5d": px}
 
     step = (max_p - min_p) / num_bins
     bin_vols = [0.0] * num_bins
     pv_sum = 0.0
     vol_sum = 0.0
-    for b in bars:
+    for b in use_bars:
         tp = (b["high"] + b["low"] + b["close"]) / 3.0
-        v = max(1.0, float(b.get("volume", 1.0)))
+        v = float(b.get("volume") or 0.0) if has_real_vol else 1.0
         pv_sum += tp * v
         vol_sum += v
         idx = min(num_bins - 1, max(0, int((tp - min_p) / step)))

@@ -2,6 +2,7 @@ import {
   DiscordAlertDispatchResponse,
   PreMarketBriefingResponse,
   PreMarketScorecardResponse,
+  QuantStrategyProfile,
 } from '../types';
 import { getApiBaseUrl, requestJson, jsonPostInit } from './http';
 
@@ -46,9 +47,12 @@ export async function fetchPreMarketScorecard(
 
 export async function capturePreMarketSnapshotApi(
   market: 'US' | 'CA' = 'US',
+  strategyProfile?: QuantStrategyProfile,
   signal?: AbortSignal
 ): Promise<Record<string, unknown> & { scorecard: PreMarketScorecardResponse }> {
-  const url = `${getApiBaseUrl()}/api/pre-market/scorecard/capture?market=${market}&use_live=true`;
+  const qs = new URLSearchParams({ market, use_live: 'true' });
+  if (strategyProfile) qs.set('strategy_profile', strategyProfile);
+  const url = `${getApiBaseUrl()}/api/pre-market/scorecard/capture?${qs.toString()}`;
   return requestJson<Record<string, unknown> & { scorecard: PreMarketScorecardResponse }>(
     url,
     { ...jsonPostInit({}, signal), cache: 'no-store' },

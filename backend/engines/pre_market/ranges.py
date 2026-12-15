@@ -55,7 +55,8 @@ def compute_temperature(
     nq_q = futures_quotes.get("NQ=F", {})
     es_q = futures_quotes.get("ES=F", {})
     rty_q = futures_quotes.get("RTY=F", {})
-    nq_chg = float(nq_q.get("change_pct") or 0.0)
+    ov_nq_chg = nq_sessions.get("overnight_change_pct")
+    nq_chg = float(ov_nq_chg) if ov_nq_chg is not None else float(nq_q.get("change_pct") or 0.0)
     es_chg = float(es_q.get("change_pct") or 0.0)
     rty_chg = float(rty_q.get("change_pct") or 0.0)
     fut_pairs = [(nq_q, 0.60, nq_chg), (es_q, 0.25, es_chg), (rty_q, 0.15, rty_chg)]
@@ -630,9 +631,11 @@ def evaluate_stand_down(
     today_date: datetime.date,
     leverage: float = 3.0,
     calendar_source: str = "FOREXFACTORY_LIVE",
+    nq_sessions: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Implements Raghee's Abnormal-Volatility / Overlapping-Catalyst Stand-Down Guard."""
-    nq_gap = abs(float(futures_quotes.get("NQ=F", {}).get("change_pct") or 0.0))
+    ov_nq_chg = (nq_sessions or {}).get("overnight_change_pct")
+    nq_gap = abs(float(ov_nq_chg) if ov_nq_chg is not None else float(futures_quotes.get("NQ=F", {}).get("change_pct") or 0.0))
     vxn_q = futures_quotes.get("^VXN", {})
     vxn = float(vxn_q.get("price") or 28.0)
     if calendar_source != "DETERMINISTIC_OFFLINE" and not vxn_q.get("is_live", True):

@@ -265,17 +265,26 @@ export const TooBusyRebalanceTicketCard: React.FC<RebalanceTicketCardProps> = ({
               {isZh ? '账户总净值:' : 'Total Portfolio Equity:'}{' '}
               <strong className="font-mono text-content-primary">${ticketData.total_equity.toLocaleString()}</strong>
             </span>
-            <span
-              className={`text-xs ${
-                ticketData.entry_hold_blocked
-                  ? 'prism-badge-neutral'
-                  : ticketData.rebalance_required ? 'prism-badge-warning' : 'prism-badge-positive'
-              }`}
-            >
-              {ticketData.rebalance_required
-                ? (isZh ? '需要调仓 (REBALANCE)' : 'REBALANCE REQUIRED')
-                : (isZh ? '无需交易 (HOLD)' : 'HOLD (WITHIN HYSTERESIS)')}
-            </span>
+            <div className="flex items-center gap-2 flex-wrap">
+              {(ticketData.min_hold_days ?? 0) > 0 && (
+                <span className={`${ticketData.entry_hold_blocked ? 'prism-badge-warning' : 'prism-badge-neutral'} font-mono text-xs`}>
+                  {ticketData.entry_hold_blocked
+                    ? (isZh ? `锁仓观察期 (${ticketData.days_since_last_entry ?? 0}/${ticketData.min_hold_days}天)` : `HOLD GUARD (${ticketData.days_since_last_entry ?? 0}/${ticketData.min_hold_days}d)`)
+                    : (isZh ? `持仓观察 ${ticketData.days_since_last_entry ?? 0}/${ticketData.min_hold_days}天` : `HOLD ${ticketData.days_since_last_entry ?? 0}/${ticketData.min_hold_days}d`)}
+                </span>
+              )}
+              <span
+                className={`text-xs ${
+                  ticketData.entry_hold_blocked
+                    ? 'prism-badge-neutral'
+                    : ticketData.rebalance_required ? 'prism-badge-warning' : 'prism-badge-positive'
+                }`}
+              >
+                {ticketData.rebalance_required
+                  ? (isZh ? '需要调仓 (REBALANCE)' : 'REBALANCE REQUIRED')
+                  : (isZh ? '无需交易 (HOLD)' : 'HOLD (WITHIN HYSTERESIS)')}
+              </span>
+            </div>
           </div>
 
           <div className="p-3 rounded bg-surface-subtle border border-border-subtle text-xs font-medium text-content-primary">

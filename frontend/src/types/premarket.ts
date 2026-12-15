@@ -103,6 +103,7 @@ export interface PreMarketAssetRange {
     | string;
   status_label_en: string;
   status_label_zh: string;
+  earnings_iv_warning?: boolean;
   is_live: boolean;
 }
 
@@ -204,6 +205,8 @@ export interface PreMarketBriefingResponse {
   }>;
   eod_regime_hint: {
     strategy_profile?: QuantStrategyProfile | null;
+    profit_lock_mode?: string;
+    vol_throttle_mode?: string;
     primary_etf?: string;
     gold_etf?: string;
     bond_etf?: string;

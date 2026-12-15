@@ -148,6 +148,7 @@ def build_sub_strategy_cards(
     s1_state, s1_weight = scores["s1_state"], scores["s1_weight"]
     s2_state, s2_weight = scores["s2_state"], scores["s2_weight"]
     s3_state, s3_weight = scores["s3_state"], scores["s3_weight"]
+    s3_breakdown_blocked = bool(scores.get("s3_breakdown_blocked", False))
     s4_state, s4_weight = scores["s4_state"], scores["s4_weight"]
     s4_bridge_tier = scores.get("s4_bridge_tier")
     s4_vol_blocked = bool(scores.get("s4_vol_blocked", False))
@@ -341,43 +342,63 @@ def build_sub_strategy_cards(
             "status": (
                 "ACTIVE"
                 if s3_state == "ACTIVE"
-                else ("PROFIT_LOCKED" if s3_profit_reached else ("NOT_NEEDED" if is_full_bull else "WAITING"))
+                else (
+                    "BLOCKED_BREAKDOWN"
+                    if s3_breakdown_blocked
+                    else ("PROFIT_LOCKED" if s3_profit_reached else ("NOT_NEEDED" if is_full_bull else "WAITING"))
+                )
             ),
-            "tag_tone": "GREEN" if s3_state == "ACTIVE" else ("SKY" if s3_profit_reached else "MUTED"),
+            "tag_tone": "GREEN" if s3_state == "ACTIVE" else ("AMBER" if s3_breakdown_blocked else ("SKY" if s3_profit_reached else "MUTED")),
             "tag_label_en": (
                 f"ACTIVE (+{int(s3_weight)}% {long_etf})"
                 if s3_state == "ACTIVE"
                 else (
-                    f"PROFIT LOCKED → {cash_etf}"
-                    if s3_profit_reached
-                    else ("BULL TREND (NO DIP)" if is_full_bull else "WAITING FOR DIP/TURN")
+                    "BLOCKED (LATE-BULL BREAKDOWN)"
+                    if s3_breakdown_blocked
+                    else (
+                        f"PROFIT LOCKED → {cash_etf}"
+                        if s3_profit_reached
+                        else ("BULL TREND (NO DIP)" if is_full_bull else "WAITING FOR DIP/TURN")
+                    )
                 )
             ),
             "tag_label_zh": (
                 f"低吸反弹 (+{int(s3_weight)}% {long_etf})"
                 if s3_state == "ACTIVE"
                 else (
-                    f"已止盈转 {cash_etf}"
-                    if s3_profit_reached
-                    else ("主升浪无需抄底" if is_full_bull else "等待超卖回踩拐点")
+                    "已拦截 (牛末滞后破位)"
+                    if s3_breakdown_blocked
+                    else (
+                        f"已止盈转 {cash_etf}"
+                        if s3_profit_reached
+                        else ("主升浪无需抄底" if is_full_bull else "等待超卖回踩拐点")
+                    )
                 )
             ),
             "status_human_en": (
                 "Active: Buying Bull Dip / Golden-Cross Rebound"
                 if s3_state == "ACTIVE"
                 else (
-                    f"Profit-Target Reached -> Banked Into {cash_etf} (RSI_10 >= 48 Ceiling)"
-                    if s3_profit_reached
-                    else ("Not Needed (Full Bull Uptrend Already Active)" if is_full_bull else "Waiting for Oversold Dip or Rebound Turn")
+                    f"Blocked: Late-Bull Lagging Breakdown (Shielded in {cash_etf})"
+                    if s3_breakdown_blocked
+                    else (
+                        f"Profit-Target Reached -> Banked Into {cash_etf} (RSI_10 >= 48 Ceiling)"
+                        if s3_profit_reached
+                        else ("Not Needed (Full Bull Uptrend Already Active)" if is_full_bull else "Waiting for Oversold Dip or Rebound Turn")
+                    )
                 )
             ),
             "status_human_zh": (
                 "已触发：牛市回调 / 金叉深蹲企稳低吸"
                 if s3_state == "ACTIVE"
                 else (
-                    f"反弹止盈达成 → 已落袋转入 {cash_etf}（RSI_10 达 48 上限）"
-                    if s3_profit_reached
-                    else ("当前主升浪已开启（无需回调低吸）" if is_full_bull else "等待回踩超卖或动能转正")
+                    f"已熔断拦截：50日滞后金叉且跌破250日结构（保持 {cash_etf} 防守）"
+                    if s3_breakdown_blocked
+                    else (
+                        f"反弹止盈达成 → 已落袋转入 {cash_etf}（RSI_10 达 48 上限）"
+                        if s3_profit_reached
+                        else ("当前主升浪已开启（无需回调低吸）" if is_full_bull else "等待回踩超卖或动能转正")
+                    )
                 )
             ),
             "weight_pct": s3_weight,
@@ -407,18 +428,26 @@ def build_sub_strategy_cards(
                 f"Active (+{int(s3_weight)}% {long_etf}): Macro Golden Cross (50D ${sma_50:,.0f} > 250D ${sma_250:,.0f}) is intact, index is discounted {ext_50:+.2f}% vs 50D SMA (RSI_10 {rsi_10:.1f}), and 5-day velocity turned positive ({d_roc_5:+.2f}%)."
                 if s3_state == "ACTIVE"
                 else (
-                    f"Profit-Target Reached -> Banked to {cash_etf} (0% {long_etf}): Friday's +40% {long_etf} rebound pushed RSI(10) to {rsi_10:.1f} (>= 48.0 ceiling) right beneath 20D (${sma_20:,.0f}) & 250D (${sma_250:,.0f}) resistance. Waiting for Close > 250D SMA (${sma_250:,.0f} -> S1+S4 60%) or RSI(10) < 48."
-                    if s3_profit_reached
-                    else f"Waiting (0% {long_etf}): Requires either Index > 250D SMA (${sma_250:,.0f}) on an oversold dip, or a Golden-Cross (50D > 250D) rebound with dROC_5 > 0 (currently {d_roc_5:+.2f}%)."
+                    f"Blocked (0% {long_etf}): Although 50D SMA (${sma_50:,.0f}) > 250D SMA (${sma_250:,.0f}), 20D SMA (${sma_20:,.0f}) <= 250D SMA or negative 50D slope flags Late-Bull Breakdown — Shielded in {cash_etf}."
+                    if s3_breakdown_blocked
+                    else (
+                        f"Profit-Target Reached -> Banked to {cash_etf} (0% {long_etf}): Recent +40% {long_etf} rebound pushed RSI(10) to {rsi_10:.1f} (>= 48.0 ceiling) right beneath 20D (${sma_20:,.0f}) & 250D (${sma_250:,.0f}) resistance. Waiting for Close > 250D SMA (${sma_250:,.0f}) or RSI(10) < 48."
+                        if s3_profit_reached
+                        else f"Waiting (0% {long_etf}): Requires either Index > 250D SMA (${sma_250:,.0f}) on an oversold dip, or a Golden-Cross (50D > 250D) rebound with dROC_5 > 0 (currently {d_roc_5:+.2f}%)."
+                    )
                 )
             ),
             "why_status_zh": (
                 f"已触发 (+{int(s3_weight)}% {long_etf})：宏观牛市金叉 (50日 ${sma_50:,.0f} > 250日 ${sma_250:,.0f}) 完好，距50日线仍深跌打折 ({ext_50:+.2f}%, RSI_10 {rsi_10:.1f})，且 5日加速度已强势转正 ({d_roc_5:+.2f}%)，顺势右侧回补 +40%。"
                 if s3_state == "ACTIVE"
                 else (
-                    f"已达止盈线并锁利转入 {cash_etf} (0% {long_etf})：上周五的 +40% {long_etf} 反弹将 RSI(10) 推升至 {rsi_10:.1f}（>= 48.0 止盈上限）并紧贴 20日 (${sma_20:,.0f}) 与 250日 (${sma_250:,.0f}) 压力位。等待站上 250日线 (${sma_250:,.0f} -> S1+S4 60%) 或回踩 RSI(10) < 48。"
-                    if s3_profit_reached
-                    else f"等待条件 (0% {long_etf})：需处于250日线上方超卖回调，或在金叉结构下出现 5日动量转正 (当前 dROC_5 {d_roc_5:+.2f}%)。"
+                    f"已熔断拦截 (0% {long_etf})：虽 50日线 (${sma_50:,.0f}) > 250日线 (${sma_250:,.0f})，但 20日线 (${sma_20:,.0f}) <= 250日线或 50日均线拐头向下（牛末破位），护盾禁止逆势抄底并保持 {cash_etf}。"
+                    if s3_breakdown_blocked
+                    else (
+                        f"已达止盈线并锁利转入 {cash_etf} (0% {long_etf})：近期 +40% {long_etf} 反弹将 RSI(10) 推升至 {rsi_10:.1f}（>= 48.0 止盈上限）并紧贴 20日 (${sma_20:,.0f}) 与 250日 (${sma_250:,.0f}) 压力位。等待站上 250日线 (${sma_250:,.0f}) 或回踩 RSI(10) < 48。"
+                        if s3_profit_reached
+                        else f"等待条件 (0% {long_etf})：需处于250日线上方超卖回调，或在金叉结构下出现 5日动量转正 (当前 dROC_5 {d_roc_5:+.2f}%)。"
+                    )
                 )
             ),
             "analogy_en": "Black Friday sale in a great neighborhood: buy the discounted rebound while RSI(10) < 48, and bank profits into cash once it hits overhead resistance.",
