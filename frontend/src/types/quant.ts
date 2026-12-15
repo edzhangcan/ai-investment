@@ -1,4 +1,4 @@
-export type QuantStrategyProfile = 'PRISM_SHIELD_2X' | 'TOO_BUSY_3X_GROWTH' | 'CORE_1X_DEFENSIVE';
+export type QuantStrategyProfile = 'PRISM_SHIELD_2X' | 'TOO_BUSY_3X_GROWTH' | 'CORE_1X_DEFENSIVE' | 'MULTI_ASSET_1X_CONSERVATIVE';
 export type TooBusyStrategyMode = 'TOO_BUSY_LONG_ONLY' | 'CORE_1X' | 'TOO_BUSY_DUAL';
 export type TooBusyVolThrottleMode = 'OFF' | 'CAP_60' | 'CAP_50';
 export type TooBusyProfitLockMode = 'OFF' | 'BALANCED' | 'CONSERVATIVE';
@@ -394,6 +394,9 @@ export interface TooBusyRegimeResponse {
   strategy_profile?: QuantStrategyProfile | null;
   strategy_profile_label_en?: string | null;
   strategy_profile_label_zh?: string | null;
+  signal_status?: string;
+  rebalance_locked?: boolean;
+  vol_provenance?: string;
   strategy_mode: TooBusyStrategyMode;
   market: 'US' | 'CA' | string;
   regime_code: string;
@@ -401,10 +404,28 @@ export interface TooBusyRegimeResponse {
   regime_label_en: string;
   regime_label_zh: string;
   target_long_pct: number;
+  target_primary_long_pct?: number;
+  target_secondary_pct?: number;
   target_short_pct: number;
   target_gold_pct?: number;
+  target_bond_pct?: number;
   target_cash_pct: number;
   gold_sleeve?: TooBusyGoldSleeveInfo | null;
+  multi_asset?: {
+    allocations: Array<{
+      symbol: string;
+      native_symbol: string;
+      role: string;
+      weight_pct: number;
+      score_pct: number | null;
+      rvol_20_pct: number | null;
+      trend_ok: boolean;
+      eligible: boolean;
+    }>;
+    eq_backwardation_brake?: boolean;
+    vix_term_ratio?: number;
+    rf_ann_pct?: number;
+  } | null;
   would_allocate_short_pct?: number;
   risk_hardening?: TooBusyRiskHardeningInfo;
   event_guardrail?: TooBusyEventGuardrailInfo;
@@ -414,8 +435,10 @@ export interface TooBusyRegimeResponse {
   mental_reset?: TooBusyMentalResetGuard;
   vehicles: {
     long_etf: string;
+    secondary_etf?: string;
     short_etf: string;
     gold_etf?: string;
+    bond_etf?: string;
     cash_etf: string;
     leverage: number;
     currency: string;
@@ -507,6 +530,9 @@ export interface TooBusyRebalancePayload {
   profit_lock_mode?: TooBusyProfitLockMode;
   event_guardrail_enabled?: boolean;
   avg_long_entry_price?: number | null;
+  peak_long_price?: number | null;
+  days_since_last_entry?: number | null;
+  min_hold_days?: number;
   market: 'US' | 'CA';
   account_type: 'ROTH_IRA' | 'TFSA' | 'RRSP' | 'TAXABLE';
   has_usd_subaccount: boolean;
@@ -533,6 +559,10 @@ export interface TooBusyRebalanceResponse {
   is_small_account_under_10k: boolean;
   hysteresis_pct: number;
   rebalance_required: boolean;
+  exit_override_applied?: boolean;
+  rebalance_locked?: boolean;
+  entry_hold_blocked?: boolean;
+  min_hold_days?: number;
   pdt_status: string;
   risk_hardening?: TooBusyRiskHardeningInfo;
   event_guardrail?: TooBusyEventGuardrailInfo;
@@ -635,6 +665,7 @@ export interface TooBusyBacktestResponse {
     gold_idle_cap_pct: number;
     avg_equity_pct?: number;
     avg_gold_pct?: number;
+    avg_bond_pct?: number;
     avg_cash_pct?: number;
     cash_reserve_rule_en?: string;
     cash_reserve_rule_zh?: string;

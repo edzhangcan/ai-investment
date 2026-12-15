@@ -172,21 +172,34 @@ def get_ndx_daily_bars(cls, use_live: bool = True, force_refresh: bool = False) 
             if _facade()._NDX_LIVE_CACHE["bars"] and (now - _facade()._NDX_LIVE_CACHE["timestamp"]) < _facade()._LIVE_BARS_TTL_SECONDS:
                 return list(_facade()._NDX_LIVE_CACHE["bars"])
 
-    chart = cls._fetch_yahoo_chart_json(
-        "^NDX",
-        f"period1=496972800&period2={int(now)}&interval=1d",
-        timeout=5.0,
-        force_refresh=force_refresh,
-    )
-    if chart:
+    ny_tz = _facade()._get_ny_tz()
+    attempts = [
+        (f"period1=496972800&period2={int(now)}&interval=1d", 7.0, 300),
+        ("range=max&interval=1d", 7.0, 300),
+        ("range=2y&interval=1d", 6.0, 252),
+    ]
+    for query_str, tmo, min_bars in attempts:
+        chart = cls._fetch_yahoo_chart_json(
+            "^NDX",
+            query_str,
+            timeout=tmo,
+            force_refresh=force_refresh,
+        )
+        if not chart:
+            continue
         ts_list = chart.get("timestamp", [])
         closes = chart.get("indicators", {}).get("quote", [{}])[0].get("close", [])
         bars = [
-            (_facade().datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%d"), round(float(c), 2))
+            (
+                _facade().datetime.datetime.fromtimestamp(int(t), datetime.timezone.utc)
+                .astimezone(ny_tz)
+                .strftime("%Y-%m-%d"),
+                round(float(c), 2),
+            )
             for t, c in zip(ts_list, closes)
-            if c is not None and float(c) > 0
+            if t is not None and c is not None and float(c) > 0
         ]
-        if len(bars) >= 300:
+        if len(bars) >= min_bars:
             with _facade()._ENGINE_LOCK:
                 _facade()._NDX_LIVE_CACHE["timestamp"] = now
                 _facade()._NDX_LIVE_CACHE["bars"] = bars

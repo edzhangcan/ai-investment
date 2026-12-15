@@ -85,7 +85,7 @@ CROSS_ASSET_SPECS: Tuple[Tuple[str, str, str, str], ...] = (
 )
 
 _HIGH_RISK_EVENT_PATTERN = re.compile(
-    r"(FOMC|Federal Funds|Interest Rate Decision|Rate Statement|CPI\b|Core CPI|PPI\b|Core PPI|Non-Farm|NFP|Payrolls|PCE Price)",
+    r"(FOMC|Federal Funds|Interest Rate Decision|Rate Statement|Bank of Canada|BoC|Overnight Rate|Retail Sales|CPI\b|Core CPI|PPI\b|Core PPI|Non-Farm|NFP|Payrolls|PCE Price)",
     re.IGNORECASE,
 )
 
@@ -144,18 +144,43 @@ STATIC_TIER1_MACRO_EVENTS_2026_2027: Tuple[Tuple[str, str, str], ...] = (
     ("2027-10-29", "08:30", "Core PCE Price Index (Static Schedule)"),
     ("2027-11-24", "08:30", "Core PCE Price Index (Static Schedule)"),
     ("2027-12-23", "08:30", "Core PCE Price Index (Static Schedule)"),
+    ("2027-01-14", "08:30", "US PPI m/m (Static Schedule)"),
+    ("2027-02-12", "08:30", "US PPI m/m (Static Schedule)"),
+    ("2027-03-11", "08:30", "US PPI m/m (Static Schedule)"),
+    ("2027-04-14", "08:30", "US PPI m/m (Static Schedule)"),
+    ("2027-05-13", "08:30", "US PPI m/m (Static Schedule)"),
+    ("2027-06-11", "08:30", "US PPI m/m (Static Schedule)"),
+    ("2027-07-15", "08:30", "US PPI m/m (Static Schedule)"),
+    ("2027-08-12", "08:30", "US PPI m/m (Static Schedule)"),
+    ("2027-09-15", "08:30", "US PPI m/m (Static Schedule)"),
+    ("2027-10-15", "08:30", "US PPI m/m (Static Schedule)"),
+    ("2027-11-12", "08:30", "US PPI m/m (Static Schedule)"),
+    ("2027-12-13", "08:30", "US PPI m/m (Static Schedule)"),
+    ("2027-01-15", "08:30", "US Retail Sales m/m (Static Schedule)"),
+    ("2027-01-27", "09:45", "Bank of Canada Overnight Rate Decision (Static Schedule)"),
+    ("2027-03-10", "09:45", "Bank of Canada Overnight Rate Decision (Static Schedule)"),
+    ("2027-04-21", "09:45", "Bank of Canada Overnight Rate Decision (Static Schedule)"),
+    ("2027-06-02", "09:45", "Bank of Canada Overnight Rate Decision (Static Schedule)"),
+    ("2027-07-21", "09:45", "Bank of Canada Overnight Rate Decision (Static Schedule)"),
+    ("2027-09-08", "09:45", "Bank of Canada Overnight Rate Decision (Static Schedule)"),
+    ("2027-10-20", "09:45", "Bank of Canada Overnight Rate Decision (Static Schedule)"),
+    ("2027-12-08", "09:45", "Bank of Canada Overnight Rate Decision (Static Schedule)"),
+    ("2027-01-19", "08:30", "Canada CPI y/y (Static Schedule)"),
+    ("2027-02-16", "08:30", "Canada CPI y/y (Static Schedule)"),
+    ("2027-03-16", "08:30", "Canada CPI y/y (Static Schedule)"),
 )
 
 
 def get_static_tier1_macro_events(allowed_dates: set[str], today_str: str) -> List[Dict[str, Any]]:
-    """Returns fallback Tier-1 USD macro releases matching allowed_dates from static 2026-2027 schedule."""
+    """Returns fallback Tier-1 USD/CAD macro releases matching allowed_dates from static 2026-2027 schedule."""
     matched: List[Dict[str, Any]] = []
     for date_et, time_et, title in STATIC_TIER1_MACRO_EVENTS_2026_2027:
         if date_et not in allowed_dates:
             continue
+        ctry = "CAD" if ("Canada" in title or "BoC" in title) else "USD"
         matched.append({
             "title": title,
-            "country": "USD",
+            "country": ctry,
             "impact": "High",
             "date_et": date_et,
             "time_et": time_et,

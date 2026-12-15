@@ -145,9 +145,14 @@ export const MacroDashboard: React.FC = () => {
             </h3>
             <p className="text-xs text-content-muted">
               {isZh
-                ? `基于当前有效波动率 σ = ${dragEst.sigma_pct_used}% 与无风险利率 ${dragEst.rf_pct_used}% 动态测算`
-                : `Live formula at eff. σ = ${dragEst.sigma_pct_used}% and Fed Funds rf = ${dragEst.rf_pct_used}%`}
+                ? `基于有效波动率 σ = ${dragEst.sigma_pct_used}% 与 ^IRX 短债利率 ${dragEst.rf_pct_used}% 动态测算`
+                : `Live formula at eff. σ = ${dragEst.sigma_pct_used}% and ^IRX T-Bill rf = ${dragEst.rf_pct_used}% (${rates_and_drag.drag_rf_source || 'BENCHMARK'})`}
             </p>
+            {rates_and_drag.policy_rates_provenance && (
+              <p className="text-xs text-content-muted font-editorial mt-0.5">
+                {isZh ? rates_and_drag.policy_rates_provenance.note_zh : rates_and_drag.policy_rates_provenance.note_en}
+              </p>
+            )}
           </div>
           {dragEst.excess_drag_warning && (
             <span className="prism-badge-brand font-mono">

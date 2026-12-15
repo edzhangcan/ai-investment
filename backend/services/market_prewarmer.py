@@ -71,13 +71,30 @@ class MarketPreWarmer:
             return "REGULAR_HOURS"
         return "OFF_HOURS"
 
+    @staticmethod
+    def _resolve_active_strategy_profile() -> str:
+        try:
+            from sqlmodel import Session, select
+            from backend.database import engine
+            from backend.models.db_models import PushAlertConfigDB
+
+            with Session(engine) as session:
+                cfg = session.exec(select(PushAlertConfigDB)).first()
+                if cfg and getattr(cfg, "active_strategy_profile", None):
+                    return str(cfg.active_strategy_profile)
+        except Exception:
+            pass
+        return "PRISM_SHIELD_2X"
+
     def _warm_premarket(self, market: str) -> None:
         fn = self._loaders.get("premarket")
         if fn is not None:
             fn(market)
             return
         from backend.engines.pre_market_engine import PreMarketEngine
-        PreMarketEngine.generate_pre_market_briefing(market=market, lang="en")
+        PreMarketEngine.generate_pre_market_briefing(
+            market=market, lang="en", strategy_profile=self._resolve_active_strategy_profile()
+        )
 
     def _warm_eod_regime(self, market: str) -> None:
         fn = self._loaders.get("regime")
@@ -85,7 +102,13 @@ class MarketPreWarmer:
             fn(market)
             return
         from backend.engines.too_busy_engine import TooBusyEngine
-        TooBusyEngine.evaluate_live_regime(market=market, lang="en", use_live=True, force_refresh=False)
+        TooBusyEngine.evaluate_live_regime(
+            market=market,
+            lang="en",
+            use_live=True,
+            force_refresh=False,
+            strategy_profile=self._resolve_active_strategy_profile(),
+        )
 
     def _warm_futures_gap(self) -> None:
         fn = self._loaders.get("futures_gap")

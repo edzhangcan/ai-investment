@@ -95,7 +95,8 @@ export const DiscordAlertSettingsModal: React.FC<DiscordAlertSettingsModalProps>
       if (
         data.active_strategy_profile === 'PRISM_SHIELD_2X' ||
         data.active_strategy_profile === 'TOO_BUSY_3X_GROWTH' ||
-        data.active_strategy_profile === 'CORE_1X_DEFENSIVE'
+        data.active_strategy_profile === 'CORE_1X_DEFENSIVE' ||
+        data.active_strategy_profile === 'MULTI_ASSET_1X_CONSERVATIVE'
       ) {
         setActiveStrategyProfile(data.active_strategy_profile);
       } else if (activeStrategy) {

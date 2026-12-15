@@ -32,10 +32,17 @@ class MacroDataClient:
         return {
             "source_mode": "STATIC_POLICY_BENCHMARK",
             "fx_provenance": fx_prov,
+            "policy_rates_meta": {
+                "source_mode": "STATIC_POLICY_BENCHMARK",
+                "fed_funds_source": "STATIC_FOMC_TARGET_MIDPOINT",
+                "fed_funds_as_of": "2026-12-09",
+                "boc_rate_source": "STATIC_BOC_TARGET_RATE",
+                "boc_rate_as_of": "2026-12-09",
+            },
             "us_macro": {
-                "cpi_yoy": 3.2,                 # Consumer Price Index %
-                "core_pce_yoy": 2.8,            # Fed's preferred inflation gauge %
-                "fed_funds_rate": 5.25,         # Target Fed Funds Rate %
+                "cpi_yoy": 2.7,                 # Consumer Price Index %
+                "core_pce_yoy": 2.6,            # Fed's preferred inflation gauge %
+                "fed_funds_rate": 4.125,        # Target Fed Funds Range 4.00%-4.25% Midpoint
                 "gdp_growth_qoq": 2.4,          # Real GDP Growth %
                 "unemployment_rate": 4.1,       # Unemployment %
                 "ten_two_yield_spread": 0.15,   # 10Y - 2Y Treasury Yield Spread %
@@ -56,13 +63,13 @@ class MacroDataClient:
                     "Economic activity has continued to expand at a solid pace. Inflation has eased over the past year but remains somewhat elevated. "
                     "The Committee does not expect it will be appropriate to reduce the target range until it has gained greater confidence that inflation is moving sustainably toward 2 percent."
                 ),
-                "statement_date": "2026-07-29",
+                "statement_date": "2026-12-09",
                 "source": "FRED Series WALCL, DGS10, DFII10, GFDEBTN, CPIAUCSL / FOMC Press Release"
             },
             "ca_macro": {
-                "cpi_yoy": 2.7,                 # Canada CPI % (StatCan)
+                "cpi_yoy": 2.1,                 # Canada CPI % (StatCan near 2% target)
                 "core_cpi_median_yoy": 2.5,     # Bank of Canada CPI-Median %
-                "boc_overnight_rate": 4.50,     # Bank of Canada Policy Rate %
+                "boc_overnight_rate": 2.75,     # Bank of Canada Policy Rate %
                 "gdp_growth_qoq": 1.8,          # Canada Real GDP %
                 "unemployment_rate": 6.2,       # Canada Unemployment %
                 "ten_two_yield_spread": -0.08,  # 10Y - 2Y GoC Sovereign Bond Spread %
@@ -83,12 +90,10 @@ class MacroDataClient:
                 "household_debt_to_income_pct": 178.5,  # StatCan Household Debt-to-Income %
                 "central_bank_name": "Bank of Canada (BoC)",
                 "latest_statement_text": (
-                    "The Bank of Canada today maintained its target for the overnight rate at 4.50%, with the Bank Rate at 4.75% and the deposit rate at 4.50%. "
-                    "Governing Council is continuing its policy of balance sheet normalization. "
-                    "Global economic growth continues at a moderate pace, while wage pressures in Canada are moderating gradually toward sustainable levels. "
-                    "Shelter price inflation remains the largest contributor to total inflation, but broader price pressures have cooled."
+                    "The Bank of Canada held its target for the overnight rate at 2.75% following its prior cumulative easing steps, with Bank Rate at 3.00% and the deposit rate at 2.70%. "
+                    "Core inflation measures remain anchored near the 2% midpoint while household debt-service sensitivity and softer domestic growth keep policy accommodative relative to the US."
                 ),
-                "statement_date": "2026-07-24",
+                "statement_date": "2026-12-09",
                 "source": "Bank of Canada Policy Rate Announcement / Statistics Canada (StatCan)"
             }
         }

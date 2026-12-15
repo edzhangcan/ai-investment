@@ -920,95 +920,169 @@ def _build_action_verdict(regime: Dict[str, Any]) -> Dict[str, str]:
 
 
 def _build_key_signals_checklist(features: Dict[str, Any]) -> List[Dict[str, str]]:
-    """Builds the 4-item traffic-light checklist explaining every signal driving today's decision."""
-    c, sma_50, sma_250 = float(features["current_close"]), float(features["sma_50"]), float(features["sma_250"])
-    ext_50, roc_10, d_roc_5 = float(features["ext_50_pct"]), float(features["roc_10_pct"]), float(features["d_roc_5_pct"])
+    """Builds the 5-item honest regime traffic-light checklist (Macro + 50D + Velocity/DD + RSI + Vol)."""
+    c, sma_20, sma_50, sma_250 = (
+        float(features["current_close"]),
+        float(features.get("sma_20") or features["sma_50"]),
+        float(features["sma_50"]),
+        float(features["sma_250"]),
+    )
+    ext_50 = float(features["ext_50_pct"])
+    roc_10, roc_20, d_roc_5 = float(features["roc_10_pct"]), float(features.get("roc_20_pct") or 0.0), float(features["d_roc_5_pct"])
     rsi_5, rsi_10 = float(features["rsi_5"]), float(features["rsi_10"])
+    sma_50_slope = float(features.get("sma_50_slope_5d_pct") or 0.0)
+    dd_250 = float(features.get("drawdown_250d_pct") or 0.0)
+    rvol_10 = float(features.get("rvol_10_pct") or 18.0)
+    vxn_lvl = float(features.get("vxn_level")) if features.get("vxn_level") is not None else None
+    vix_lvl = float(features.get("vix_level")) if features.get("vix_level") is not None else None
+    cross_state = str(
+        features.get("trend_cross_state")
+        or ("LATE_BULL_BREAKDOWN" if (sma_50 > sma_250 and c <= sma_250 and (sma_20 <= sma_250 or sma_50_slope < 0)) else ("GOLDEN_INTACT" if c > sma_250 and sma_50 > sma_250 else "DEATH_CROSS"))
+    )
 
-    light_vel = "GREEN" if (roc_10 >= 1.5 and d_roc_5 >= -0.5) else ("AMBER" if roc_10 > -3.0 else "RED")
-    light_rsi = "GREEN" if rsi_10 < 35.0 else ("AMBER" if rsi_10 <= 65.0 else "RED")
+    if cross_state in ("LATE_BULL_BREAKDOWN", "DEATH_CROSS") or dd_250 <= -12.0 or c <= sma_250:
+        light_macro = "RED"
+        macro_badge_en = "DEFENSIVE BREAKDOWN" if cross_state == "LATE_BULL_BREAKDOWN" else "BEAR / BELOW 250D"
+        macro_badge_zh = "牛末破位防区" if cross_state == "LATE_BULL_BREAKDOWN" else "熊市跌破年线"
+    elif c > sma_250 and sma_50 > sma_250 and sma_50_slope >= -0.15 and dd_250 > -8.0:
+        light_macro = "GREEN"
+        macro_badge_en = "BULL SEASON (Trend Intact)"
+        macro_badge_zh = "牛市季节 (结构完好)"
+    else:
+        light_macro = "AMBER"
+        macro_badge_en = "CAUTION — SLOPE / PIVOT WATCH"
+        macro_badge_zh = "警戒期 (斜率走弱/观察年线)"
 
+    if c > sma_50 and sma_50_slope >= -0.15:
+        light_50d = "GREEN"
+    elif c > sma_50:
+        light_50d = "AMBER"
+    else:
+        light_50d = "RED"
+
+    if roc_10 >= 1.5 and d_roc_5 >= -0.5 and dd_250 > -8.0:
+        light_vel = "GREEN"
+    elif roc_10 <= -3.0 or dd_250 <= -10.0:
+        light_vel = "RED"
+    else:
+        light_vel = "AMBER"
+
+    # Regime-aware RSI check (never paint oversold breakdown in GREEN)
+    in_uptrend = bool(c > sma_50 and c > sma_250 and sma_50_slope >= -0.15)
+    if in_uptrend:
+        light_rsi = "GREEN" if 35.0 <= rsi_10 <= 72.0 else "AMBER"
+        rsi_badge_en = "HEALTHY UPTREND RSI" if 35.0 <= rsi_10 <= 72.0 else ("OVERHEATED (>72)" if rsi_10 > 72.0 else "PULLBACK (<35)")
+        rsi_badge_zh = "健康多头动量区间" if 35.0 <= rsi_10 <= 72.0 else ("超买过热 (>72)" if rsi_10 > 72.0 else "回调蓄势 (<35)")
+    else:
+        light_rsi = "AMBER" if rsi_10 < 35.0 else "RED"
+        rsi_badge_en = "OVERSOLD BOUNCE WATCH (<35)" if rsi_10 < 35.0 else f"WEAK TAPE ({rsi_10:.1f})"
+        rsi_badge_zh = "超跌反弹观察 (<35)" if rsi_10 < 35.0 else f"弱势下行区间 ({rsi_10:.1f})"
+
+    if (vxn_lvl is not None and vxn_lvl >= 28.0) or (vix_lvl is not None and vix_lvl >= 23.0) or rvol_10 > 35.0:
+        light_vol = "RED"
+        vol_badge_en, vol_badge_zh = "HIGH VOL STRESS (Defense Cap)", "高波警戒 (触发降仓风控)"
+    elif (vxn_lvl is not None and vxn_lvl >= 22.0) or rvol_10 >= 24.0:
+        light_vol = "AMBER"
+        vol_badge_en, vol_badge_zh = "ELEVATED VOL (Scaling Active)", "波动升温 (平滑缩仓生效)"
+    else:
+        light_vol = "GREEN"
+        vol_badge_en, vol_badge_zh = "CALM VOL REGIME", "低波温和环境"
+
+    short_floor_ok = bool(rsi_10 >= 35.0 and rsi_5 >= 28.0)
     return [
         {
-            "id": "sig_250d",
+            "id": "sig_macro_climate",
             "term_key": "SMA250_Trend",
-            "title_en": "1-Year Weather Line (250-Day Average)",
-            "title_zh": "一年期大气候分界线 (250日均线)",
-            "traffic_light": "GREEN" if c > sma_250 else "RED",
-            "status_badge_en": "BULL SEASON (Above Line)" if c > sma_250 else "BEAR SEASON (Below Line)",
-            "status_badge_zh": "牛市季节 (位于线上)" if c > sma_250 else "熊市防区 (跌破生命线)",
-            "current_reading": f"NDX ${c:,.0f} vs 250D ${sma_250:,.0f} ({((c / sma_250 - 1) * 100):+.2f}%)",
+            "title_en": "Macro Climate & Trend Cross (250D + 50D Slope)",
+            "title_zh": "宏观气候与结构门禁 (250日均线 + 斜率)",
+            "traffic_light": light_macro,
+            "status_badge_en": macro_badge_en,
+            "status_badge_zh": macro_badge_zh,
+            "current_reading": f"NDX ${c:,.0f} vs 250D ${sma_250:,.0f} ({((c / sma_250 - 1) * 100):+.2f}%) · 50D Slope {sma_50_slope:+.2f}%",
             "plain_explanation_en": (
-                f"Today's price (${c:,.0f}) is {'above' if c > sma_250 else 'below'} its 1-year average (${sma_250:,.0f}). "
-                f"{'Long-term uptrend is healthy.' if c > sma_250 else 'Long-term season shifted defensive — Long-Only blocks full TQQQ exposure.'}"
+                f"Structure is {cross_state} (drawdown {dd_250:+.1f}% from 250D peak, 50D slope {sma_50_slope:+.2f}%). "
+                f"{'Long-term uptrend intact.' if light_macro == 'GREEN' else 'Deteriorating trend or peak drawdown blocks aggressive bull classification.'}"
             ),
             "plain_explanation_zh": (
-                f"今日指数 (${c:,.0f}) {'高于' if c > sma_250 else '低于'} 过去一年平均价 (${sma_250:,.0f})。"
-                f"{'大气候健康向上。' if c > sma_250 else '年度气候偏冷，稳健模式严禁满仓死扛 TQQQ。'}"
+                f"当前均线结构处于 {cross_state}（距一年高点回撤 {dd_250:+.1f}%，50日线斜率 {sma_50_slope:+.2f}%）。"
+                f"{'长期牛市气候完好。' if light_macro == 'GREEN' else '均线破位或斜率回落，已主动关闭盲目多头标签。'}"
             ),
-            "analogy_en": "Like checking the annual climate before planting crops: Summer (>250D) = grow; Winter (<250D) = protect your greenhouse.",
-            "analogy_zh": "就像看四季气候种庄稼：夏天（250日线上）放心播种成长；冬天（线下）必须关窗保暖。",
+            "analogy_en": "Checks both whether you are above the 1-year waterline AND which way the tide (50D slope) is flowing.",
+            "analogy_zh": "既看指数是否在年线水面上方，也看 50日潮流是在上涨还是退潮。",
         },
         {
             "id": "sig_50d",
             "term_key": "SMA50_Trend",
             "title_en": "2-Month Medium Traffic Light (50-Day Average)",
             "title_zh": "两月期中期交通灯 (50日均线)",
-            "traffic_light": "GREEN" if c > sma_50 else "RED",
-            "status_badge_en": "UPWARD LANE" if c > sma_50 else "DOWNWARD PRESSURE",
-            "status_badge_zh": "中期上升通道" if c > sma_50 else "中期承压线下",
+            "traffic_light": light_50d,
+            "status_badge_en": "UPWARD LANE" if light_50d == "GREEN" else ("FLAT / FLATTENING" if light_50d == "AMBER" else "DOWNWARD PRESSURE"),
+            "status_badge_zh": "中期上升通道" if light_50d == "GREEN" else ("高位走平观察" if light_50d == "AMBER" else "中期承压线下"),
             "current_reading": f"NDX ${c:,.0f} vs 50D ${sma_50:,.0f} ({ext_50:+.2f}%)",
             "plain_explanation_en": (
-                f"Price is {abs(ext_50):.2f}% {'above' if c > sma_50 else 'below'} its 2-month trend (${sma_50:,.0f}). "
-                f"{'Buyers control the medium-term lane.' if c > sma_50 else 'Sellers currently control recent 2-month momentum.'}"
+                f"Price is {abs(ext_50):.2f}% {'above' if c > sma_50 else 'below'} its 2-month trend (${sma_50:,.0f}) with 5D slope {sma_50_slope:+.2f}%."
             ),
             "plain_explanation_zh": (
-                f"指数目前{'高于' if c > sma_50 else '低于'}最近2个月平均成本线 (${sma_50:,.0f}) {abs(ext_50):.2f}%。"
-                f"{'买方力量主导中期节奏。' if c > sma_50 else '卖方在近两个月占据上风，不可逆势硬顶。'}"
+                f"指数目前{'高于' if c > sma_50 else '低于'}最近2个月平均成本线 (${sma_50:,.0f}) {abs(ext_50):.2f}%，5日均线斜率 {sma_50_slope:+.2f}%。"
             ),
-            "analogy_en": "Local traffic flow over the last 8 weeks — green means flowing uphill smoothly; red means brake lights ahead.",
-            "analogy_zh": "如同最近两个月的高速路况：绿灯代表车流顺畅上坡，红灯代表前方全车踩刹车。",
+            "analogy_en": "Local traffic flow over the last 8 weeks — green means climbing smoothly; amber/red signals fading lane speed.",
+            "analogy_zh": "如同最近两个月的高速路况：绿灯代表车流顺畅上坡，黄/红灯代表车速减弱或制动。",
         },
         {
-            "id": "sig_velocity",
+            "id": "sig_velocity_dd",
             "term_key": "Velocity_ROC",
-            "title_en": "Speedometer & Acceleration (10-Day Speed)",
-            "title_zh": "车速与加速度仪表盘 (10日涨跌幅)",
+            "title_en": "Momentum Speed & Peak Drawdown (10D / 20D / DD)",
+            "title_zh": "动量车速与峰谷回撤 (10日/20日/回撤)",
             "traffic_light": light_vel,
-            "status_badge_en": "ACCELERATING UP" if light_vel == "GREEN" else ("COOLING / NEUTRAL" if light_vel == "AMBER" else "DOWNWARD SPEED"),
-            "status_badge_zh": "加速上冲" if light_vel == "GREEN" else ("速度放缓/中性" if light_vel == "AMBER" else "惯性向下"),
-            "current_reading": f"10D Speed: {roc_10:+.2f}% | 5D Accel: {d_roc_5:+.2f}%",
+            "status_badge_en": "ACCELERATING UP" if light_vel == "GREEN" else ("COOLING / NEUTRAL" if light_vel == "AMBER" else "DRAWDOWN / DOWN SPEED"),
+            "status_badge_zh": "加速上冲" if light_vel == "GREEN" else ("动量放缓/中性" if light_vel == "AMBER" else "动量走弱/深回撤"),
+            "current_reading": f"10D {roc_10:+.2f}% · 20D {roc_20:+.2f}% · Accel {d_roc_5:+.2f}% · DD {dd_250:+.1f}%",
             "plain_explanation_en": (
-                f"Over the past 2 weeks, the Nasdaq moved {roc_10:+.2f}% with 5-day acceleration at {d_roc_5:+.2f}%. "
-                f"{'Positive velocity triggers full turbo.' if light_vel == 'GREEN' else 'Negative speed stops us from adding leverage blindly.'}"
+                f"Over 10D/20D the index returned {roc_10:+.2f}% / {roc_20:+.2f}% while 250D drawdown sits at {dd_250:+.1f}%."
             ),
             "plain_explanation_zh": (
-                f"过去两周纳指累计变化 {roc_10:+.2f}%，近5天加速度变化 {d_roc_5:+.2f}%。"
-                f"{'车速强劲向上时才踩满油门。' if light_vel == 'GREEN' else '车速偏负时防止迎头撞车，拒绝加杠杆。'}"
+                f"纳指近10日与20日涨跌幅分别为 {roc_10:+.2f}% / {roc_20:+.2f}%，距250日最高点累计回撤 {dd_250:+.1f}%。"
             ),
-            "analogy_en": "Your car's speedometer + gas pedal: even on an open road, check whether speed is picking up or fading.",
-            "analogy_zh": "就是汽车的速度表：先看车是在向前加速还是已经踩下倒车挡。",
+            "analogy_en": "Speedometer + elevation drop: checks recent acceleration alongside how far below the summit we currently sit.",
+            "analogy_zh": "汽车车速表叠加海拔落差：兼顾近两周车速与自高点回落深度。",
         },
         {
             "id": "sig_rsi",
             "term_key": "Wilder_RSI",
-            "title_en": "Rubber-Band Tension Meter (10-Day RSI)",
-            "title_zh": "皮筋紧绷度表 (10日强弱指数 RSI)",
+            "title_en": "Rubber-Band Tension Meter (Regime-Aware RSI)",
+            "title_zh": "皮筋紧绷度表 (趋势联动 RSI)",
             "traffic_light": light_rsi,
-            "status_badge_en": "OVERSOLD BOUNCE ZONE (<35)" if rsi_10 < 35 else ("NORMAL ZONE (35–65)" if rsi_10 <= 65 else "OVERHEATED (>65)"),
-            "status_badge_zh": "超卖将弹区域 (<35)" if rsi_10 < 35 else ("温和常规区间 (35–65)" if rsi_10 <= 65 else "过热超买 (>65)"),
-            "current_reading": f"RSI(10): {rsi_10:.1f} | RSI(5): {rsi_5:.1f} | Safety Floor: >= 30",
+            "status_badge_en": rsi_badge_en,
+            "status_badge_zh": rsi_badge_zh,
+            "current_reading": f"RSI(10): {rsi_10:.1f} · RSI(5): {rsi_5:.1f} · Short Floor >=35 / >=28",
             "plain_explanation_en": (
-                f"RSI(10) measures stretch on a 0–100 scale. Below 30 = extreme panic (violent short-squeeze risk); "
-                f"currently {rsi_10:.1f}, so {'SQQQ safety floor passes (>= 30)' if rsi_10 >= 30 else 'SQQQ is paused (< 30)'} while deep bounce buyers wait below 18 on RSI(5) ({rsi_5:.1f})."
+                f"Dual S6/S7 shorting requires RSI(10) >= 35 & RSI(5) >= 28 ({'passes' if short_floor_ok else 'blocked by oversold floor'}). "
+                f"Aggressive capitulation bounce buys require RSI(5) < 18 (now {rsi_5:.1f})."
             ),
             "plain_explanation_zh": (
-                f"RSI 是 0-100 的橡皮筋拉力计。当前 RSI(10) 为 {rsi_10:.1f}："
-                f"{'处于 >= 30 安全区（未过度超卖引发暴涨轧空）' if rsi_10 >= 30 else '已低于 30 极限红线，暂停 SQQQ 防暴弹'}；"
-                f"而多头极值抄底需要更惨烈的 RSI(5) < 18（目前 {rsi_5:.1f}）。"
+                f"双工做空门禁要求 RSI(10) >= 35 且 RSI(5) >= 28（当前{'通过' if short_floor_ok else '触发超卖禁空保护'}）；"
+                f"右侧外超跌博弈仅在 RSI(5) < 18 时考量（现为 {rsi_5:.1f}）。"
             ),
-            "analogy_en": "Pulling a rubber band too far back (<30) means it snaps upward sharply; around 35–60 leaves room for trend inertia.",
-            "analogy_zh": "像拉橡皮筋：拉得太狠 (<30) 会瞬间猛烈回弹打手；在 35–60 之间则还留有顺势延续的空间。",
+            "analogy_en": "Tension is always judged against trend direction: stretched down (<35) in an uptrend differs from falling knives in a breakdown.",
+            "analogy_zh": "拉紧度必须结合大趋势判读：牛市回调超卖与破位下跌中的弱势震荡不可混为一谈。",
+        },
+        {
+            "id": "sig_vol_stress",
+            "term_key": "RVol10_Gate",
+            "title_en": "Volatility Regime Stress (^VXN / ^VIX / RVol_10)",
+            "title_zh": "波动率高压雷达 (^VXN / ^VIX / 实际波)",
+            "traffic_light": light_vol,
+            "status_badge_en": vol_badge_en,
+            "status_badge_zh": vol_badge_zh,
+            "current_reading": f"RVol10 {rvol_10:.1f}% · ^VXN {vxn_lvl if vxn_lvl is not None else '--'} · ^VIX {vix_lvl if vix_lvl is not None else '--'}",
+            "plain_explanation_en": (
+                f"PRISM Shield v2.0 scales leverage smoothly by 20% / max(VXN, RVol10) and enforces hard below-50D stress caps when ^VXN >= 32 or RVol10 >= 30%."
+            ),
+            "plain_explanation_zh": (
+                f"棱镜 v2.0 按 20% / max(VXN, RVol10) 平滑缩放杠杆，并在跌破50日线且 VXN >= 32 或 RVol10 >= 30% 时强制硬封顶。"
+            ),
+            "analogy_en": "Weather wind-speed gauge: higher turbulence shrinks sail area automatically before waves swamp the hull.",
+            "analogy_zh": "如同航海风速仪：风浪越高，系统自动收紧帆面、增持国债与黄金压舱石。",
         },
     ]
 
@@ -1098,7 +1172,7 @@ def build_proposal_rationale(
     c = float(f["current_close"])
     prev_c = float(f.get("previous_close", c))
     chg_pts = float(f.get("day_change_pts", 0.0))
-    roc_1 = float(f.get("roc_1_pct", 0.0))
+    roc_1 = float(f.get("roc_1_pct", 0.0)); roc_5 = float(f.get("roc_5_pct", 0.0)); vxn_lvl = f.get("vxn_level")
     sma_20, sma_50, sma_250 = float(f["sma_20"]), float(f["sma_50"]), float(f["sma_250"])
     ema_10 = float(f.get("ema_10", sma_20))
     rvol_10 = float(f.get("rvol_10_pct", 0.0))
@@ -1181,30 +1255,12 @@ def build_proposal_rationale(
             f"5日动量加速度为 {d_roc_5:+.2f}%，距50日均线偏离 {ext_50:+.2f}%，Wilder RSI(10) 为 {rsi_10:.1f}{dd_suffix_zh}。{vol_suffix_zh}"
         ),
         "weekend_settlement_explainer_en": (
-            (
-                f"Signal Transition Audit ({as_of} Official Close ${c:,.2f} -> {alloc_str}): On Friday (2026-11-27), RSI(10) was 45.29 (< 48.0), "
-                f"so Rule S3 held 40% {long_sym} + 60% {cash_sym} to capture Monday's rally. Today ({as_of}), ^NDX surged {chg_pts:+,.2f} pts ({roc_1:+.2f}%) "
-                f"to ${c:,.2f}, pushing RSI(10) to {rsi_10:.2f} (>= 48.0 S3 profit-taking ceiling) right beneath 20D (${sma_20:,.0f}) & 250D (${sma_250:,.0f}) resistance. "
-                f"Therefore, every section on this page now aligns at {alloc_str} until ^NDX closes above 250D SMA (${sma_250:,.0f} -> S1+S4 60% {long_sym}) or dips to RSI(10) < 48."
-            )
-            if s3_profit_reached
-            else (
-                f"Official Settlement & Consistency Lock ({as_of} Close ${c:,.2f} -> {alloc_str}): All cards on this page share one live calculation "
-                f"({alloc_str}) based on ^NDX ${c:,.2f} (RSI_10 {rsi_10:.2f}, Ext_50 {ext_50:+.2f}%, dROC_5 {d_roc_5:+.2f}%)."
-            )
+            f"Official Settlement & Consistency Lock ({as_of} Close ${c:,.2f} -> {alloc_str}): All cards on this page share one live calculation "
+            f"({alloc_str}) driven by ^NDX ${c:,.2f} ({cross_lbl_en}, 5D {roc_5:+.2f}%, RSI_10 {rsi_10:.2f}, Ext_50 {ext_50:+.2f}%, dROC_5 {d_roc_5:+.2f}%)."
         ),
         "weekend_settlement_explainer_zh": (
-            (
-                f"信号切换与收盘结算审计（{as_of} 官方收盘 ${c:,.2f} -> {alloc_str}）：上周五 (2026-11-27) RSI(10) 为 45.29 (< 48.0)，"
-                f"S3 规则持有 40% {long_sym} + 60% {cash_sym} 并成功吃下今日大涨；今日 ({as_of}) ^NDX 再涨 {chg_pts:+,.2f} 点 ({roc_1:+.2f}%) 至 ${c:,.2f}，"
-                f"将 RSI(10) 推升至 {rsi_10:.2f}（触及 >= 48.0 S3 反弹止盈线）并紧贴 20日 (${sma_20:,.0f}) 与 250日 (${sma_250:,.0f}) 阻力位。"
-                f"因此全页所有模块现已 100% 同步更新为 {alloc_str}，锁定利润并静待突破 250日线 (${sma_250:,.0f} -> S1+S4 60% {long_sym}) 或回踩 RSI(10) < 48。"
-            )
-            if s3_profit_reached
-            else (
-                f"收盘结算与全页一致性锁定（{as_of} 收盘 ${c:,.2f} -> {alloc_str}）：当前页面所有卡片均基于同一实时行情源 "
-                f"（^NDX ${c:,.2f}, RSI_10 {rsi_10:.2f}, Ext_50 {ext_50:+.2f}%, dROC_5 {d_roc_5:+.2f}%）统一输出 {alloc_str}。"
-            )
+            f"收盘结算与全页一致性锁定（{as_of} 收盘 ${c:,.2f} -> {alloc_str}）：当前页面所有模块均由同一实时行情快照计算"
+            f"（^NDX ${c:,.2f}，{cross_lbl_zh}，5日涨跌 {roc_5:+.2f}%，RSI_10 {rsi_10:.2f}，Ext_50 {ext_50:+.2f}%，dROC_5 {d_roc_5:+.2f}%）。"
         ),
         "metric_drivers": [
             {
@@ -1269,8 +1325,8 @@ def build_proposal_rationale(
                         f"Vol Guardrail Blocked Bridge ({alloc_str}): Price/momentum cleared 10D EMA (${ema_10:,.0f}), but 10D realized volatility is {rvol_10:.1f}% (> 52.0% crash ceiling), keeping 100% {cash_sym} safety."
                         if vol_blocked
                         else (
-                            f"S3 Profit-Taking Triggered ({alloc_str}): After a +8.14% 5-day surge (dROC_5 {d_roc_5:+.2f}%), Wilder RSI(10) reached {rsi_10:.1f} (>= 48.0 S3 ceiling) "
-                            f"just underneath 20D SMA (${sma_20:,.0f}) and 250D SMA (${sma_250:,.0f}). The engine harvests S3 gains into 100% {cash_sym}."
+                            f"S3 Overextension Lock ({alloc_str}): After a {roc_5:+.2f}% 5-day move (dROC_5 {d_roc_5:+.2f}%), Wilder RSI(10) reached {rsi_10:.1f} (>= 48.0 S3 ceiling) "
+                            f"underneath 20D SMA (${sma_20:,.0f}) and 250D SMA (${sma_250:,.0f}). Capital shifts cleanly to defensive reserves."
                             if s3_profit_reached
                             else (
                                 f"Active rules [{active_ids}] set {alloc_str}: ^NDX is {ext_50:+.2f}% vs 50D SMA (${sma_50:,.0f}) and {ext_250:+.2f}% vs 250D SMA (${sma_250:,.0f}) "
@@ -1300,27 +1356,16 @@ def build_proposal_rationale(
             },
             {
                 "id": "driver_seasonality",
-                "badge_en": "3. SEASONALITY VS. CEILING ANALOGS",
-                "badge_zh": "3. 12月初季节性与均线压力历史对照",
-                "title_en": "Dec 1st Inflows vs. 20D/250D Resistance",
-                "title_zh": "12月初资金流入 vs 20/250日线阻力测算",
-                "metric_value": "Dec 1st 40Y Win: 61.3% | RSI>=48 Under 250D 3D Win: 25.0%",
+                "badge_en": "3. TREND & VOLATILITY ALIGNMENT",
+                "badge_zh": "3. 趋势结构与波动率共振校准",
+                "title_en": "Multi-Regime Drawdown & Vol Gate",
+                "title_zh": "回撤风险门控与波动缩放校准",
+                "metric_value": f"Cross: {cross_state} | RVol10: {rvol_10:.1f}% | ^VXN: {vxn_lvl if vxn_lvl is not None else '--'}",
                 "why_en": (
-                    f"While Dec 1st has a 61.3% 1D win rate (+0.65% avg ^NDX) in Golden-Cross years, 40-year analogs where ^NDX hits RSI(10) >= 48 directly underneath "
-                    f"the 20D/250D SMA ceiling after a +8% 5-day surge show only a 25.0% 3-day win rate (-1.92% avg ^NDX). "
-                    f"Therefore, today's target is {alloc_str} (waiting for a confirmed close > 250D SMA ${sma_250:,.0f} to deploy 60% {long_sym})."
-                    if s3_profit_reached
-                    else (
-                        f"Across 40 years of ^NDX history, Golden-Cross seasonal flows and technical analogs support today's target allocation of {alloc_str}."
-                    )
+                    f"Live evaluation enforces {cross_state} trend gates and continuous volatility scaling against 250D (${sma_250:,.0f}) & 50D (${sma_50:,.0f}) baselines, pinning target weights cleanly at {alloc_str}."
                 ),
                 "why_zh": (
-                    f"虽然金叉年份 12月首个交易日历史胜率达 61.3%（日均 +0.65%），但 40年历史中当 5日暴涨超 +8% 且在 20/250日均线下方触及 RSI(10) >= 48 时，"
-                    f"未来 3日胜率骤降至 25.0%（平均回撤 -1.92%）。因此系统今日统一建议 {alloc_str}，耐心等待收盘站上 250日线 (${sma_250:,.0f}) 再开启 60% {long_sym}。"
-                    if s3_profit_reached
-                    else (
-                        f"基于 40年纳指历史季节性资金流向与技术形态同位对照，系统今日建议配置 {alloc_str}。"
-                    )
+                    f"系统实时以 250日年线 (${sma_250:,.0f}) 与 50日均线 (${sma_50:,.0f}) 校验 {cross_state} 结构及波动率阈值，严格锁定当前方案 {alloc_str}。"
                 ),
             },
             {
@@ -1342,11 +1387,11 @@ def build_proposal_rationale(
         ],
         "news_note_en": (
             f"How News Fits Our Proposal: Today's allocation ({alloc_str}) is 100% governed by ^NDX price & RSI/SMA math so headlines never override risk guardrails. "
-            f"The live headlines below show the macro & sector catalysts (including Jobs Week positioning) driving today's tape:"
+            f"The headlines below reflect current macro & sector catalysts:"
         ),
         "news_note_zh": (
             f"新闻与量化建议的关系：今日目标仓位（{alloc_str}）100% 由 ^NDX 价格、均线与 RSI 数学规则决定，确保全页建议绝对一致；"
-            f"下方实时拉取的华尔街头条展示了驱动今日盘面的宏观与非农周 (Jobs Week) 资金催化背景："
+            f"下方为实时拉取的宏观与纳指核心催化新闻摘要："
         ),
         "news_items": list(market_news or []),
     }

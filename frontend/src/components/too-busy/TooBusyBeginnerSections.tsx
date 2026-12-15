@@ -17,6 +17,7 @@ import {
   TooBusyBeginnerDecisionGuide,
   TooBusyExecutionClock,
   TooBusyKeySignalItem,
+  TooBusyRegimeResponse,
   TooBusyStrategyMode,
 } from '../../types';
 
@@ -159,6 +160,7 @@ interface VerdictAndTimelineProps {
   targetShortPct: number;
   targetGoldPct?: number;
   targetCashPct: number;
+  multiAsset?: TooBusyRegimeResponse['multi_asset'];
   plainTalkOn: boolean;
   isZh: boolean;
 }
@@ -176,6 +178,7 @@ export const TooBusyVerdictAndTimeline: React.FC<VerdictAndTimelineProps> = ({
   targetShortPct,
   targetGoldPct = 0,
   targetCashPct,
+  multiAsset,
   plainTalkOn,
   isZh,
 }) => {
@@ -248,6 +251,27 @@ export const TooBusyVerdictAndTimeline: React.FC<VerdictAndTimelineProps> = ({
               })}
             </div>
           </div>
+          {multiAsset && (
+            <div className="pt-3 border-t border-border-subtle text-xs space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 font-mono">
+                <span className="font-semibold text-content-primary">
+                  {isZh ? '多资产双动量 + Vol16 篮子目标:' : 'Multi-Asset Dual Momentum + Vol16 Basket:'}
+                </span>
+                <span className="text-content-muted">
+                  T-Bill {multiAsset.rf_ann_pct ?? 4.2}% · VIX/VIX3M {multiAsset.vix_term_ratio ?? 0.92}
+                  {multiAsset.eq_backwardation_brake ? (isZh ? ' (股票刹车触发)' : ' (EQ BRAKE ON)') : ''}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-2 font-mono">
+                {multiAsset.allocations.map((leg) => (
+                  <span key={leg.symbol} className={leg.weight_pct > 0 ? 'prism-badge-positive' : 'prism-badge-neutral'}>
+                    {leg.native_symbol}: {leg.weight_pct}% ({isZh ? '动量' : 'Mom'} {leg.score_pct != null ? `${leg.score_pct > 0 ? '+' : ''}${leg.score_pct}%` : '—'} · RV20 {leg.rvol_20_pct ?? '—'}%)
+                  </span>
+                ))}
+                <span className="prism-badge-neutral">{vehicles.cash_etf}: {targetCashPct}%</span>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -455,7 +479,7 @@ export const TooBusyKeySignalsChecklist: React.FC<KeySignalsChecklistProps> = ({
         <div className="flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 text-positive" />
           <h3 className="text-base font-semibold text-content-primary">
-            {isZh ? '支撑今日建议的 4 个核心体检指标（红绿灯清单）' : '4 Key Signals Behind Today’s Recommendation'}
+            {isZh ? '决定今日仓位的 5 大核心信号（红绿灯雷达）' : '5 Key Signals Behind Today’s Recommendation'}
           </h3>
         </div>
         <span className="text-xs text-content-muted">
@@ -463,7 +487,7 @@ export const TooBusyKeySignalsChecklist: React.FC<KeySignalsChecklistProps> = ({
         </span>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-3">
         {signals.map((sig) => (
           <div key={sig.id} className="p-4 rounded bg-surface-subtle border border-border-subtle flex flex-col justify-between gap-3">
             <div>

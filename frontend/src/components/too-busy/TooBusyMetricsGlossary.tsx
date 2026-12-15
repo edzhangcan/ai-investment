@@ -116,8 +116,8 @@ export const TooBusyMetricsGlossary: React.FC<TooBusyMetricsGlossaryProps> = ({ 
       liveValue: `RSI(5) ${features.rsi_5.toFixed(1)} · RSI(10) ${features.rsi_10.toFixed(1)}`,
       roleEn: '0–100 stretch gauge driving S3 dip buys, profit-taking ceilings, S4 panic Flush, and Dual short floors.',
       roleZh: '0–100 超买超卖温度计：同时掌管 S3 回调止盈线、S4 极值抄底与双工防轧空。',
-      thresholdEn: 'RSI_10 < 48 (S3 rebound) · >= 48 (S3 profit lock) · >= 30 (S6/S7 short floor)',
-      thresholdZh: 'RSI_10 >= 48 S3落袋止盈 · >= 30 双工禁空防轧空底线',
+      thresholdEn: 'RSI_10 < 45 (S3) · RSI_10 >= 35 & RSI_5 >= 28 (S6/S7 short floor)',
+      thresholdZh: 'RSI_10 < 45 S3回调阈值 · RSI_10 >= 35 且 RSI_5 >= 28 双工防轧空底线',
     },
     {
       id: 'z_bb20',

@@ -39,6 +39,14 @@ def _parse_chart_query(query_string: str) -> Tuple[str, str, bool]:
     return range_str, interval, include_pre_post
 
 
+def _parse_chart_period_params(query_string: str) -> Tuple[Optional[str], Optional[str]]:
+    """Extracts optional `(period1, period2)` Unix epoch bounds from a Yahoo chart query string."""
+    parsed = urllib.parse.parse_qs(query_string or "", keep_blank_values=False)
+    p1 = (parsed.get("period1", [None])[0] or "").strip() or None
+    p2 = (parsed.get("period2", [None])[0] or "").strip() or None
+    return p1, p2
+
+
 class MarketDataGateway:
     """Shared single-flight market data gateway consolidating Yahoo Finance v8 calls."""
 
@@ -61,6 +69,8 @@ class MarketDataGateway:
         timeout: float = 4.5,
         extra_query: str = "",
         fetcher: Any = None,
+        period1: Optional[str] = None,
+        period2: Optional[str] = None,
     ) -> Optional[Dict[str, Any]]:
         """
         Fetches one Yahoo Finance v8 chart result object with single-flight coalescing.
@@ -76,7 +86,17 @@ class MarketDataGateway:
         rng = (range_str or "5d").strip().lower()
         ivl = (interval or "1d").strip().lower()
         pre = bool(include_pre_post)
-        cache_key = f"{sym}|{rng}|{ivl}|{int(pre)}"
+        p1 = str(period1).strip() if period1 else None
+        p2 = str(period2).strip() if period2 else None
+
+        if p1 is not None:
+            # Bucket period2 to 1-hour windows so consecutive calls reuse cached multi-year history
+            p2_bucket = p2
+            if p2 is not None and p2.isdigit():
+                p2_bucket = str((int(p2) // 3600) * 3600)
+            cache_key = f"{sym}|p:{p1}:{p2_bucket or 'now'}|{ivl}|{int(pre)}"
+        else:
+            cache_key = f"{sym}|{rng}|{ivl}|{int(pre)}"
 
         if not force_refresh:
             cached = _GATEWAY_CHART_CACHE.get(cache_key, ttl_override=ttl_seconds)
@@ -84,7 +104,7 @@ class MarketDataGateway:
                 return cached
 
             # Cross-window reuse for daily bars (e.g. 2y/1y/3mo chart satisfies 5d/1mo callers)
-            if ivl == "1d" and not pre and rng in _DAILY_RANGE_RANK:
+            if p1 is None and ivl == "1d" and not pre and rng in _DAILY_RANGE_RANK:
                 req_rank = _DAILY_RANGE_RANK[rng]
                 for sup_rng, sup_rank in _DAILY_RANGE_RANK.items():
                     if sup_rank > req_rank:
@@ -93,7 +113,13 @@ class MarketDataGateway:
                         if sup_chart is not None:
                             return sup_chart
 
-        qs_parts = [f"range={urllib.parse.quote(rng)}", f"interval={urllib.parse.quote(ivl)}"]
+        if p1 is not None:
+            qs_parts = [f"period1={urllib.parse.quote(p1)}"]
+            if p2 is not None:
+                qs_parts.append(f"period2={urllib.parse.quote(p2)}")
+            qs_parts.append(f"interval={urllib.parse.quote(ivl)}")
+        else:
+            qs_parts = [f"range={urllib.parse.quote(rng)}", f"interval={urllib.parse.quote(ivl)}"]
         if pre:
             qs_parts.append("includePrePost=true")
         if extra_query:
@@ -141,8 +167,9 @@ class MarketDataGateway:
         force_refresh: bool = False,
         use_live: bool = True,
     ) -> Optional[Dict[str, Any]]:
-        """Adapter accepting raw Yahoo query strings like `interval=1d&range=5d` canonically."""
+        """Adapter accepting raw Yahoo query strings like `interval=1d&range=5d` or `period1=...` canonically."""
         rng, ivl, pre = _parse_chart_query(query_string)
+        p1, p2 = _parse_chart_period_params(query_string)
         return cls.fetch_chart(
             symbol,
             range_str=rng,
@@ -152,6 +179,8 @@ class MarketDataGateway:
             use_live=use_live,
             include_pre_post=pre,
             timeout=timeout,
+            period1=p1,
+            period2=p2,
         )
 
     @classmethod
