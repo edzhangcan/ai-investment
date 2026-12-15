@@ -24,6 +24,7 @@ export interface RebalanceTicketCardProps {
   avgLongEntryPrice?: string;
   onChangeAvgLongEntryPrice?: (val: string) => void;
   profitLockActive?: boolean;
+  rebalanceLocked?: boolean;
   onSubmitTicket: (e: React.FormEvent) => void;
   calcLoading: boolean;
   ticketData: TooBusyRebalanceResponse | null;
@@ -77,6 +78,7 @@ export const TooBusyRebalanceTicketCard: React.FC<RebalanceTicketCardProps> = ({
   avgLongEntryPrice = '',
   onChangeAvgLongEntryPrice,
   profitLockActive = false,
+  rebalanceLocked = false,
   onSubmitTicket,
   calcLoading,
   ticketData,
@@ -98,8 +100,8 @@ export const TooBusyRebalanceTicketCard: React.FC<RebalanceTicketCardProps> = ({
               </h3>
               <p className="text-xs text-content-muted mt-0.5">
                 {isZh
-                  ? '输入当前持仓即出明日整股挂单（含 10% 迟滞防磨损与先卖后买顺序）'
-                  : 'Enter your current shares to generate SELL-before-BUY whole-share orders with hysteresis filter'}
+                  ? '输入当前持仓即出明日整股挂单（含迟滞过滤防磨损，清仓/大额减仓自动绕过迟滞）'
+                  : 'Enter your current shares for SELL-before-BUY whole-share orders (0% safety exits bypass hysteresis)'}
               </p>
             </div>
           </div>
@@ -209,7 +211,7 @@ export const TooBusyRebalanceTicketCard: React.FC<RebalanceTicketCardProps> = ({
                 type="number"
                 step="1"
                 min="0"
-                max="25"
+                max="30"
                 value={hysteresisPct}
                 onChange={(e) => onChangeHysteresisPct(e.target.value)}
                 className="w-full bg-surface border border-border-subtle rounded px-2.5 py-2 font-mono font-medium text-content-primary"
@@ -244,12 +246,14 @@ export const TooBusyRebalanceTicketCard: React.FC<RebalanceTicketCardProps> = ({
 
           <button
             type="submit"
-            disabled={calcLoading}
-            className="w-full py-2.5 bg-brand hover:bg-brand-hover text-white rounded text-xs font-medium transition-colors cursor-pointer"
+            disabled={calcLoading || rebalanceLocked}
+            className="w-full py-2.5 bg-brand hover:bg-brand-hover disabled:opacity-50 text-white rounded text-xs font-medium transition-colors cursor-pointer disabled:cursor-not-allowed"
           >
-            {calcLoading
-              ? (isZh ? '正在实时计算尾盘调仓单...' : 'Calculating Live EOD Orders...')
-              : (isZh ? '基于实时现价生成 15:50 EST 调仓单' : 'Generate Live 15:50 EST Whole-Share Ticket')}
+            {rebalanceLocked
+              ? (isZh ? '行情故障锁定：暂停生成挂单' : 'Orders Locked (Live History Unavailable)')
+              : calcLoading
+                ? (isZh ? '正在实时计算尾盘调仓单...' : 'Calculating Live EOD Orders...')
+                : (isZh ? '基于实时现价生成 15:50 EST 调仓单' : 'Generate Live 15:50 EST Whole-Share Ticket')}
           </button>
         </form>
       </div>
@@ -695,7 +699,7 @@ export const TooBusyBacktestAuditorCard: React.FC<BacktestAuditorCardProps> = ({
             <div className="overflow-x-auto rounded-[4px] border border-border-subtle">
               <div className="px-3 py-2 bg-surface-subtle border-b border-border-subtle flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-content-primary font-editorial">
-                  {isZh ? '高波动率动态限仓回测对比 (^VXN ≥ 28 或 ^VIX ≥ 25 — 点击切换)' : 'Volatility-Regime Throttle Trade-Off (^VXN ≥ 28 or ^VIX ≥ 25 — Click Row to Switch)'}
+                  {isZh ? '高波动率动态限仓回测对比 (^VXN ≥ 28 或 ^VIX ≥ 23 — 点击切换)' : 'Volatility-Regime Throttle Trade-Off (^VXN ≥ 28 or ^VIX ≥ 23 — Click Row to Switch)'}
                 </span>
                 <span className="text-xs font-mono text-content-muted">
                   {modeLabel}

@@ -394,6 +394,9 @@ export interface TooBusyRegimeResponse {
   strategy_profile?: QuantStrategyProfile | null;
   strategy_profile_label_en?: string | null;
   strategy_profile_label_zh?: string | null;
+  signal_status?: string;
+  rebalance_locked?: boolean;
+  vol_provenance?: string;
   strategy_mode: TooBusyStrategyMode;
   market: 'US' | 'CA' | string;
   regime_code: string;
@@ -533,6 +536,8 @@ export interface TooBusyRebalanceResponse {
   is_small_account_under_10k: boolean;
   hysteresis_pct: number;
   rebalance_required: boolean;
+  exit_override_applied?: boolean;
+  rebalance_locked?: boolean;
   pdt_status: string;
   risk_hardening?: TooBusyRiskHardeningInfo;
   event_guardrail?: TooBusyEventGuardrailInfo;

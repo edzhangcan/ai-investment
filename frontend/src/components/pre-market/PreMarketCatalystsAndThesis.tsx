@@ -43,11 +43,22 @@ export const PreMarketCatalystsAndThesis: React.FC<PreMarketCatalystsAndThesisPr
         </div>
 
         {calendarEvents.length === 0 ? (
-          <p className="text-xs text-content-muted font-editorial py-3">
-            {isZh
-              ? '未来 48 小时内暂无高/中冲击 USD/CAD 宏观经济数据发布。'
-              : 'No High or Medium impact USD/CAD macro releases scheduled in the next 48 hours.'}
-          </p>
+          calendarSource === 'UNAVAILABLE' || calendarVerified === false ? (
+            <div className="p-3 rounded-[4px] bg-warning-bg/35 border border-warning-border text-xs text-content-primary font-editorial flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
+              <span>
+                {isZh
+                  ? '实时 USD/CAD 财经日历暂不可用（未校验）—— 开盘加减仓前请先人工核实今日宏观日程。'
+                  : 'Live USD/CAD economic calendar unavailable (unverified) — verify scheduled macro releases manually before sizing.'}
+              </span>
+            </div>
+          ) : (
+            <p className="text-xs text-content-muted font-editorial py-3">
+              {isZh
+                ? '未来 48 小时内暂无高/中冲击 USD/CAD 宏观经济数据发布。'
+                : 'No High or Medium impact USD/CAD macro releases scheduled in the next 48 hours.'}
+            </p>
+          )
         ) : (
           <div className="divide-y divide-border-subtle border border-border-subtle rounded-[4px] bg-surface">
             {calendarEvents.slice(0, 8).map((ev, idx) => (

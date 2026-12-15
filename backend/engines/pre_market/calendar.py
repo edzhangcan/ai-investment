@@ -59,13 +59,14 @@ def fetch_economic_calendar(
         ]
         return sample, "DETERMINISTIC_OFFLINE"
 
-    if now_override is None and not force_refresh:
-        cal_entry = _facade()._CALENDAR_CACHE.get("ff_events")
-        if isinstance(cal_entry, dict) and cal_entry.get("status") == "LIVE":
-            return list(cal_entry.get("events") or []), "FOREXFACTORY_LIVE"
-
     next_td = get_next_trading_day(now_et.date())
     need_next_week = next_td.isocalendar()[:2] != now_et.date().isocalendar()[:2]
+    cal_cache_key = f"ff_events|{now_et.strftime('%Y-%m-%d')}|{int(need_next_week)}"
+
+    if not force_refresh:
+        cal_entry = _facade()._CALENDAR_CACHE.get(cal_cache_key)
+        if isinstance(cal_entry, dict) and cal_entry.get("status") == "LIVE":
+            return list(cal_entry.get("events") or []), "FOREXFACTORY_LIVE"
     urls = ["https://nfs.faireconomy.media/ff_calendar_thisweek.json"]
     if need_next_week:
         urls.append("https://nfs.faireconomy.media/ff_calendar_nextweek.json")
@@ -134,12 +135,11 @@ def fetch_economic_calendar(
         })
 
     events.sort(key=lambda e: (e["date_et"], e["time_et"], 0 if e["impact"] == "High" else 1))
-    if now_override is None:
-        _facade()._CALENDAR_CACHE.set(
-            "ff_events",
-            {"events": events, "status": "LIVE"},
-            ttl=_facade()._CALENDAR_CACHE_TTL_SECONDS,
-        )
+    _facade()._CALENDAR_CACHE.set(
+        cal_cache_key,
+        {"events": events, "status": "LIVE"},
+        ttl=_facade()._CALENDAR_CACHE_TTL_SECONDS,
+    )
     return events, "FOREXFACTORY_LIVE"
 
 def get_next_session_macro_events(

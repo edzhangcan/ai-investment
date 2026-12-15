@@ -38,6 +38,7 @@ def compute_temperature(
     holdings_ranges: List[Dict[str, Any]],
     overnight_news: List[Dict[str, Any]],
     today_date: datetime.date,
+    calendar_source: str = "FOREXFACTORY_LIVE",
 ) -> Dict[str, Any]:
     """
     5-Factor Deterministic Pre-Market Temperature (0-100):
@@ -50,10 +51,20 @@ def compute_temperature(
     def _clamp(v: float, lo: float = 5.0, hi: float = 95.0) -> float:
         return round(max(lo, min(hi, v)), 1)
 
-    nq_chg = float(futures_quotes.get("NQ=F", {}).get("change_pct") or 0.0)
-    es_chg = float(futures_quotes.get("ES=F", {}).get("change_pct") or 0.0)
-    rty_chg = float(futures_quotes.get("RTY=F", {}).get("change_pct") or 0.0)
-    weighted_fut = 0.60 * nq_chg + 0.25 * es_chg + 0.15 * rty_chg
+    is_offline_mode = (calendar_source == "DETERMINISTIC_OFFLINE")
+    nq_q = futures_quotes.get("NQ=F", {})
+    es_q = futures_quotes.get("ES=F", {})
+    rty_q = futures_quotes.get("RTY=F", {})
+    nq_chg = float(nq_q.get("change_pct") or 0.0)
+    es_chg = float(es_q.get("change_pct") or 0.0)
+    rty_chg = float(rty_q.get("change_pct") or 0.0)
+    fut_pairs = [(nq_q, 0.60, nq_chg), (es_q, 0.25, es_chg), (rty_q, 0.15, rty_chg)]
+    live_fut = [(q, wt, chg) for q, wt, chg in fut_pairs if is_offline_mode or q.get("is_live", True)]
+    if live_fut:
+        w_fut_tot = sum(wt for _, wt, _ in live_fut)
+        weighted_fut = sum(wt * chg for _, wt, chg in live_fut) / max(w_fut_tot, 1e-6)
+    else:
+        weighted_fut = 0.0
 
     sweep = nq_sessions.get("sweep_status", "INSIDE_ASIA_RANGE")
     sweep_bonus = 6.0 if sweep in ("SWEPT_ASIA_HIGH_AND_HELD", "SWEPT_ASIA_LOW_RECLAIMED") else (
@@ -64,9 +75,12 @@ def compute_temperature(
     def _region_avg(items: List[Dict[str, Any]]) -> Tuple[float, float]:
         if not items:
             return 0.0, 0.5
-        w_sum = sum(float(x.get("weight", 1.0)) for x in items)
-        avg = sum(float(x.get("change_pct", 0.0)) * float(x.get("weight", 1.0)) for x in items) / max(w_sum, 1.0)
-        green = sum(1 for x in items if float(x.get("change_pct", 0.0)) > 0) / len(items)
+        pool = items if is_offline_mode else ([x for x in items if x.get("is_live", True)] or [])
+        if not pool:
+            return 0.0, 0.5
+        w_sum = sum(float(x.get("weight", 1.0)) for x in pool)
+        avg = sum(float(x.get("change_pct", 0.0)) * float(x.get("weight", 1.0)) for x in pool) / max(w_sum, 1.0)
+        green = sum(1 for x in pool if float(x.get("change_pct", 0.0)) > 0) / len(pool)
         return avg, green
 
     asia_avg, asia_green = _region_avg(asia_indices)
@@ -75,7 +89,10 @@ def compute_temperature(
     global_breadth = 0.50 * asia_green + 0.50 * eu_green
     f2_score = _clamp(50.0 + global_avg * 22.0 + (global_breadth - 0.50) * 20.0)
 
-    vxn_px = float(futures_quotes.get("^VXN", {}).get("price") or 20.0)
+    vxn_q = futures_quotes.get("^VXN", {})
+    vxn_px = float(vxn_q.get("price") or 28.0)
+    if not is_offline_mode and not vxn_q.get("is_live", True):
+        vxn_px = max(28.0, vxn_px)
     vix_px = float(futures_quotes.get("^VIX", {}).get("price") or 0.0)
     vix3m_px = float(futures_quotes.get("^VIX3M", {}).get("price") or 0.0)
     vix_chg = float(futures_quotes.get("^VIX", {}).get("change_pct") or 0.0)
@@ -135,7 +152,8 @@ def compute_temperature(
     opex_flag, _ = is_opex_day(today_date)
     earnings_today = any(h.get("days_to_earnings") == 0 for h in holdings_ranges)
 
-    f5 = 65.0 - min(45.0, high_cnt * 18.0) - (8.0 if med_cnt >= 3 else 0.0) - (8.0 if opex_flag else 0.0) - (10.0 if earnings_today else 0.0)
+    f5_base = 35.0 if calendar_source == "UNAVAILABLE" else 65.0
+    f5 = f5_base - min(45.0, high_cnt * 18.0) - (8.0 if med_cnt >= 3 else 0.0) - (8.0 if opex_flag else 0.0) - (10.0 if earnings_today else 0.0)
     pos_news = sum(1 for n in overnight_news if str(n.get("sentiment", "")).upper() in ("POSITIVE", "BULLISH"))
     neg_news = sum(1 for n in overnight_news if str(n.get("sentiment", "")).upper() in ("NEGATIVE", "BEARISH"))
     if pos_news > neg_news:
@@ -603,10 +621,14 @@ def evaluate_stand_down(
     holdings_ranges: List[Dict[str, Any]],
     today_date: datetime.date,
     leverage: float = 3.0,
+    calendar_source: str = "FOREXFACTORY_LIVE",
 ) -> Dict[str, Any]:
     """Implements Raghee's Abnormal-Volatility / Overlapping-Catalyst Stand-Down Guard."""
     nq_gap = abs(float(futures_quotes.get("NQ=F", {}).get("change_pct") or 0.0))
-    vxn = float(futures_quotes.get("^VXN", {}).get("price") or 20.0)
+    vxn_q = futures_quotes.get("^VXN", {})
+    vxn = float(vxn_q.get("price") or 28.0)
+    if calendar_source != "DETERMINISTIC_OFFLINE" and not vxn_q.get("is_live", True):
+        vxn = max(28.0, vxn)
     vix_px = float(futures_quotes.get("^VIX", {}).get("price") or 0.0)
     vix3m_px = float(futures_quotes.get("^VIX3M", {}).get("price") or 0.0)
     vix_term_ratio = round(vix_px / vix3m_px, 3) if (vix_px > 0 and vix3m_px > 0) else None
@@ -671,6 +693,11 @@ def evaluate_stand_down(
             if macro_squeeze:
                 reasons_en.append(f"Macro liquidity stress (10Y {tnx_px:.2f}%, DXY {dxy_px:.1f}, HYG {hyg_chg:+.2f}%{f', VIX/VIX3M {vix_term_ratio:.2f}' if vix_term_ratio is not None else ''}) — tighten sizing.")
                 reasons_zh.append(f"宏观流动性承压 (10Y美债 {tnx_px:.2f}%, 美元 {dxy_px:.1f}, HYG {hyg_chg:+.2f}%{f', VIX/VIX3M {vix_term_ratio:.2f}' if vix_term_ratio is not None else ''}) —— 收紧仓位防二次冲击。")
+
+        if calendar_source == "UNAVAILABLE":
+            level = "ELEVATED_CAUTION"
+            reasons_en.append("Live USD/CAD economic calendar is unavailable — verify scheduled macro releases manually before sizing.")
+            reasons_zh.append("实时 USD/CAD 财经日历暂不可用 — 开盘加减仓前请先人工核实今日宏观日程。")
 
         hot_holdings = [h for h in holdings_ranges if h.get("status_flag") in ("FLOOR_THREAT", "EARNINGS_HOT_ZONE")]
         if hot_holdings:

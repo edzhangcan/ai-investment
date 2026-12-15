@@ -1,5 +1,5 @@
 import React from 'react';
-import { RefreshCw, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, RefreshCw, ShieldCheck } from 'lucide-react';
 import { BilingualHoverCard } from './BilingualHoverCard';
 import {
   TooBusyVerdictAndTimeline,
@@ -130,6 +130,31 @@ export const TooBusyView: React.FC<TooBusyViewProps> = ({
 
   return (
     <div className="space-y-6">
+      {(regimeData.rebalance_locked || regimeData.signal_status === 'DATA_UNAVAILABLE_FAIL_CLOSED') && (
+        <div className="prism-card p-4 bg-brand-bg border border-brand flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 text-xs">
+            <AlertTriangle className="w-4 h-4 text-brand mt-0.5 shrink-0" />
+            <div>
+              <p className="font-semibold text-brand-text">
+                {isZh
+                  ? '故障安全锁定：实时 ^NDX 历史数据不可用'
+                  : 'FAIL-CLOSED SAFETY LOCK: Live ^NDX Historical Bars Unavailable'}
+              </p>
+              <p className="text-content-secondary mt-0.5">
+                {isZh ? regimeData.data_freshness?.signal_basis_zh : regimeData.data_freshness?.signal_basis_en}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => loadAll(true)}
+            className="px-3 py-1.5 rounded bg-brand hover:bg-brand-hover text-white text-xs font-medium cursor-pointer"
+          >
+            {isZh ? '重新拉取实盘行情' : 'Retry Live Feed'}
+          </button>
+        </div>
+      )}
+
       <TooBusyHeaderAndControls
         regimeData={regimeData}
         activeStrategy={activeStrategy}
@@ -351,6 +376,7 @@ export const TooBusyView: React.FC<TooBusyViewProps> = ({
             avgLongEntryPrice={avgLongEntryPrice}
             onChangeAvgLongEntryPrice={setAvgLongEntryPrice}
             profitLockActive={profitLockMode !== 'OFF'}
+            rebalanceLocked={Boolean(regimeData.rebalance_locked)}
             onSubmitTicket={handleRecalculateTicket}
             calcLoading={calcLoading}
             ticketData={ticketData}

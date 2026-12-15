@@ -126,7 +126,13 @@ def fetch_gold_trend_state(
         }
 
     loaded = _facade()._GOLD_TREND_CACHE.get_or_load(cache_key, _load, ttl=300.0, force_refresh=force_refresh)
-    return dict(loaded) if loaded else {**offline_state, "source": "OFFLINE_FALLBACK"}
+    if loaded:
+        return dict(loaded)
+    return {
+        **offline_state,
+        "trend_on": False,
+        "source": "UNAVAILABLE_FAIL_CLOSED",
+    }
 
 def _normalize_mode(cls, strategy_mode: Optional[str]) -> str:
     mode = (strategy_mode or "TOO_BUSY_LONG_ONLY").upper().strip()

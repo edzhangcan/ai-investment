@@ -1065,23 +1065,43 @@ def evaluate_live_regime(
 ) -> Dict[str, Any]:
     """Evaluates today's live market state, ETF quotes, freshness provenance, and beginner guide."""
     bars = cls.get_ndx_daily_bars(use_live=use_live, force_refresh=force_refresh)
-    live_ndx = cls.fetch_live_price("^NDX", use_live=use_live, force_refresh=force_refresh) if use_live else bars[-1][1]
     ny_now = _facade().datetime.datetime.now(_facade()._get_ny_tz())
 
     with _facade()._ENGINE_LOCK:
         is_live_source = bool(use_live and _facade()._NDX_LIVE_CACHE.get("is_live_source"))
 
+    fail_closed_outage = bool(use_live and not is_live_source)
+    if use_live and is_live_source:
+        live_ndx = cls.fetch_live_price("^NDX", use_live=True, force_refresh=force_refresh)
+    else:
+        live_ndx = bars[-1][1]
+
     closes, latest_bar_date = cls._merge_today_intraday_bar(bars, live_ndx, ny_now, is_live_source)
-    features = cls.compute_index_features(closes, live_price=live_ndx)
+    # QI-01: NEVER stamp live ^NDX onto synthetic bars on outage
+    features = cls.compute_index_features(closes, live_price=(live_ndx if (use_live and is_live_source) else None))
+
     if use_live:
         with ThreadPoolExecutor(max_workers=2) as pool:
-            fut_vxn = pool.submit(cls.fetch_live_price, "^VXN", True, force_refresh)
-            fut_vix = pool.submit(cls.fetch_live_price, "^VIX", True, force_refresh)
-            features["vxn_level"] = fut_vxn.result()
-            features["vix_level"] = fut_vix.result()
+            fut_vxn = pool.submit(cls.fetch_live_price_with_provenance, "^VXN", True, force_refresh)
+            fut_vix = pool.submit(cls.fetch_live_price_with_provenance, "^VIX", True, force_refresh)
+            vxn_px, vxn_prov = fut_vxn.result()
+            vix_px, vix_prov = fut_vix.result()
+        rvol_ref = float(features.get("rvol_10_pct") or 24.0)
+        if vxn_prov == "FALLBACK_DEFAULT":
+            vxn_px = round(max(28.0, rvol_ref), 2)
+        if vix_prov == "FALLBACK_DEFAULT":
+            vix_px = round(max(23.0, rvol_ref * 0.85), 2)
+        features["vxn_level"] = vxn_px
+        features["vix_level"] = vix_px
+        vol_provenance = (
+            "FALLBACK_STRESS"
+            if ("FALLBACK_DEFAULT" in (vxn_prov, vix_prov))
+            else ("CACHED_LIVE" if "CACHED_LIVE" in (vxn_prov, vix_prov) else "LIVE")
+        )
     else:
         features["vxn_level"] = cls.fetch_live_price("^VXN", use_live=False)
         features["vix_level"] = cls.fetch_live_price("^VIX", use_live=False)
+        vol_provenance = "OFFLINE_DETERMINISTIC"
     if use_live and event_guardrail_enabled:
         try:
             from backend.engines.pre_market_engine import PreMarketEngine
@@ -1152,6 +1172,20 @@ def evaluate_live_regime(
         )
     res["live_etf_prices"] = live_prices
     res["price_provenance"] = price_provenance
+    signal_status = (
+        "DATA_UNAVAILABLE_FAIL_CLOSED"
+        if fail_closed_outage
+        else ("OK" if use_live else "OFFLINE_SIMULATION")
+    )
+    rebalance_locked = bool(fail_closed_outage)
+    if fail_closed_outage:
+        res["target_long_pct"] = 0.0
+        res["target_short_pct"] = 0.0
+        res["target_gold_pct"] = 0.0
+        res["target_cash_pct"] = 100.0
+    res["signal_status"] = signal_status
+    res["rebalance_locked"] = rebalance_locked
+    res["vol_provenance"] = vol_provenance
     res["as_of_date"] = latest_bar_date
     res["execution_clock"] = cls.get_execution_clock_status(now_est=ny_now)
     res["after_hours_futures"] = cls.fetch_live_futures_gap(
@@ -1165,7 +1199,11 @@ def evaluate_live_regime(
     chg_pct = features.get("roc_1_pct", 0.0)
     is_weekend_or_closed_day = latest_bar_date != today_est
     res["data_freshness"] = {
-        "source": "YAHOO_FINANCE_LIVE" if is_live_source else "OFFLINE_DETERMINISTIC_FALLBACK",
+        "source": (
+            "YAHOO_FINANCE_LIVE"
+            if is_live_source
+            else ("DATA_UNAVAILABLE_FAIL_CLOSED" if fail_closed_outage else "OFFLINE_DETERMINISTIC_FALLBACK")
+        ),
         "is_live_intraday": is_live_source,
         "last_updated_est": ny_now.strftime("%Y-%m-%d %H:%M:%S EST"),
         "latest_bar_date": latest_bar_date,
@@ -1177,7 +1215,11 @@ def evaluate_live_regime(
                 else f"Live today ({today_est}) ^NDX: ${live_ndx:,.2f} ({chg_pts:+,.2f} pts / {chg_pct:+.2f}% vs yesterday's ${prev_c:,.2f} close) — recalculated in real time."
             )
             if is_live_source
-            else "Using deterministic offline simulation bars (use_live=False or feed fallback)."
+            else (
+                "FAIL-CLOSED: Live ^NDX historical bars unavailable — order generation is locked (100% Cash Shield) to prevent synthetic signal poisoning."
+                if fail_closed_outage
+                else "Using deterministic offline simulation bars (use_live=False)."
+            )
         ),
         "signal_basis_zh": (
             (
@@ -1187,7 +1229,11 @@ def evaluate_live_regime(
                 else f"今日 ({today_est}) ^NDX 实时现价: ${live_ndx:,.2f}（较昨日收盘 ${prev_c:,.2f} 变动 {chg_pts:+,.2f} 点 / {chg_pct:+.2f}%）— 全量指标已按当前最新行情实时重算。"
             )
             if is_live_source
-            else "当前展示为离线确定性模拟行情（use_live=False 或网络降级）。"
+            else (
+                "故障安全锁定 (FAIL-CLOSED)：^NDX 实时历史K线暂不可用 — 已强制锁仓 100% 现金护盾并暂停下单计算，严禁使用模拟均线指导实盘。"
+                if fail_closed_outage
+                else "当前展示为离线确定性模拟行情（use_live=False）。"
+            )
         ),
         "timing_why_1550_en": "Measured at 15:50 EST using TODAY's settled institutional price action to position for tonight's overnight gap & TOMORROW's session.",
         "timing_why_1550_zh": "每日 15:50 EST 基于今日最新实时收盘前走势评估，旨在将资金布局到今晚隔夜跳空与明天的市场行情中。",

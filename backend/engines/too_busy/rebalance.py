@@ -128,12 +128,13 @@ def compute_rebalance_ticket(
     val_short = n_short * p_short if short_sym != cash_sym else 0.0
     val_gold = n_gold * p_gold
     val_cash_etf = n_cash * p_cash
-    total_equity = round(raw_cash + val_long + val_short + val_gold + val_cash_etf, 2) or 1000.0
+    total_equity = round(raw_cash + val_long + val_short + val_gold + val_cash_etf, 2)
+    has_capital = total_equity > 0.0
 
-    curr_long_pct = round((val_long / total_equity) * 100.0, 2)
-    curr_short_pct = round((val_short / total_equity) * 100.0, 2)
-    curr_gold_pct = round((val_gold / total_equity) * 100.0, 2)
-    curr_cash_pct = max(0.0, round(100.0 - curr_long_pct - curr_short_pct - curr_gold_pct, 2))
+    curr_long_pct = round((val_long / total_equity) * 100.0, 2) if has_capital else 0.0
+    curr_short_pct = round((val_short / total_equity) * 100.0, 2) if has_capital else 0.0
+    curr_gold_pct = round((val_gold / total_equity) * 100.0, 2) if has_capital else 0.0
+    curr_cash_pct = max(0.0, round(100.0 - curr_long_pct - curr_short_pct - curr_gold_pct, 2)) if has_capital else 100.0
 
     target_long_pct = float(override_target_long_pct) if override_target_long_pct is not None else float(regime["target_long_pct"])
     target_short_pct = float(override_target_short_pct) if override_target_short_pct is not None else float(regime["target_short_pct"])
@@ -165,13 +166,20 @@ def compute_rebalance_ticket(
     target_cash_pct = max(0.0, round(100.0 - target_long_pct - target_short_pct - target_gold_pct, 2))
 
     hyst = max(0.0, min(30.0, float(hysteresis_pct)))
-    rebalance_required = bool(
+    is_locked_outage = bool(regime.get("rebalance_locked"))
+    is_safety_zero_exit = bool(has_capital and target_long_pct == 0.0 and curr_long_pct > 0.0 and n_long > 0)
+    is_defensive_cut = bool(has_capital and (curr_long_pct - target_long_pct) >= 20.0 and n_long > 0)
+    within_hyst_trigger = bool(
         abs(target_long_pct - curr_long_pct) >= hyst
         or abs(target_short_pct - curr_short_pct) >= hyst
         or abs(target_gold_pct - curr_gold_pct) >= hyst
     )
+    exit_override_applied = bool(has_capital and not is_locked_outage and (is_safety_zero_exit or is_defensive_cut) and not within_hyst_trigger)
+    rebalance_required = bool(
+        has_capital and not is_locked_outage and (within_hyst_trigger or is_safety_zero_exit or is_defensive_cut)
+    )
 
-    if not rebalance_required:
+    if not has_capital or is_locked_outage or not rebalance_required:
         target_long_shares, target_short_shares, target_gold_shares, target_cash_shares = n_long, n_short, n_gold, n_cash
     else:
         target_long_shares = int(math.floor((total_equity * (target_long_pct / 100.0)) / p_long))
@@ -259,6 +267,8 @@ def compute_rebalance_ticket(
         "is_small_account_under_10k": bool(total_equity <= 10000.0),
         "hysteresis_pct": hyst,
         "rebalance_required": rebalance_required,
+        "exit_override_applied": exit_override_applied,
+        "rebalance_locked": is_locked_outage,
         "pdt_status": pdt_status,
         "current_allocation": {
             "long_etf": long_sym,
@@ -298,14 +308,38 @@ def compute_rebalance_ticket(
         "mental_reset": mental_reset,
         "friction_warnings": friction_warnings,
         "action_summary_en": (
-            f"Execute {len(ordered_steps)} EOD order(s) at 15:50 EST to align {long_sym} to {target_long_pct:.0f}%{gold_frag_en} and {cash_sym} to {target_cash_pct:.0f}%."
-            if rebalance_required
-            else f"HOLD — Current allocation ({curr_long_pct:.1f}% {long_sym}) is within the {hyst:.0f}% hysteresis band of target ({target_long_pct:.0f}%)."
+            "REBALANCE LOCKED — Live ^NDX historical bars unavailable; order generation paused for capital safety."
+            if is_locked_outage
+            else (
+                "Enter your cash balance or current share holdings above to generate whole-share EOD orders."
+                if not has_capital
+                else (
+                    (
+                        f"DEFENSIVE EXIT OVERRIDE: Execute {len(ordered_steps)} EOD order(s) at 15:50 EST to cut {long_sym} to {target_long_pct:.0f}%{gold_frag_en} and {cash_sym} to {target_cash_pct:.0f}% (hysteresis bypassed for risk defense)."
+                        if exit_override_applied
+                        else f"Execute {len(ordered_steps)} EOD order(s) at 15:50 EST to align {long_sym} to {target_long_pct:.0f}%{gold_frag_en} and {cash_sym} to {target_cash_pct:.0f}%."
+                    )
+                    if rebalance_required
+                    else f"HOLD — Current allocation ({curr_long_pct:.1f}% {long_sym}) is within the {hyst:.0f}% hysteresis band of target ({target_long_pct:.0f}%)."
+                )
+            )
         ),
         "action_summary_zh": (
-            f"请在 15:50 EST 尾盘执行 {len(ordered_steps)} 笔整数股调仓指令：将 {long_sym} 调整至 {target_long_pct:.0f}%{gold_frag_zh}，{cash_sym} 国债现金调整至 {target_cash_pct:.0f}%。"
-            if rebalance_required
-            else f"按兵不动 (HOLD) — 当前仓位 ({curr_long_pct:.1f}% {long_sym}) 与目标仓位 ({target_long_pct:.0f}%) 的偏差小于 {hyst:.0f}% 迟滞过滤阈值，无需交易。"
+            "故障安全锁定 — ^NDX 实时历史行情暂不可用，已暂停生成交易挂单以防误操作。"
+            if is_locked_outage
+            else (
+                "请在上方输入当前可用现金余额或持仓股数，即可计算今日尾盘整股调仓指令。"
+                if not has_capital
+                else (
+                    (
+                        f"防守平仓优先触发：请在 15:50 EST 立即执行 {len(ordered_steps)} 笔调仓单，将 {long_sym} 降至 {target_long_pct:.0f}%{gold_frag_zh}、{cash_sym} 至 {target_cash_pct:.0f}%（防御性减仓/清仓自动绕过迟滞阈值）。"
+                        if exit_override_applied
+                        else f"请在 15:50 EST 尾盘执行 {len(ordered_steps)} 笔整数股调仓指令：将 {long_sym} 调整至 {target_long_pct:.0f}%{gold_frag_zh}，{cash_sym} 国债现金调整至 {target_cash_pct:.0f}%。"
+                    )
+                    if rebalance_required
+                    else f"按兵不动 (HOLD) — 当前仓位 ({curr_long_pct:.1f}% {long_sym}) 与目标仓位 ({target_long_pct:.0f}%) 的偏差小于 {hyst:.0f}% 迟滞过滤阈值，无需交易。"
+                )
+            )
         ),
         "_regime": regime,
     }

@@ -395,7 +395,10 @@ def generate_pre_market_briefing(
             calendar_events, cal_status = cal_fut.result()
             overnight_news = news_fut.result()
 
-        vxn_px = float(futures_map.get("^VXN", {}).get("price") or 20.0)
+        vxn_item = futures_map.get("^VXN", {})
+        vxn_px = float(vxn_item.get("price") or 28.0)
+        if not vxn_item.get("is_live", False):
+            vxn_px = max(28.0, vxn_px)
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
             tqqq_fut = pool.submit(
                 cls.predict_asset_range, tqqq_sym, True, vxn_px, None, True, force_refresh, None, primary_leverage
@@ -432,6 +435,7 @@ def generate_pre_market_briefing(
         holdings_ranges=holdings_ranges,
         overnight_news=overnight_news,
         today_date=now_et.date(),
+        calendar_source=cal_status,
     )
     stand_down = cls.evaluate_stand_down(
         futures_quotes=futures_map,
@@ -440,6 +444,7 @@ def generate_pre_market_briefing(
         holdings_ranges=holdings_ranges,
         today_date=now_et.date(),
         leverage=primary_leverage,
+        calendar_source=cal_status,
     )
     thesis_bundle = cls.build_bilingual_thesis(
         market=mkt,
