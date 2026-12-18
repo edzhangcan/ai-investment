@@ -89,26 +89,43 @@ export interface TooBusyRiskHardeningInfo {
   note_zh: string;
 }
 
+export interface TooBusyCatalystEvent {
+  title: string;
+  event_code?: string;
+  symbol?: string;
+  category?: 'MACRO_USD' | 'MACRO_CAD' | 'CENTRAL_BANK_G7' | 'MARKET_STRUCTURE' | 'BELLWETHER_EARNINGS' | string;
+  country?: string;
+  impact?: string;
+  date_et?: string;
+  time_et?: string;
+  window_scope?: string;
+  forecast?: string;
+  previous?: string;
+}
+
+export interface TooBusyOvernightReversalWatch {
+  is_triggered: boolean;
+  nq_change_pct: number;
+  tqqq_ext_change_pct?: number | null;
+  note_en: string;
+  note_zh: string;
+}
+
 export interface TooBusyEventGuardrailInfo {
   enabled: boolean;
-  status: 'CLEAR' | 'UNVERIFIED_CALENDAR' | 'EVENT_WATCH_ADVISORY' | 'BINARY_EVENT_CAP_ACTIVE' | string;
+  status: 'CLEAR' | 'UNVERIFIED_CALENDAR' | 'EVENT_WATCH_ADVISORY' | 'BINARY_EVENT_CAP_ACTIVE' | 'EVENT_BRIDGE_DEFERRED' | string;
   is_triggered: boolean;
   calendar_source?: string;
   calendar_verified?: boolean;
   target_date_et?: string | null;
-  events: Array<{
-    title: string;
-    country?: string;
-    impact?: string;
-    date_et?: string;
-    time_et?: string;
-    forecast?: string;
-    previous?: string;
-  }>;
+  events: TooBusyCatalystEvent[];
+  advisory_events?: TooBusyCatalystEvent[];
+  catalyst_categories?: string[];
+  overnight_reversal_watch?: TooBusyOvernightReversalWatch | null;
   cap_pct?: number | null;
   pre_event_long_pct: number;
   post_event_long_pct: number;
-  recommended_entry_window: 'STANDARD_1550_ET' | 'POST_EVENT_0945_ET' | string;
+  recommended_entry_window: 'STANDARD_1550_ET' | 'POST_EVENT_0945_ET' | 'POST_EVENT_NEXT_SESSION' | string;
   note_en: string;
   note_zh: string;
 }

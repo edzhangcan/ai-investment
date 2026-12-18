@@ -240,8 +240,11 @@ def fetch_yahoo_quote_summary(symbol: str, force_refresh: bool = False) -> Dict[
     return dict(res) if isinstance(res, dict) else {}
 
 
-def fetch_yahoo_next_earnings_date(symbol: str, force_refresh: bool = False) -> Optional[str]:
-    """Return next earnings date formatted as 'YYYY-MM-DD' using Yahoo v10 quoteSummary."""
+def fetch_yahoo_next_earnings_detail(symbol: str, force_refresh: bool = False) -> Optional[Dict[str, str]]:
+    """
+    Return next earnings date & session bucket aligned to America/New_York (ET) using Yahoo v10 quoteSummary.
+    Avoids UTC day-shift bugs on post-close US earnings (e.g. 16:30-19:30 ET).
+    """
     info = fetch_yahoo_quote_summary(symbol, force_refresh=force_refresh)
     raw_ts = (
         info.get("earningsTimestamp")
@@ -251,7 +254,30 @@ def fetch_yahoo_next_earnings_date(symbol: str, force_refresh: bool = False) -> 
     if not raw_ts:
         return None
     try:
-        dt = datetime.datetime.fromtimestamp(float(raw_ts), tz=datetime.timezone.utc)
-        return dt.strftime("%Y-%m-%d")
+        from backend.core.market_time import get_ny_tz
+
+        ny_tz = get_ny_tz()
+        dt_et = datetime.datetime.fromtimestamp(float(raw_ts), tz=datetime.timezone.utc).astimezone(ny_tz)
+        hhmm = dt_et.hour * 100 + dt_et.minute
+        if hhmm == 0:
+            session = "TBD"
+        elif hhmm < 930:
+            session = "PRE_MARKET"
+        elif hhmm >= 1600:
+            session = "AFTER_CLOSE"
+        else:
+            session = "INTRADAY"
+        return {
+            "symbol": symbol.upper().strip(),
+            "date_et": dt_et.strftime("%Y-%m-%d"),
+            "time_et": dt_et.strftime("%H:%M"),
+            "session": session,
+        }
     except Exception:
         return None
+
+
+def fetch_yahoo_next_earnings_date(symbol: str, force_refresh: bool = False) -> Optional[str]:
+    """Return next earnings date formatted as 'YYYY-MM-DD' (America/New_York) using Yahoo v10 quoteSummary."""
+    detail = fetch_yahoo_next_earnings_detail(symbol, force_refresh=force_refresh)
+    return detail["date_et"] if detail else None

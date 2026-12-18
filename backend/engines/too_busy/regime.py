@@ -288,8 +288,15 @@ def _score_sub_strategies(
         target_cash_pct = max(0.0, round(100.0 - target_long_pct - target_short_pct, 1))
         vol_throttle_triggered = True
 
-    # Rule H3: Macro Binary-Event Overnight Cap (NFP / CPI / FOMC / Core PCE)
+    # Rule H3: Enhanced High-Risk Catalyst Guardrail (Tier-1 USD Macro + G7 Central Banks +
+    # Algorithmic Market Structure [NDX Annual Reconstitution / Quad Witching] + Escalated Earnings)
     next_events = list(features.get("next_session_high_risk_events") or [])
+    advisory_events = list(features.get("next_session_advisory_events") or [])
+    catalyst_categories = sorted({
+        str(e.get("category") or "MACRO_USD")
+        for e in next_events
+        if isinstance(e, dict)
+    })
     pre_event_long_pct = float(target_long_pct)
     event_status = "CLEAR"
     event_triggered = False
@@ -301,12 +308,18 @@ def _score_sub_strategies(
         or (vxn_level is not None and vxn_level >= 25.0)
         or (vix_level is not None and vix_level >= 22.0)
     )
+    is_below_250d_bridge_only = bool(s1_weight == 0.0 and c <= sma_250 and c <= sma_50)
     if event_guardrail_enabled and next_events and mode != "CORE_1X":
         recommended_entry_window = "POST_EVENT_0945_ET"
         if is_fragile_regime and not is_panic_flush:
-            event_status = "BINARY_EVENT_CAP_ACTIVE"
             event_triggered = True
-            event_cap_pct = _facade().TooBusyEngine.EVENT_GUARDRAIL_FRAGILE_CAP_PCT
+            if is_below_250d_bridge_only:
+                event_status = "EVENT_BRIDGE_DEFERRED"
+                event_cap_pct = _facade().TooBusyEngine.EVENT_GUARDRAIL_BELOW_250D_BRIDGE_CAP_PCT
+                recommended_entry_window = "POST_EVENT_NEXT_SESSION"
+            else:
+                event_status = "BINARY_EVENT_CAP_ACTIVE"
+                event_cap_pct = _facade().TooBusyEngine.EVENT_GUARDRAIL_FRAGILE_CAP_PCT
             if target_long_pct > event_cap_pct:
                 target_long_pct = event_cap_pct
             if target_short_pct > event_cap_pct:
@@ -314,6 +327,8 @@ def _score_sub_strategies(
             target_cash_pct = max(0.0, round(100.0 - target_long_pct - target_short_pct, 1))
         else:
             event_status = "EVENT_WATCH_ADVISORY"
+    elif event_guardrail_enabled and advisory_events and mode != "CORE_1X":
+        event_status = "EVENT_WATCH_ADVISORY"
 
     return {
         "s1_state": s1_state, "s1_weight": s1_weight,
@@ -352,6 +367,8 @@ def _score_sub_strategies(
         "post_event_long_pct": target_long_pct,
         "recommended_entry_window": recommended_entry_window,
         "next_session_events": next_events,
+        "advisory_events": advisory_events,
+        "catalyst_categories": catalyst_categories,
     }
 
 def _classify_market_regime(features: Dict[str, Any], scores: Dict[str, Any]) -> Tuple[str, str, str]:
@@ -604,48 +621,96 @@ def evaluate_from_features(
     }
 
     ev_list = scores["next_session_events"]
-    ev_names = ", ".join(f"{e.get('title')} ({e.get('time_et', '08:30')} ET)" for e in ev_list[:2])
+    adv_list = scores.get("advisory_events") or []
+    cat_list = scores.get("catalyst_categories") or []
+    # Pick category-diverse headline events (e.g. BoJ + NDX Reconstitution) before filling up to 3 items
+    picked_evs: List[Dict[str, Any]] = []
+    seen_cats = set()
+    for e in ev_list:
+        cat = str(e.get("category") or "MACRO_USD")
+        if cat not in seen_cats:
+            picked_evs.append(e)
+            seen_cats.add(cat)
+    for e in ev_list:
+        if len(picked_evs) >= 3:
+            break
+        if e not in picked_evs:
+            picked_evs.append(e)
+    ev_names = ", ".join(f"{e.get('title')} ({e.get('time_et', '08:30')} ET)" for e in picked_evs[:3])
+    adv_names = ", ".join(f"{e.get('title')} ({e.get('time_et', '16:30')} ET)" for e in adv_list[:3])
     ev_date = features.get("next_session_date_et") or (ev_list[0].get("date_et") if ev_list else None)
     cal_source = str(features.get("calendar_source") or "DETERMINISTIC_OFFLINE")
     cal_verified = bool(features["calendar_verified"]) if "calendar_verified" in features else (cal_source not in ("UNAVAILABLE", "STATIC_FALLBACK"))
     ev_status_out = scores["event_status"]
+    has_struct_cat = "MARKET_STRUCTURE" in cat_list
+    has_g7_cat = "CENTRAL_BANK_G7" in cat_list
 
     if scores["event_triggered"]:
         src_hint_en = " [Static Tier-1 Schedule Fallback — Live Feed Offline]" if not cal_verified else ""
         src_hint_zh = " [内置一级日程兜底 — 实时日历暂离线]" if not cal_verified else ""
-        ev_note_en = (
-            f"BINARY MACRO EVENT CAP ({ev_date or 'Next Session'}: {ev_names}): Fragile setup (<50D SMA / elevated vol) — "
-            f"capped {vehicles['long_etf']} overnight at {int(scores['post_event_long_pct'])}% (from {int(scores['pre_event_long_pct'])}%). "
-            f"Hold/trim at 15:50 ET; wait for 09:45–10:00 ET post-print confirmation before sizing up.{src_hint_en}"
-        )
-        ev_note_zh = (
-            f"宏观重磅数据过夜限仓 ({ev_date or '下一交易日'}: {ev_names})：当前处于 50日线下/高波脆弱期，"
-            f"{vehicles['long_etf']} 过夜仓位硬封顶 {int(scores['post_event_long_pct'])}%（原 {int(scores['pre_event_long_pct'])}%）。"
-            f"15:50 ET 保守轻仓过夜，待明日 09:45–10:00 ET 数据公布企稳后再评估加仓。{src_hint_zh}"
-        )
+        if ev_status_out == "EVENT_BRIDGE_DEFERRED":
+            cat_hdr_en = (
+                "HIGH-RISK CATALYST BRIDGE DEFER"
+                if (has_struct_cat or has_g7_cat)
+                else "BINARY EVENT BRIDGE DEFER"
+            )
+            cat_hdr_zh = (
+                "高风险事件/结构调仓日 · 暂停弱势反抽建仓"
+                if (has_struct_cat or has_g7_cat)
+                else "宏观重磅事件 · 暂停弱势反抽建仓"
+            )
+            ev_note_en = (
+                f"{cat_hdr_en} ({ev_date or 'Next Session'}: {ev_names}): ^NDX remains below both 50D & 250D SMAs (tactical bridge only) — "
+                f"deferred {vehicles['long_etf']} probe from {int(scores['pre_event_long_pct'])}% to 0% (100% {vehicles['cash_etf']}). "
+                f"Re-evaluate after event/rebalance clears.{src_hint_en}"
+            )
+            ev_note_zh = (
+                f"{cat_hdr_zh} ({ev_date or '下一交易日'}: {ev_names})：^NDX 仍位于 50日与250日均线下方（仅弱势过渡反抽），"
+                f"{vehicles['long_etf']} 试探仓位由 {int(scores['pre_event_long_pct'])}% 暂缓至 0%（保持 100% {vehicles['cash_etf']} 避险），待事件/调仓落地后再评估。{src_hint_zh}"
+            )
+        else:
+            ev_note_en = (
+                f"BINARY MACRO EVENT CAP ({ev_date or 'Next Session'}: {ev_names}): Fragile setup (<50D SMA / elevated vol) — "
+                f"capped {vehicles['long_etf']} overnight at {int(scores['post_event_long_pct'])}% (from {int(scores['pre_event_long_pct'])}%). "
+                f"Hold/trim at 15:50 ET; wait for 09:45–10:00 ET post-print confirmation before sizing up.{src_hint_en}"
+            )
+            ev_note_zh = (
+                f"宏观重磅事件过夜限仓 ({ev_date or '下一交易日'}: {ev_names})：当前处于 50日线下/高波脆弱期，"
+                f"{vehicles['long_etf']} 过夜仓位硬封顶 {int(scores['post_event_long_pct'])}%（原 {int(scores['pre_event_long_pct'])}%）。"
+                f"15:50 ET 保守轻仓过夜，待明日 09:45–10:00 ET 事件落地企稳后再评估加仓。{src_hint_zh}"
+            )
     elif ev_status_out == "EVENT_WATCH_ADVISORY":
-        ev_note_en = (
-            f"Tier-1 Macro Event Watch ({ev_date or 'Next Session'}: {ev_names}): Primary bull trend intact above 50D SMA; "
-            f"hold core exposure, defer new cash additions until 09:45 ET post-print."
-        )
-        ev_note_zh = (
-            f"宏观事件提示 ({ev_date or '下一交易日'}: {ev_names})：当前主趋势站稳 50日线且波动平稳，原仓位延续，新资金建议 09:45 ET 后介入。"
-        )
+        if ev_list:
+            ev_note_en = (
+                f"High-Risk Catalyst Watch ({ev_date or 'Next Session'}: {ev_names}): Primary bull trend intact above 50D SMA; "
+                f"hold core exposure, defer new cash additions until post-event confirmation."
+            )
+            ev_note_zh = (
+                f"高风险事件观察 ({ev_date or '下一交易日'}: {ev_names})：当前主趋势站稳 50日线且波动平稳，原仓位延续，新资金建议事件后再介入。"
+            )
+        else:
+            ev_note_en = (
+                f"^NDX Bellwether Earnings Watch ({adv_names}): Monitor after-hours/pre-market semiconductor & mega-cap guidance; "
+                f"no automatic sizing cap applied."
+            )
+            ev_note_zh = (
+                f"纳指100权重财报观察 ({adv_names})：密切关注盘后/盘前指引对纳指情绪的传导，当前仅作提示、不触发强制降仓。"
+            )
     elif not event_guardrail_enabled:
         ev_note_en = "Macro Binary-Event Guardrail is manually disabled."
         ev_note_zh = "宏观事件过夜保护已手动关闭。"
     elif (not cal_verified) or cal_source == "UNAVAILABLE":
         ev_status_out = "UNVERIFIED_CALENDAR"
         ev_note_en = (
-            "Live ForexFactory economic calendar is unavailable/unverified (checking static Tier-1 FOMC/CPI/NFP schedule only). "
+            "Live ForexFactory economic calendar is unavailable/unverified (checking static Tier-1 FOMC/CPI/NFP/G7 CB & algorithmic rebalance schedule only). "
             "Verify tomorrow's secondary macro releases & Fed speakers manually before sizing overnight risk."
         )
         ev_note_zh = (
-            "实时财经日历源暂不可用（仅启用内置 FOMC/CPI/非农一级静态日程兜底）：请人工二次核对明日美联储官员讲话或次级经济数据后再决定隔夜仓位。"
+            "实时财经日历源暂不可用（仅启用内置 FOMC/CPI/非农/G7央行静态日程与算法调仓日历兜底）：请人工二次核对明日官员讲话或次级数据后再决定隔夜仓位。"
         )
     else:
-        ev_note_en = "No Tier-1 USD binary macro releases (NFP/CPI/FOMC/PCE) scheduled next session."
-        ev_note_zh = "下一交易日无美国一级重磅数据 (非农/CPI/议息/PCE) 隔夜风险。"
+        ev_note_en = "No Tier-1 USD/G7 macro releases, Quad Witching, or ^NDX rebalance catalysts scheduled for the active/next session."
+        ev_note_zh = "当前与下一交易日无美国/G7一级央行决议、四巫日或纳指100调仓等高风险隔夜催化。"
     event_guardrail_info = {
         "enabled": bool(event_guardrail_enabled),
         "status": ev_status_out,
@@ -654,6 +719,9 @@ def evaluate_from_features(
         "calendar_verified": bool(cal_verified),
         "target_date_et": ev_date,
         "events": ev_list,
+        "advisory_events": adv_list,
+        "catalyst_categories": cat_list,
+        "overnight_reversal_watch": None,
         "cap_pct": scores["event_cap_pct"],
         "pre_event_long_pct": scores["pre_event_long_pct"],
         "post_event_long_pct": scores["post_event_long_pct"],
@@ -1159,15 +1227,21 @@ def evaluate_live_regime(
                 now_et=ny_now, use_live=True, force_refresh=False
             )
             features["next_session_high_risk_events"] = ev_info.get("high_risk_events") or []
+            features["next_session_advisory_events"] = ev_info.get("advisory_events") or []
+            features["catalyst_categories"] = ev_info.get("catalyst_categories") or []
             features["next_session_date_et"] = ev_info.get("target_date_et")
             features["calendar_source"] = ev_info.get("calendar_source", "UNAVAILABLE")
             features["calendar_verified"] = bool(ev_info.get("calendar_verified", False))
         except Exception:
             features["next_session_high_risk_events"] = []
+            features["next_session_advisory_events"] = []
+            features["catalyst_categories"] = []
             features["calendar_source"] = "UNAVAILABLE"
             features["calendar_verified"] = False
     else:
         features.setdefault("next_session_high_risk_events", [])
+        features.setdefault("next_session_advisory_events", [])
+        features.setdefault("catalyst_categories", [])
         features.setdefault("calendar_source", "DETERMINISTIC_OFFLINE")
         features.setdefault("calendar_verified", True)
     profile_cfg = cls.resolve_strategy_profile(strategy_profile)
@@ -1272,6 +1346,32 @@ def evaluate_live_regime(
     res["after_hours_futures"] = cls.fetch_live_futures_gap(
         last_ndx_close=float(features["current_close"]), use_live=use_live, force_refresh=force_refresh, features=features
     )
+    # Tier-3 Live Tape Sensor: surface overnight pressure on MARKET_CLOSED preview without mutating 16:00 bar math
+    ah_gap = res.get("after_hours_futures") or {}
+    ev_g = res.get("event_guardrail")
+    if (
+        use_live
+        and isinstance(ev_g, dict)
+        and (res.get("execution_clock") or {}).get("window_state") == "MARKET_CLOSED"
+        and (float(res.get("target_long_pct") or 0.0) > 0.0 or float(ev_g.get("pre_event_long_pct") or 0.0) > 0.0)
+    ):
+        tqqq_ext_chg = ah_gap.get("tqqq_extended_change_pct")
+        nq_chg = float(ah_gap.get("futures_change_pct") or 0.0)
+        if (tqqq_ext_chg is not None and float(tqqq_ext_chg) <= -1.5) or nq_chg <= -0.5:
+            tqqq_txt = f"TQQQ Ext {float(tqqq_ext_chg):+.2f}% · " if tqqq_ext_chg is not None else ""
+            ev_g["overnight_reversal_watch"] = {
+                "is_triggered": True,
+                "nq_change_pct": round(nq_chg, 2),
+                "tqqq_ext_change_pct": round(float(tqqq_ext_chg), 2) if tqqq_ext_chg is not None else None,
+                "note_en": (
+                    f"OVERNIGHT REVERSAL WATCH ({tqqq_txt}NQ=F {nq_chg:+.2f}%): After-hours/overnight tape is already pulling back; "
+                    f"do not chase overnight — live 15:50 ET evaluation will recalculate after the cash session."
+                ),
+                "note_zh": (
+                    f"隔夜回撤预警 ({tqqq_txt}NQ=F {nq_chg:+.2f}%)：盘后/夜盘已出现回吐，切勿在流动性稀薄时段追高；"
+                    f"明日 15:50 ET 将按正式日盘走势实时重算信号。"
+                ),
+            }
     res["market_news"] = cls.fetch_market_news(use_live=use_live, force_refresh=force_refresh)
 
     today_est = ny_now.strftime("%Y-%m-%d")

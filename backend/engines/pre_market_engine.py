@@ -31,6 +31,7 @@ from backend.core.market_time import (
     is_us_market_holiday,
     get_next_trading_day,
     is_opex_day,
+    get_market_structure_events,
 )
 from backend.core.resilience import BoundedTTLCache, create_ttl_cache, fetch_json_resilient
 from backend.data_sources.market_gateway import MarketDataGateway, _GATEWAY_CHART_CACHE
@@ -46,6 +47,9 @@ _CALENDAR_CACHE: BoundedTTLCache[str, Dict[str, Any]] = create_ttl_cache(
 )
 _EARNINGS_CACHE: BoundedTTLCache[str, Optional[str]] = BoundedTTLCache(
     "premarket_earnings", max_size=128, default_ttl=_EARNINGS_CACHE_TTL_SECONDS
+)
+_BELLWETHER_EARNINGS_CACHE: BoundedTTLCache[str, List[Dict[str, Any]]] = create_ttl_cache(
+    "premarket_bellwether_earnings", max_size=16, default_ttl=_EARNINGS_CACHE_TTL_SECONDS
 )
 _BRIEFING_CACHE: BoundedTTLCache[str, Dict[str, Any]] = create_ttl_cache(
     "premarket_briefing", max_size=16, default_ttl=90.0
@@ -89,108 +93,18 @@ _HIGH_RISK_EVENT_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
-
-_get_ny_tz = get_ny_tz
-
-
-# Static Tier-1 USD Macro Fallback Schedule (2026-2027) consulted only when
-# live ForexFactory fails/returns empty so FOMC/CPI/NFP never fail open silently.
-STATIC_TIER1_MACRO_EVENTS_2026_2027: Tuple[Tuple[str, str, str], ...] = (
-    ("2026-12-09", "14:00", "FOMC Rate Decision & SEP (Static Schedule)"),
-    ("2026-12-10", "08:30", "US CPI m/m (Static Schedule)"),
-    ("2026-12-18", "08:30", "Core PCE Price Index (Static Schedule)"),
-    ("2027-01-27", "14:00", "FOMC Statement (Static Schedule)"),
-    ("2027-03-17", "14:00", "FOMC Statement & SEP (Static Schedule)"),
-    ("2027-04-28", "14:00", "FOMC Statement (Static Schedule)"),
-    ("2027-06-09", "14:00", "FOMC Statement & SEP (Static Schedule)"),
-    ("2027-07-28", "14:00", "FOMC Statement (Static Schedule)"),
-    ("2027-09-15", "14:00", "FOMC Statement & SEP (Static Schedule)"),
-    ("2027-10-27", "14:00", "FOMC Statement (Static Schedule)"),
-    ("2027-11-17", "14:00", "FOMC Statement (Static Schedule)"),
-    ("2027-12-08", "14:00", "FOMC Statement & SEP (Static Schedule)"),
-    ("2027-01-08", "08:30", "Non-Farm Employment Change (Static Schedule)"),
-    ("2027-02-05", "08:30", "Non-Farm Employment Change (Static Schedule)"),
-    ("2027-03-05", "08:30", "Non-Farm Employment Change (Static Schedule)"),
-    ("2027-04-02", "08:30", "Non-Farm Employment Change (Static Schedule)"),
-    ("2027-05-07", "08:30", "Non-Farm Employment Change (Static Schedule)"),
-    ("2027-06-04", "08:30", "Non-Farm Employment Change (Static Schedule)"),
-    ("2027-07-02", "08:30", "Non-Farm Employment Change (Static Schedule)"),
-    ("2027-08-06", "08:30", "Non-Farm Employment Change (Static Schedule)"),
-    ("2027-09-03", "08:30", "Non-Farm Employment Change (Static Schedule)"),
-    ("2027-10-08", "08:30", "Non-Farm Employment Change (Static Schedule)"),
-    ("2027-11-05", "08:30", "Non-Farm Employment Change (Static Schedule)"),
-    ("2027-12-03", "08:30", "Non-Farm Employment Change (Static Schedule)"),
-    ("2027-01-13", "08:30", "US CPI m/m (Static Schedule)"),
-    ("2027-02-11", "08:30", "US CPI m/m (Static Schedule)"),
-    ("2027-03-10", "08:30", "US CPI m/m (Static Schedule)"),
-    ("2027-04-13", "08:30", "US CPI m/m (Static Schedule)"),
-    ("2027-05-12", "08:30", "US CPI m/m (Static Schedule)"),
-    ("2027-06-10", "08:30", "US CPI m/m (Static Schedule)"),
-    ("2027-07-14", "08:30", "US CPI m/m (Static Schedule)"),
-    ("2027-08-11", "08:30", "US CPI m/m (Static Schedule)"),
-    ("2027-09-14", "08:30", "US CPI m/m (Static Schedule)"),
-    ("2027-10-14", "08:30", "US CPI m/m (Static Schedule)"),
-    ("2027-11-10", "08:30", "US CPI m/m (Static Schedule)"),
-    ("2027-12-10", "08:30", "US CPI m/m (Static Schedule)"),
-    ("2027-01-29", "08:30", "Core PCE Price Index (Static Schedule)"),
-    ("2027-02-26", "08:30", "Core PCE Price Index (Static Schedule)"),
-    ("2027-03-26", "08:30", "Core PCE Price Index (Static Schedule)"),
-    ("2027-04-30", "08:30", "Core PCE Price Index (Static Schedule)"),
-    ("2027-05-28", "08:30", "Core PCE Price Index (Static Schedule)"),
-    ("2027-06-25", "08:30", "Core PCE Price Index (Static Schedule)"),
-    ("2027-07-30", "08:30", "Core PCE Price Index (Static Schedule)"),
-    ("2027-08-27", "08:30", "Core PCE Price Index (Static Schedule)"),
-    ("2027-09-24", "08:30", "Core PCE Price Index (Static Schedule)"),
-    ("2027-10-29", "08:30", "Core PCE Price Index (Static Schedule)"),
-    ("2027-11-24", "08:30", "Core PCE Price Index (Static Schedule)"),
-    ("2027-12-23", "08:30", "Core PCE Price Index (Static Schedule)"),
-    ("2027-01-14", "08:30", "US PPI m/m (Static Schedule)"),
-    ("2027-02-12", "08:30", "US PPI m/m (Static Schedule)"),
-    ("2027-03-11", "08:30", "US PPI m/m (Static Schedule)"),
-    ("2027-04-14", "08:30", "US PPI m/m (Static Schedule)"),
-    ("2027-05-13", "08:30", "US PPI m/m (Static Schedule)"),
-    ("2027-06-11", "08:30", "US PPI m/m (Static Schedule)"),
-    ("2027-07-15", "08:30", "US PPI m/m (Static Schedule)"),
-    ("2027-08-12", "08:30", "US PPI m/m (Static Schedule)"),
-    ("2027-09-15", "08:30", "US PPI m/m (Static Schedule)"),
-    ("2027-10-15", "08:30", "US PPI m/m (Static Schedule)"),
-    ("2027-11-12", "08:30", "US PPI m/m (Static Schedule)"),
-    ("2027-12-13", "08:30", "US PPI m/m (Static Schedule)"),
-    ("2027-01-15", "08:30", "US Retail Sales m/m (Static Schedule)"),
-    ("2027-01-27", "09:45", "Bank of Canada Overnight Rate Decision (Static Schedule)"),
-    ("2027-03-10", "09:45", "Bank of Canada Overnight Rate Decision (Static Schedule)"),
-    ("2027-04-21", "09:45", "Bank of Canada Overnight Rate Decision (Static Schedule)"),
-    ("2027-06-02", "09:45", "Bank of Canada Overnight Rate Decision (Static Schedule)"),
-    ("2027-07-21", "09:45", "Bank of Canada Overnight Rate Decision (Static Schedule)"),
-    ("2027-09-08", "09:45", "Bank of Canada Overnight Rate Decision (Static Schedule)"),
-    ("2027-10-20", "09:45", "Bank of Canada Overnight Rate Decision (Static Schedule)"),
-    ("2027-12-08", "09:45", "Bank of Canada Overnight Rate Decision (Static Schedule)"),
-    ("2027-01-19", "08:30", "Canada CPI y/y (Static Schedule)"),
-    ("2027-02-16", "08:30", "Canada CPI y/y (Static Schedule)"),
-    ("2027-03-16", "08:30", "Canada CPI y/y (Static Schedule)"),
+_G7_CENTRAL_BANK_PATTERN = re.compile(
+    r"(BOJ|Bank of Japan|Policy Rate|Monetary Policy Statement|ECB|European Central Bank|Main Refinancing|BOE|Bank of England|Official Bank Rate|MPC Official Bank Rate|Interest Rate Decision)",
+    re.IGNORECASE,
 )
 
+NDX_BELLWETHER_BASKET: Tuple[str, ...] = (
+    "NVDA", "AAPL", "MSFT", "AMZN", "META", "GOOGL", "AVGO", "TSLA", "MU", "AMD",
+)
+NDX_MEGA_CAP_CORE = frozenset({"NVDA", "AAPL", "MSFT", "AMZN", "META", "GOOGL", "AVGO"})
 
-def get_static_tier1_macro_events(allowed_dates: set[str], today_str: str) -> List[Dict[str, Any]]:
-    """Returns fallback Tier-1 USD/CAD macro releases matching allowed_dates from static 2026-2027 schedule."""
-    matched: List[Dict[str, Any]] = []
-    for date_et, time_et, title in STATIC_TIER1_MACRO_EVENTS_2026_2027:
-        if date_et not in allowed_dates:
-            continue
-        ctry = "CAD" if ("Canada" in title or "BoC" in title) else "USD"
-        matched.append({
-            "title": title,
-            "country": ctry,
-            "impact": "High",
-            "date_et": date_et,
-            "time_et": time_et,
-            "forecast": "",
-            "previous": "",
-            "is_today": date_et == today_str,
-            "is_high_risk_event": True,
-        })
-    matched.sort(key=lambda e: (e["date_et"], e["time_et"]))
-    return matched
+
+_get_ny_tz = get_ny_tz
 
 
 from backend.engines.pre_market import (
@@ -200,6 +114,11 @@ from backend.engines.pre_market import (
     thesis as _thesis,
 )
 
+
+from backend.engines.pre_market.calendar import (
+    STATIC_TIER1_MACRO_EVENTS_2026_2027,
+    get_static_tier1_macro_events,
+)
 
 class PreMarketEngine:
     """Deterministic Pre-Market Kanban intelligence, temperature, range, and thesis engine."""
@@ -246,6 +165,7 @@ class PreMarketEngine:
     slice_nq_sessions_and_profile = classmethod(_sweeps.slice_nq_sessions_and_profile)
     _compute_volume_profile = staticmethod(_sweeps._compute_volume_profile)
     fetch_economic_calendar = classmethod(_calendar.fetch_economic_calendar)
+    fetch_ndx_bellwether_earnings = classmethod(_calendar.fetch_ndx_bellwether_earnings)
     get_next_session_macro_events = classmethod(_calendar.get_next_session_macro_events)
     _fetch_next_earnings_date = classmethod(_calendar._fetch_next_earnings_date)
     get_market_session_phase = classmethod(_calendar.get_market_session_phase)
