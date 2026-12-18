@@ -218,32 +218,88 @@ export const TooBusyHeaderAndControls: React.FC<TooBusyHeaderAndControlsProps> =
             <p className="text-xs md:text-sm text-content-secondary leading-relaxed">
               {isZh ? data_freshness?.signal_basis_zh : data_freshness?.signal_basis_en}
             </p>
-            {regimeData.event_guardrail && (regimeData.event_guardrail.is_triggered || regimeData.event_guardrail.status === 'EVENT_WATCH_ADVISORY') && (
-              <div
-                className={`w-full px-3.5 py-2.5 rounded-[4px] border text-xs flex flex-col gap-1.5 ${
-                  regimeData.event_guardrail.is_triggered
-                    ? 'border-brand-border bg-brand-bg/40 text-content-primary'
-                    : 'border-warning-border bg-warning-bg/35 text-content-primary'
-                }`}
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <BilingualHoverCard termKey="Macro_Binary_Event_Guard">
-                    <span className={`${regimeData.event_guardrail.is_triggered ? 'prism-badge-brand' : 'prism-badge-warning'} font-mono cursor-help`}>
-                      {regimeData.event_guardrail.is_triggered
-                        ? (isZh ? '明日一级重磅数据 · 过夜限仓生效' : 'BINARY MACRO EVENT TOMORROW · OVERNIGHT CAP')
-                        : (isZh ? '明日一级宏观数据观察' : 'MACRO EVENT WATCH')}
+            {regimeData.event_guardrail && (
+              regimeData.event_guardrail.is_triggered
+              || regimeData.event_guardrail.status === 'EVENT_WATCH_ADVISORY'
+              || (regimeData.event_guardrail.advisory_events?.length ?? 0) > 0
+            ) && (() => {
+              const eg = regimeData.event_guardrail!;
+              const cats = eg.catalyst_categories || [];
+              const events = eg.events || [];
+              const advisoryEvents = eg.advisory_events || [];
+              const hasStruct = cats.includes('MARKET_STRUCTURE');
+              const hasG7 = cats.includes('CENTRAL_BANK_G7');
+              const isDeferred = eg.status === 'EVENT_BRIDGE_DEFERRED';
+              const displayEvents = events.length > 0 ? events : advisoryEvents;
+              const badgeLabel = isDeferred
+                ? (hasStruct
+                    ? (isZh ? '指数调仓 / 四巫日 · 暂停弱势建仓 (0%)' : 'MARKET STRUCTURE / REBALANCE · BRIDGE DEFERRED (0%)')
+                    : hasG7
+                    ? (isZh ? 'G7央行决议 · 暂停弱势建仓 (0%)' : 'G7 CENTRAL BANK · BRIDGE DEFERRED (0%)')
+                    : (isZh ? '高危事件 · 暂停弱势建仓 (0%)' : 'HIGH-RISK CATALYST · BRIDGE DEFERRED (0%)'))
+                : eg.is_triggered
+                ? (hasStruct
+                    ? (isZh ? '指数调仓 / 四巫日 · 过夜限仓生效' : 'MARKET STRUCTURE / MOC REBALANCE · OVERNIGHT CAP')
+                    : hasG7
+                    ? (isZh ? 'G7央行决议 · 过夜限仓生效' : 'G7 CENTRAL BANK EVENT · OVERNIGHT CAP')
+                    : (isZh ? '明日一级重磅数据 · 过夜限仓生效' : 'BINARY MACRO EVENT TOMORROW · OVERNIGHT CAP'))
+                : events.length > 0
+                ? (isZh ? '高风险事件观察' : 'HIGH-RISK CATALYST WATCH')
+                : (isZh ? '纳指权重财报观察' : 'NDX BELLWETHER EARNINGS WATCH');
+              const windowHint = isDeferred
+                ? (isZh
+                    ? `仓位暂缓: ${eg.pre_event_long_pct}% → 0% (事件后再评估)`
+                    : `Bridge Deferred: ${eg.pre_event_long_pct}% → 0% SGOV (Re-eval Post-Event)`)
+                : eg.is_triggered
+                ? (isZh ? '双窗口指令: 15:50 轻仓 → 09:45 ET 数据后重估' : 'Two-Window: 15:50 ET Cap → Re-eval 09:45 ET Post-Print')
+                : (isZh ? '提示观察 · 不强制降仓' : 'Advisory Only · No Automatic Cap');
+              return (
+                <div
+                  className={`w-full px-3.5 py-2.5 rounded-[4px] border text-xs flex flex-col gap-1.5 ${
+                    eg.is_triggered
+                      ? 'border-brand-border bg-brand-bg/40 text-content-primary'
+                      : 'border-warning-border bg-warning-bg/35 text-content-primary'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <BilingualHoverCard termKey="Macro_Binary_Event_Guard">
+                      <span className={`${eg.is_triggered ? 'prism-badge-brand' : 'prism-badge-warning'} font-mono cursor-help`}>
+                        {badgeLabel}
+                      </span>
+                    </BilingualHoverCard>
+                    <span className="font-mono font-semibold text-brand-text">
+                      {displayEvents.map((ev) => `${ev.title} (${ev.time_et || '08:30'} ET${ev.forecast ? ` · Fcst ${ev.forecast}` : ''})`).join(' · ')}
                     </span>
-                  </BilingualHoverCard>
-                  <span className="font-mono font-semibold text-brand-text">
-                    {regimeData.event_guardrail.events.map((ev) => `${ev.title} (${ev.time_et || '08:30'} ET${ev.forecast ? ` · Fcst ${ev.forecast}` : ''})`).join(' · ')}
-                  </span>
-                  <span className="prism-badge-neutral font-mono">
-                    {isZh ? '双窗口指令: 15:50 轻仓 → 09:45 ET 数据后重估' : 'Two-Window: 15:50 ET Cap → Re-eval 09:45 ET Post-Print'}
-                  </span>
+                    <span className="prism-badge-neutral font-mono">
+                      {windowHint}
+                    </span>
+                  </div>
+                  <p className="leading-relaxed font-editorial">
+                    {isZh ? eg.note_zh : eg.note_en}
+                  </p>
+                  {events.length > 0 && advisoryEvents.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-border-subtle/60 text-xs text-content-secondary">
+                      <span className="prism-badge-warning font-mono">
+                        {isZh ? '权重财报提示' : 'BELLWETHER EARNINGS'}
+                      </span>
+                      <span className="font-mono">
+                        {advisoryEvents.map((ev) => `${ev.title} (${ev.time_et || '16:30'} ET)`).join(' · ')}
+                      </span>
+                    </div>
+                  )}
                 </div>
-                <p className="leading-relaxed font-editorial">
-                  {isZh ? regimeData.event_guardrail.note_zh : regimeData.event_guardrail.note_en}
-                </p>
+              );
+            })()}
+            {regimeData.event_guardrail?.overnight_reversal_watch?.is_triggered && (
+              <div className="w-full px-3.5 py-2.5 rounded-[4px] border border-warning-border bg-warning-bg/35 text-xs flex flex-wrap items-center gap-2 text-content-primary">
+                <span className="prism-badge-warning font-mono">
+                  {isZh ? '隔夜回撤预警' : 'OVERNIGHT REVERSAL WATCH'}
+                </span>
+                <span>
+                  {isZh
+                    ? regimeData.event_guardrail.overnight_reversal_watch.note_zh
+                    : regimeData.event_guardrail.overnight_reversal_watch.note_en}
+                </span>
               </div>
             )}
             {regimeData.risk_hardening?.is_triggered && (

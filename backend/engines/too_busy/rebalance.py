@@ -288,8 +288,8 @@ def compute_rebalance_ticket(
         friction_warnings.append({
             "code": "BINARY_MACRO_EVENT_TOMORROW",
             "severity": "HIGH",
-            "message_en": ev_guard.get("note_en", "Tier-1 Macro Binary Event tomorrow — cap overnight leverage at <=20%."),
-            "message_zh": ev_guard.get("note_zh", "明日盘前存在美国一级重磅数据发布 — 建议过夜仓位封顶 <=20%。"),
+            "message_en": ev_guard.get("note_en", "High-risk catalyst active — cap/defer overnight leverage."),
+            "message_zh": ev_guard.get("note_zh", "高风险事件/调仓催化生效 — 建议限制或暂缓隔夜杠杆仓位。"),
         })
     elif ev_guard.get("status") == "UNVERIFIED_CALENDAR":
         friction_warnings.append({
@@ -297,6 +297,23 @@ def compute_rebalance_ticket(
             "severity": "MEDIUM",
             "message_en": ev_guard.get("note_en", "Live economic calendar is unverified — double-check Fed speakers/macro schedule manually."),
             "message_zh": ev_guard.get("note_zh", "实时财经日历源暂离线 — 调仓前请人工核对明日宏观日程。"),
+        })
+    adv_evs = ev_guard.get("advisory_events") or []
+    if adv_evs:
+        adv_titles = ", ".join(str(e.get("title") or "") for e in adv_evs[:3] if e.get("title"))
+        friction_warnings.append({
+            "code": "BELLWETHER_EARNINGS_ADVISORY",
+            "severity": "MEDIUM",
+            "message_en": f"^NDX Bellwether Earnings Watch: {adv_titles} — monitor post-close/pre-market guidance.",
+            "message_zh": f"纳指100权重财报观察：{adv_titles} — 请留意盘后/盘前指引波动。",
+        })
+    ov_watch = ev_guard.get("overnight_reversal_watch") or {}
+    if ov_watch.get("is_triggered"):
+        friction_warnings.append({
+            "code": "OVERNIGHT_REVERSAL_WATCH",
+            "severity": "MEDIUM",
+            "message_en": ov_watch.get("note_en", "Overnight futures pulling back — wait for 15:50 ET live recalculation."),
+            "message_zh": ov_watch.get("note_zh", "隔夜期指出现回吐 — 请等待明日 15:50 ET 实时重算。"),
         })
     daily_risk_warning = cls._compute_daily_risk_warning(
         target_long_pct=target_long_pct,
@@ -506,14 +523,33 @@ def get_daily_launch_advice(
         adv_zh = f"双工激进引擎检测到确诊熊市下跌（且 RSI_10 >= 35 与 RSI_5 >= 28 均通过防暴弹底线），请在 15:50 EST 配置 {tgt_short_pct:.0f}% {short_sym} + {tgt_cash_pct:.0f}% {cash_sym}。"
     elif tgt_long_pct == 0.0:
         action_signal = "ROTATE_TO_CASH_SHIELD"
-        sig_en, sig_zh = f"MOVE TO T-BILL SHIELD (0% {long_sym} / 100% {cash_sym})", f"切换国债避险护盾 (0% {long_sym} / 100% {cash_sym})"
-        adv_en = f"^NDX broke below its 50D & 250D SMAs. Protect capital by rotating 100% into {cash_sym} T-Bills at 15:50 EST."
-        adv_zh = f"纳指100跌破50日与250日生命线，请在 15:50 EST 尾盘清空 {long_sym} 并 100% 转入 {cash_sym} 国债现金避险生息。"
+        ev_g = regime.get("event_guardrail") or {}
+        if ev_g.get("status") == "EVENT_BRIDGE_DEFERRED":
+            sig_en, sig_zh = (
+                f"CATALYST SHIELD — DEFER ENTRY (0% {long_sym} / 100% {cash_sym})",
+                f"高危事件暂缓建仓 (0% {long_sym} / 100% {cash_sym})",
+            )
+            adv_en = ev_g.get("note_en") or f"High-risk catalyst active while below 50D/250D SMAs. Stay 100% in {cash_sym} T-Bills at 15:50 EST."
+            adv_zh = ev_g.get("note_zh") or f"均线下方叠加高风险事件/调仓催化，请在 15:50 EST 保持 100% {cash_sym} 国债现金避险。"
+        else:
+            sig_en, sig_zh = f"MOVE TO T-BILL SHIELD (0% {long_sym} / 100% {cash_sym})", f"切换国债避险护盾 (0% {long_sym} / 100% {cash_sym})"
+            adv_en = f"^NDX broke below its 50D & 250D SMAs. Protect capital by rotating 100% into {cash_sym} T-Bills at 15:50 EST."
+            adv_zh = f"纳指100跌破50日与250日生命线，请在 15:50 EST 尾盘清空 {long_sym} 并 100% 转入 {cash_sym} 国债现金避险生息。"
     elif tgt_long_pct < curr_long_pct or regime_code == "BULL_OVEREXTENDED_TRIM":
         action_signal = "TRIM_TAKE_PROFIT"
-        sig_en, sig_zh = f"TRIM & LOCK PROFIT ({tgt_long_pct:.0f}% {long_sym} / {tgt_cash_pct:.0f}% {cash_sym})", f"减速止盈降仓 ({tgt_long_pct:.0f}% {long_sym} / {tgt_cash_pct:.0f}% {cash_sym})"
-        adv_en = f"Trend velocity is overextended & decelerating ({regime['features']['ext_50_pct']:+.1f}% vs 50D SMA). Trim {long_sym} down to {tgt_long_pct:.0f}% at 15:50 EST."
-        adv_zh = f"趋势超涨且5日动量减速（偏离50日线 {regime['features']['ext_50_pct']:+.1f}%），请在 15:50 EST 减仓 {long_sym} 至 {tgt_long_pct:.0f}% 锁利。"
+        ev_g = regime.get("event_guardrail") or {}
+        if regime_code == "BULL_OVEREXTENDED_TRIM":
+            sig_en, sig_zh = f"TRIM & LOCK PROFIT ({tgt_long_pct:.0f}% {long_sym} / {tgt_cash_pct:.0f}% {cash_sym})", f"减速止盈降仓 ({tgt_long_pct:.0f}% {long_sym} / {tgt_cash_pct:.0f}% {cash_sym})"
+            adv_en = f"Trend velocity is overextended & decelerating ({regime['features']['ext_50_pct']:+.1f}% vs 50D SMA). Trim {long_sym} down to {tgt_long_pct:.0f}% at 15:50 EST."
+            adv_zh = f"趋势超涨且5日动量减速（偏离50日线 {regime['features']['ext_50_pct']:+.1f}%），请在 15:50 EST 减仓 {long_sym} 至 {tgt_long_pct:.0f}% 锁利。"
+        elif ev_g.get("is_triggered"):
+            sig_en, sig_zh = f"EVENT CAP TRIM ({tgt_long_pct:.0f}% {long_sym} / {tgt_cash_pct:.0f}% {cash_sym})", f"高危事件限仓降权 ({tgt_long_pct:.0f}% {long_sym} / {tgt_cash_pct:.0f}% {cash_sym})"
+            adv_en = ev_g.get("note_en") or f"High-risk catalyst guardrail active. Trim {long_sym} down to {tgt_long_pct:.0f}% at 15:50 EST."
+            adv_zh = ev_g.get("note_zh") or f"高风险事件护栏生效，请在 15:50 EST 将 {long_sym} 降至 {tgt_long_pct:.0f}%。"
+        else:
+            sig_en, sig_zh = f"REBALANCE TRIM ({tgt_long_pct:.0f}% {long_sym} / {tgt_cash_pct:.0f}% {cash_sym})", f"风控调仓降权 ({tgt_long_pct:.0f}% {long_sym} / {tgt_cash_pct:.0f}% {cash_sym})"
+            adv_en = f"Target exposure adjusted to {tgt_long_pct:.0f}% {long_sym} under {regime['regime_label_en']} (vol-scaled). Trim at 15:50 EST."
+            adv_zh = f"当前处于{regime['regime_label_zh']}（波动率缩放后目标 {tgt_long_pct:.0f}%），请在 15:50 EST 减仓 {long_sym} 至 {tgt_long_pct:.0f}%。"
     elif tgt_long_pct >= 90.0:
         action_signal = "STRONG_BUY_RISK_ON"
         sig_en, sig_zh = f"RISK-ON EXPANSION ({tgt_long_pct:.0f}% {long_sym})", f"主升浪满仓进攻 ({tgt_long_pct:.0f}% {long_sym})"

@@ -12,6 +12,7 @@ import urllib.parse
 from typing import Any, Dict, List, Optional, Tuple
 
 from backend.core.market_time import (
+    get_market_structure_events,
     get_next_trading_day,
     get_ny_tz,
     is_opex_day,
@@ -658,6 +659,8 @@ def evaluate_stand_down(
     high_events = [e for e in today_events if e.get("impact") == "High"]
     major_event = any(e.get("is_high_risk_event") for e in high_events)
     opex_flag, triple_witch = is_opex_day(today_date)
+    struct_today = get_market_structure_events(today_date, today_str=today_date.isoformat())
+    is_ndx_reconstitution = any(e.get("event_code") == "NDX_ANNUAL_RECONSTITUTION" for e in struct_today)
 
     reasons_en: List[str] = []
     reasons_zh: List[str] = []
@@ -668,6 +671,12 @@ def evaluate_stand_down(
         titles = ", ".join(e["title"] for e in high_events[:3]) or "Major Macro Release"
         reasons_en.append(f"High-impact scheduled catalyst(s) today: {titles} — avoid blind entries before print.")
         reasons_zh.append(f"今日存在高冲击宏观数据发布 ({titles}) —— 数据落地前严禁盲目追单。")
+
+    if is_ndx_reconstitution:
+        if level == "NORMAL":
+            level = "ELEVATED_CAUTION"
+        reasons_en.append("Nasdaq-100 Annual Reconstitution & Q4 Quadruple Witching today — expect heavy MOC index rebalancing flows at 15:50–16:00 ET.")
+        reasons_zh.append("今日为纳指100年度成分股调整 (MOC 调仓) 叠加四巫日 —— 尾盘 15:50–16:00 ET 谨防巨量被动调仓剧烈波动。")
 
     if nq_gap >= 1.50 or tqqq_gap_sigma >= 0.85 or tqqq_abs_gap >= abs_sd_thresh:
         level = "STAND_DOWN"
@@ -694,10 +703,10 @@ def evaluate_stand_down(
                 e = high_events[0]
                 reasons_en.append(f"Scheduled High-impact event at {e['time_et']} ET ({e['country']} {e['title']}).")
                 reasons_zh.append(f"今日美东 {e['time_et']} 将发布高影响数据 ({e['country']} {e['title']})。")
-            if opex_flag:
-                opex_lbl = "Triple-Witching OPEX" if triple_witch else "Monthly OPEX"
-                reasons_en.append(f"{opex_lbl} Friday — expect pinned gamma & closing-hour swings.")
-                reasons_zh.append(f"今日为{'四巫日' if triple_witch else '月度期权到期日'} —— 留意早盘与尾盘 Gamma 波动。")
+            if opex_flag and not is_ndx_reconstitution:
+                opex_lbl = "Quadruple-Witching & Index Quarterly Rebalance" if triple_witch else "Monthly OPEX"
+                reasons_en.append(f"{opex_lbl} — expect pinned gamma & closing-hour MOC swings.")
+                reasons_zh.append(f"今日为{'四巫日叠加季度指数调仓' if triple_witch else '月度期权到期日'} —— 留意早盘与尾盘 Gamma/MOC 波动。")
             if nq_gap >= 0.90 or tqqq_gap_sigma >= 0.65 or tqqq_abs_gap >= abs_ec_thresh:
                 reasons_en.append(f"Large overnight gap ({tqqq_abs_gap:.2f}% / {tqqq_gap_sigma:.2f}σ) — watch VWAP / POC pullback before adding.")
                 reasons_zh.append(f"盘前跳空幅度偏大 ({tqqq_abs_gap:.2f}% / {tqqq_gap_sigma:.2f}σ) —— 谨防开盘追高，优先观察 VWAP / POC 回踩。")

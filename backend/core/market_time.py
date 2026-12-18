@@ -4,7 +4,7 @@ Consolidates duplicate US/Eastern timezone and exchange holiday logic across eng
 """
 
 import datetime
-from typing import Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
@@ -123,8 +123,64 @@ def get_next_trading_day(ref_date: datetime.date) -> datetime.date:
     return d
 
 
+def get_monthly_opex_date(year: int, month: int) -> datetime.date:
+    """Returns the monthly US equity OPEX date (3rd Friday, shifted back to Thursday if a US market holiday)."""
+    d = _nth_weekday_of_month(year, month, 4, 3)
+    while d.weekday() >= 5 or is_us_market_holiday(d):
+        d -= datetime.timedelta(days=1)
+    return d
+
+
 def is_opex_day(target_date: datetime.date) -> Tuple[bool, bool]:
-    """Returns (is_monthly_opex, is_triple_witching) for 3rd Friday of the month."""
-    is_opex = target_date.weekday() == 4 and 15 <= target_date.day <= 21
+    """Returns (is_monthly_opex, is_triple_witching) for 3rd Friday of the month (holiday-adjusted)."""
+    is_opex = target_date == get_monthly_opex_date(target_date.year, target_date.month)
     is_triple = is_opex and target_date.month in (3, 6, 9, 12)
     return is_opex, is_triple
+
+
+def get_market_structure_events(
+    target_date: datetime.date,
+    today_str: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """
+    Returns deterministic market-structure high-risk events for `target_date` (zero external API deps):
+      - 3rd Friday of Dec (holiday-adjusted): Nasdaq-100 Annual Reconstitution (final MOC session)
+      - 3rd Friday of Mar/Jun/Sep/Dec (holiday-adjusted): Quadruple Witching & S&P 500 / NDX Quarterly Rebalance
+    """
+    _, is_triple = is_opex_day(target_date)
+    if not is_triple:
+        return []
+    date_iso = target_date.isoformat()
+    is_today_flag = bool(today_str and date_iso == today_str)
+    events: List[Dict[str, Any]] = []
+    if target_date.month == 12:
+        events.append({
+            "title": "Nasdaq-100 Annual Reconstitution (MOC Rebalance)",
+            "event_code": "NDX_ANNUAL_RECONSTITUTION",
+            "category": "MARKET_STRUCTURE",
+            "country": "USD",
+            "impact": "High",
+            "date_et": date_iso,
+            "time_et": "15:50",
+            "window_scope": "CLOSE_MOC",
+            "forecast": "",
+            "previous": "",
+            "is_today": is_today_flag,
+            "is_high_risk_event": True,
+        })
+    qtr_num = target_date.month // 3
+    events.append({
+        "title": f"Q{qtr_num} Quadruple Witching & S&P 500 / NDX Quarterly Rebalance",
+        "event_code": "TRIPLE_WITCHING_QUARTERLY_REBALANCE",
+        "category": "MARKET_STRUCTURE",
+        "country": "USD",
+        "impact": "High",
+        "date_et": date_iso,
+        "time_et": "15:50",
+        "window_scope": "CLOSE_MOC",
+        "forecast": "",
+        "previous": "",
+        "is_today": is_today_flag,
+        "is_high_risk_event": True,
+    })
+    return events
