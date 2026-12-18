@@ -59,7 +59,7 @@ jobs:
       - name: Compile Sideloadable Android APK (Debug Signed)
         working-directory: ./frontend/android
         run: |
-          chmod +x gradlew
+          sed -i 's/\r$//' gradlew && chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
       - name: Rename APK Artifact
