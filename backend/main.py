@@ -30,8 +30,10 @@ from contextlib import asynccontextmanager, suppress
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 import hmac
+from pathlib import Path
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.gzip import GZipMiddleware
 from sqlmodel import Session, select, func
@@ -220,6 +222,41 @@ def health_diagnostics():
         "service": settings.APP_NAME,
         "diagnostics": get_system_diagnostics(),
     }
+
+
+def _mount_static_mobile_pwa(application: FastAPI) -> None:
+    """Serves the built Android standalone PWA from STATIC_MOBILE_DIR when present (e.g., Render Dockerfile.pwa)."""
+    static_dir_env = (os.getenv("STATIC_MOBILE_DIR") or "").strip()
+    if not static_dir_env:
+        return
+    static_root = Path(static_dir_env).resolve()
+    index_html = static_root / "index.html"
+    if not index_html.is_file():
+        return
+
+    assets_dir = static_root / "assets"
+    if assets_dir.is_dir():
+        application.mount("/assets", StaticFiles(directory=str(assets_dir)), name="pwa_assets")
+    icons_dir = static_root / "icons"
+    if icons_dir.is_dir():
+        application.mount("/icons", StaticFiles(directory=str(icons_dir)), name="pwa_icons")
+
+    @application.get("/{full_path:path}", include_in_schema=False)
+    def serve_mobile_pwa(full_path: str):
+        if full_path.startswith("api/") or full_path in ("api", "docs", "redoc", "openapi.json"):
+            return JSONResponse(status_code=404, content={"detail": "Not Found"})
+        candidate = (static_root / full_path).resolve()
+        if (
+            full_path
+            and str(candidate).startswith(str(static_root))
+            and candidate.is_file()
+        ):
+            media_type = "application/manifest+json" if candidate.suffix == ".webmanifest" else None
+            return FileResponse(str(candidate), media_type=media_type)
+        return FileResponse(str(index_html))
+
+
+_mount_static_mobile_pwa(app)
 
 
 if __name__ == "__main__":

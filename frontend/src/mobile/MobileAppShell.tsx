@@ -9,6 +9,7 @@ import {
   BellOff,
   WifiOff,
   Languages,
+  Download,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
@@ -93,7 +94,8 @@ export const MobileAppShell: React.FC = () => {
 
   const [serverModalOpen, setServerModalOpen] = useState<boolean>(false);
   const [discordModalOpen, setDiscordModalOpen] = useState<boolean>(false);
-  const [connectionState, setConnectionState] = useState<'CHECKING' | 'OK' | 'OFFLINE' | 'UNCONFIGURED'>('CHECKING');
+  const [connectionState, setConnectionState] = useState<'CHECKING' | 'OK' | 'OFFLINE' | 'UNCONFIGURED' | 'AUTH_REQUIRED'>('CHECKING');
+  const [installPromptEvent, setInstallPromptEvent] = useState<{ prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> } | null>(null);
   const [connectionLatencyMs, setConnectionLatencyMs] = useState<number | null>(null);
   const [reloadNonce, setReloadNonce] = useState<number>(0);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -145,20 +147,48 @@ export const MobileAppShell: React.FC = () => {
     onHardwareBack: handleHardwareBack,
   });
 
+  useEffect(() => {
+    if (isNative) return;
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPromptEvent(e as unknown as { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> });
+    };
+    const onInstalled = () => setInstallPromptEvent(null);
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, [isNative]);
+
+  const handleInstallPwa = async () => {
+    if (!installPromptEvent) return;
+    triggerHaptic();
+    await installPromptEvent.prompt();
+    const choice = await installPromptEvent.userChoice.catch(() => ({ outcome: 'dismissed' }));
+    if (choice.outcome === 'accepted') {
+      setInstallPromptEvent(null);
+      showToast(isZh ? '已安装 Prism Loop 到主屏幕！' : 'Prism Loop installed to home screen!');
+    }
+  };
+
   const checkServer = useCallback(async () => {
     const baseUrl = getApiBaseUrl();
-    if (!baseUrl) {
+    if (!baseUrl && isNative) {
       setConnectionState('UNCONFIGURED');
-      if (isNative) {
-        setServerModalOpen(true);
-      }
+      setServerModalOpen(true);
       return;
     }
     setConnectionState('CHECKING');
-    const res = await probeBackendHealth(baseUrl, getSavedApiToken());
+    const res = await probeBackendHealth(baseUrl, getSavedApiToken(), !isNative);
     if (res.ok) {
       setConnectionState('OK');
       setConnectionLatencyMs(res.latencyMs);
+    } else if (res.status === 401) {
+      setConnectionState('AUTH_REQUIRED');
+      setConnectionLatencyMs(null);
+      setServerModalOpen(true);
     } else {
       setConnectionState('OFFLINE');
       setConnectionLatencyMs(null);
@@ -225,6 +255,17 @@ export const MobileAppShell: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            {installPromptEvent && (
+              <button
+                type="button"
+                onClick={handleInstallPwa}
+                className="min-h-[44px] px-2.5 rounded-[4px] bg-brand hover:bg-brand-hover text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                title={isZh ? '安装到手机主屏幕' : 'Install to Home Screen'}
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>{isZh ? '安装' : 'Install'}</span>
+              </button>
+            )}
             {/* Server Connection Status Pill */}
             <button
               type="button"
@@ -298,11 +339,13 @@ export const MobileAppShell: React.FC = () => {
         </div>
       )}
 
-      {isOnline && (connectionState === 'UNCONFIGURED' || connectionState === 'OFFLINE') && (
+      {isOnline && (connectionState === 'UNCONFIGURED' || connectionState === 'OFFLINE' || connectionState === 'AUTH_REQUIRED') && (
         <div className="bg-warning-bg/40 border-b border-warning-border px-3 py-2.5 text-xs text-content-primary">
           <div className="max-w-3xl mx-auto flex items-center justify-between gap-2">
             <span>
-              {connectionState === 'UNCONFIGURED'
+              {connectionState === 'AUTH_REQUIRED'
+                ? (isZh ? '此云端服务已启用令牌保护，请输入您的 API 访问令牌。' : 'This server is token-protected — enter your API Access Token to unlock.')
+                : connectionState === 'UNCONFIGURED'
                 ? (isZh ? '请先配置您的后端地址（云端 HTTPS 或 Tailscale）。' : 'Configure your backend URL (Cloud HTTPS or Tailscale) to load live data.')
                 : (isZh ? '无法连接到已配置的后端服务器。' : 'Cannot reach configured backend server.')}
             </span>

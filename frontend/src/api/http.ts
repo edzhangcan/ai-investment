@@ -20,7 +20,10 @@ export const isMobileAppMode = (): boolean => {
         return true;
       }
       const params = new URLSearchParams(window.location.search);
-      if (params.get('mobile') === '1') {
+      if (params.get('mobile') === '1' || params.get('pwa') === '1') {
+        return true;
+      }
+      if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) {
         return true;
       }
     } catch {
@@ -103,12 +106,14 @@ export interface BackendHealthProbeResult {
 
 export async function probeBackendHealth(
   baseUrl: string,
-  token?: string
+  token?: string,
+  allowSameOrigin: boolean = false
 ): Promise<BackendHealthProbeResult> {
   const clean = normalizeBaseUrl(baseUrl);
-  if (!clean) {
+  if (!clean && !allowSameOrigin) {
     return { ok: false, latencyMs: 0, error: 'Server URL is empty' };
   }
+  const prefix = clean;
   const t0 = performance.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 7000);
@@ -117,7 +122,7 @@ export async function probeBackendHealth(
     if (token && token.trim()) {
       headers['X-Prism-Token'] = token.trim();
     }
-    const res = await fetch(`${clean}/api/health`, {
+    const res = await fetch(`${prefix}/api/health`, {
       method: 'GET',
       headers,
       signal: controller.signal,
@@ -127,16 +132,14 @@ export async function probeBackendHealth(
       return { ok: false, latencyMs, status: res.status, error: `HTTP ${res.status}` };
     }
     const body = await res.json();
-    // If a token was supplied, also verify it against an authenticated endpoint
-    if (token && token.trim()) {
-      const authRes = await fetch(`${clean}/api/health/diagnostics`, {
-        method: 'GET',
-        headers,
-        signal: controller.signal,
-      });
-      if (authRes.status === 401) {
-        return { ok: false, latencyMs, status: 401, error: 'Invalid API Token (401)' };
-      }
+    // Always verify auth against a token-guarded endpoint so missing/invalid MOBILE_API_TOKEN is detected immediately
+    const authRes = await fetch(`${prefix}/api/health/diagnostics`, {
+      method: 'GET',
+      headers,
+      signal: controller.signal,
+    });
+    if (authRes.status === 401) {
+      return { ok: false, latencyMs, status: 401, error: 'API Token required or invalid (401)' };
     }
     return {
       ok: true,

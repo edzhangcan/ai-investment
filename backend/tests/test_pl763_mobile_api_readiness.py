@@ -56,3 +56,36 @@ def test_tc_763_02_optional_mobile_api_token_guard(monkeypatch):
         headers={"Authorization": "Bearer secret-pixel-token-123"},
     )
     assert r_bearer.status_code == 200
+
+
+def test_tc_763_03_static_mobile_pwa_hosting(tmp_path, monkeypatch):
+    """_mount_static_mobile_pwa serves standalone PWA assets without interfering with /api/* routes."""
+    from fastapi import FastAPI
+    from backend.main import _mount_static_mobile_pwa
+
+    (tmp_path / "index.html").write_text("<html><body>Prism Loop PWA</body></html>", encoding="utf-8")
+    (tmp_path / "manifest.webmanifest").write_text('{"name":"Prism Loop"}', encoding="utf-8")
+    (tmp_path / "sw.js").write_text("// sw", encoding="utf-8")
+    (tmp_path / "icons").mkdir()
+    (tmp_path / "icons" / "icon-192.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+
+    test_app = FastAPI()
+
+    @test_app.get("/api/health")
+    def _health():
+        return {"status": "ok"}
+
+    monkeypatch.setenv("STATIC_MOBILE_DIR", str(tmp_path))
+    _mount_static_mobile_pwa(test_app)
+    tc = TestClient(test_app)
+
+    assert tc.get("/api/health").json() == {"status": "ok"}
+    assert tc.get("/api/nonexistent").status_code == 404
+    r_root = tc.get("/")
+    assert r_root.status_code == 200 and "Prism Loop PWA" in r_root.text
+    r_man = tc.get("/manifest.webmanifest")
+    assert r_man.status_code == 200
+    assert "manifest+json" in (r_man.headers.get("content-type") or "")
+    assert tc.get("/sw.js").status_code == 200
+    assert tc.get("/icons/icon-192.png").status_code == 200
+

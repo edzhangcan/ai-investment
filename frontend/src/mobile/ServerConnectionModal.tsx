@@ -22,14 +22,22 @@ export const ServerConnectionModal: React.FC<ServerConnectionModalProps> = ({
   onConnected,
   isZh,
 }) => {
-  const [urlInput, setUrlInput] = useState<string>(() => getApiBaseUrl() || '');
+  const getInitialUrl = () => {
+    const saved = getApiBaseUrl();
+    if (saved) return saved;
+    if (typeof window !== 'undefined' && window.location?.origin && !window.location.origin.startsWith('capacitor:')) {
+      return window.location.origin;
+    }
+    return '';
+  };
+  const [urlInput, setUrlInput] = useState<string>(getInitialUrl);
   const [tokenInput, setTokenInput] = useState<string>(() => getSavedApiToken());
   const [testing, setTesting] = useState<boolean>(false);
   const [probeResult, setProbeResult] = useState<BackendHealthProbeResult | null>(null);
 
   useEffect(() => {
     if (isOpen) {
-      setUrlInput(getApiBaseUrl() || '');
+      setUrlInput(getInitialUrl());
       setTokenInput(getSavedApiToken());
       setProbeResult(null);
     }

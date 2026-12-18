@@ -1,0 +1,39 @@
+# Unified Single-Service Cloud Dockerfile (FastAPI Backend + Standalone Android PWA)
+# Serves both /api/* and the 2-tab Mobile PWA on one HTTPS URL (Render / Fly.io / Railway).
+
+# Stage 1: Build the Android 10 compatible (es2020) 2-tab Mobile PWA bundle
+FROM node:24-alpine AS frontend-builder
+
+WORKDIR /app/frontend
+COPY frontend/package*.json ./
+RUN npm ci
+
+COPY frontend ./
+ENV VITE_APP_MODE=mobile
+RUN npm run build:mobile
+
+# Stage 2: Python 3.11 FastAPI Backend + Static Mobile PWA Hosting
+FROM python:3.11-slim
+
+WORKDIR /app
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app \
+    STATIC_MOBILE_DIR=/app/static_mobile
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY backend/requirements.txt /app/backend/requirements.txt
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir -r /app/backend/requirements.txt
+
+COPY backend /app/backend
+COPY --from=frontend-builder /app/frontend/dist /app/static_mobile
+
+EXPOSE 8000
+
+CMD ["sh", "-c", "uvicorn backend.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
