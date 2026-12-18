@@ -29,7 +29,11 @@ from contextlib import asynccontextmanager, suppress
 # Step 1: Ensure project root is in Python module search path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from fastapi import FastAPI
+import hmac
+from pathlib import Path
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.gzip import GZipMiddleware
 from sqlmodel import Session, select, func
@@ -154,7 +158,27 @@ app = FastAPI(
 # Enable GZip compression (~85-90% wire reduction on JSON payloads >= 1 KB)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
-# Enable CORS middleware to allow cross-origin requests from web frontend
+@app.middleware("http")
+async def mobile_api_token_guard(request: Request, call_next):
+    """Optional personal-access token guard when MOBILE_API_TOKEN is configured (e.g., cloud/outside-LAN deploy)."""
+    token = (settings.MOBILE_API_TOKEN or "").strip()
+    if (
+        token
+        and request.method != "OPTIONS"
+        and request.url.path.startswith("/api/")
+        and request.url.path != "/api/health"
+    ):
+        provided = (request.headers.get("x-prism-token") or "").strip()
+        if not provided:
+            auth = (request.headers.get("authorization") or "").strip()
+            if auth.lower().startswith("bearer "):
+                provided = auth[7:].strip()
+        if not provided or not hmac.compare_digest(provided, token):
+            return JSONResponse(status_code=401, content={"detail": "Invalid or missing API token"})
+    return await call_next(request)
+
+
+# Enable CORS middleware to allow cross-origin requests from web frontend & Capacitor Android app
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.ALLOWED_ORIGINS,
@@ -198,6 +222,41 @@ def health_diagnostics():
         "service": settings.APP_NAME,
         "diagnostics": get_system_diagnostics(),
     }
+
+
+def _mount_static_mobile_pwa(application: FastAPI) -> None:
+    """Serves the built Android standalone PWA from STATIC_MOBILE_DIR when present (e.g., Render Dockerfile.pwa)."""
+    static_dir_env = (os.getenv("STATIC_MOBILE_DIR") or "").strip()
+    if not static_dir_env:
+        return
+    static_root = Path(static_dir_env).resolve()
+    index_html = static_root / "index.html"
+    if not index_html.is_file():
+        return
+
+    assets_dir = static_root / "assets"
+    if assets_dir.is_dir():
+        application.mount("/assets", StaticFiles(directory=str(assets_dir)), name="pwa_assets")
+    icons_dir = static_root / "icons"
+    if icons_dir.is_dir():
+        application.mount("/icons", StaticFiles(directory=str(icons_dir)), name="pwa_icons")
+
+    @application.get("/{full_path:path}", include_in_schema=False)
+    def serve_mobile_pwa(full_path: str):
+        if full_path.startswith("api/") or full_path in ("api", "docs", "redoc", "openapi.json"):
+            return JSONResponse(status_code=404, content={"detail": "Not Found"})
+        candidate = (static_root / full_path).resolve()
+        if (
+            full_path
+            and str(candidate).startswith(str(static_root))
+            and candidate.is_file()
+        ):
+            media_type = "application/manifest+json" if candidate.suffix == ".webmanifest" else None
+            return FileResponse(str(candidate), media_type=media_type)
+        return FileResponse(str(index_html))
+
+
+_mount_static_mobile_pwa(app)
 
 
 if __name__ == "__main__":

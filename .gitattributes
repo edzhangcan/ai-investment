@@ -1,2 +1,4 @@
 # Preserve LF byte-offsets for indexed JSONL datasets
 *.jsonl -text
+gradlew text eol=lf
+*.sh text eol=lf

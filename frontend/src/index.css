@@ -361,3 +361,11 @@ html.dark .prism-card {
     scroll-behavior: auto !important;
   }
 }
+
+/* Android / Mobile Safe-Area Helpers */
+.prism-safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.prism-safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
