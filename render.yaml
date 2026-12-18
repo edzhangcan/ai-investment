@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: prism-loop-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile.backend
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: ENABLE_MARKET_PREWARMER
+        value: "false"
+      - key: MOBILE_API_TOKEN
+        generateValue: true

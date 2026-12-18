@@ -38,12 +38,18 @@ class Settings(BaseSettings):
     DB_MAX_OVERFLOW: int = 20
     DB_POOL_RECYCLE_SEC: int = 1800
 
-    # Security & CORS Whitelist
+    # Optional Bearer / X-Prism-Token guard for remote mobile / cloud access (disabled when empty)
+    MOBILE_API_TOKEN: str = ""
+
+    # Security & CORS Whitelist (Web + Capacitor Android origins)
     ALLOWED_ORIGINS: list[str] = [
         "http://localhost:3000",
         "http://127.0.0.1:3000",
         "http://localhost:5173",
         "http://127.0.0.1:5173",
+        "http://localhost",
+        "https://localhost",
+        "capacitor://localhost",
     ]
 
 

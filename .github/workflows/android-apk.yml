@@ -1,0 +1,74 @@
+name: Build Android APK (Prism Loop v1 Kanban)
+
+on:
+  workflow_dispatch:
+    inputs:
+      default_api_url:
+        description: "Optional pre-filled Backend API URL (e.g. https://prism-loop-api.onrender.com or http://100.x.y.z:8000)"
+        required: false
+        default: ""
+  push:
+    branches: [ main, "feat/pl-763-*" ]
+    paths:
+      - "frontend/src/mobile/**"
+      - "frontend/android/**"
+      - "frontend/capacitor.config.ts"
+      - "frontend/package.json"
+      - ".github/workflows/android-apk.yml"
+
+jobs:
+  build-android-apk:
+    name: Build Sideloadable Android APK (API 29+ Pixel)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: "frontend/package-lock.json"
+
+      - name: Set up JDK 21 (Temurin — Capacitor 7 Requirement)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+          cache: "gradle"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install frontend dependencies
+        working-directory: ./frontend
+        run: npm ci
+
+      - name: Build Android Mobile Web Bundle (es2020)
+        working-directory: ./frontend
+        env:
+          VITE_APP_MODE: mobile
+          VITE_API_BASE_URL: ${{ github.event.inputs.default_api_url || vars.PRISM_MOBILE_API_URL || '' }}
+        run: npm run build:mobile
+
+      - name: Sync Capacitor 7 Android Project
+        working-directory: ./frontend
+        run: npx cap sync android
+
+      - name: Compile Sideloadable Android APK (Debug Signed)
+        working-directory: ./frontend/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Rename APK Artifact
+        run: |
+          cp frontend/android/app/build/outputs/apk/debug/app-debug.apk prism-loop-v1-android.apk
+
+      - name: Upload Sideloadable Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: prism-loop-v1-android-apk
+          path: prism-loop-v1-android.apk
+          retention-days: 30

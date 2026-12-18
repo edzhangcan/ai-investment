@@ -29,7 +29,9 @@ from contextlib import asynccontextmanager, suppress
 # Step 1: Ensure project root is in Python module search path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from fastapi import FastAPI
+import hmac
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.gzip import GZipMiddleware
 from sqlmodel import Session, select, func
@@ -154,7 +156,27 @@ app = FastAPI(
 # Enable GZip compression (~85-90% wire reduction on JSON payloads >= 1 KB)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
-# Enable CORS middleware to allow cross-origin requests from web frontend
+@app.middleware("http")
+async def mobile_api_token_guard(request: Request, call_next):
+    """Optional personal-access token guard when MOBILE_API_TOKEN is configured (e.g., cloud/outside-LAN deploy)."""
+    token = (settings.MOBILE_API_TOKEN or "").strip()
+    if (
+        token
+        and request.method != "OPTIONS"
+        and request.url.path.startswith("/api/")
+        and request.url.path != "/api/health"
+    ):
+        provided = (request.headers.get("x-prism-token") or "").strip()
+        if not provided:
+            auth = (request.headers.get("authorization") or "").strip()
+            if auth.lower().startswith("bearer "):
+                provided = auth[7:].strip()
+        if not provided or not hmac.compare_digest(provided, token):
+            return JSONResponse(status_code=401, content={"detail": "Invalid or missing API token"})
+    return await call_next(request)
+
+
+# Enable CORS middleware to allow cross-origin requests from web frontend & Capacitor Android app
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.ALLOWED_ORIGINS,
