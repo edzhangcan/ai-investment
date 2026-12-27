@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Calculator, AlertTriangle, LineChart as ChartIcon, Layers, BookOpen } from 'lucide-react';
+import { Calculator, AlertTriangle, LineChart as ChartIcon, Layers, BookOpen, ChevronDown, ChevronUp } from 'lucide-react';
 import { PrismSvgChart } from '../charts/PrismSvgChart';
 import { BilingualHoverCard } from '../BilingualHoverCard';
 import { GlossaryModal } from '../GlossaryModal';
@@ -39,7 +39,6 @@ export interface BacktestAuditorCardProps {
   cadUnhedged?: boolean;
   onToggleCadUnhedged?: (val: boolean) => void;
   strategyMode: TooBusyStrategyMode;
-  onSelectMode?: (mode: TooBusyStrategyMode) => void;
   volThrottleMode?: TooBusyVolThrottleMode;
   onChangeVolThrottleMode?: (mode: TooBusyVolThrottleMode) => void;
   profitLockMode?: TooBusyProfitLockMode;
@@ -211,7 +210,7 @@ export const TooBusyRebalanceTicketCard: React.FC<RebalanceTicketCardProps> = ({
                 type="number"
                 step="1"
                 min="0"
-                max="30"
+                max="50"
                 value={hysteresisPct}
                 onChange={(e) => onChangeHysteresisPct(e.target.value)}
                 className="w-full bg-surface border border-border-subtle rounded px-2.5 py-2 font-mono font-medium text-content-primary"
@@ -369,8 +368,9 @@ export const TooBusyBacktestAuditorCard: React.FC<BacktestAuditorCardProps> = ({
   cadUnhedged = false,
   onToggleCadUnhedged,
   strategyMode,
-  onSelectMode,
+  volThrottleMode = 'BALANCED',
   onChangeVolThrottleMode,
+  profitLockMode = 'OFF',
   onChangeProfitLockMode,
   horizon,
   onChangeHorizon,
@@ -378,18 +378,53 @@ export const TooBusyBacktestAuditorCard: React.FC<BacktestAuditorCardProps> = ({
   isZh,
 }) => {
   const [showBacktestGlossary, setShowBacktestGlossary] = useState<boolean>(false);
-  const modeLabel =
-    strategyMode === 'TOO_BUSY_DUAL'
+  const [showModifiersLab, setShowModifiersLab] = useState<boolean>(false);
+  const [modifierTab, setModifierTab] = useState<'profit_lock' | 'vol_throttle'>('profit_lock');
+
+  const activeProfileRow = backtestData?.strategy_profile_comparison?.find(
+    (r) => r.is_selected || r.strategy_profile === activeStrategy
+  );
+  const activeProfileLabel = activeProfileRow
+    ? isZh
+      ? activeProfileRow.label_zh
+      : activeProfileRow.label_en
+    : activeStrategy === 'TOO_BUSY_3X_GROWTH'
+    ? isZh
+      ? '3x 激进成长 (S1–S7)'
+      : '3x Growth (S1–S7)'
+    : activeStrategy === 'CORE_1X_DEFENSIVE'
+    ? isZh
+      ? '1x 稳健核心'
+      : '1x Core Defensive'
+    : activeStrategy === 'MULTI_ASSET_1X_CONSERVATIVE'
+    ? isZh
+      ? '1x 多资产防守'
+      : '1x Multi-Asset Conservative'
+    : isZh
+    ? 'Prism Shield 2x v2.0 (TFSA)'
+    : 'Prism Shield 2x v2.0 (TFSA)';
+
+  const leverageCostNote =
+    activeStrategy === 'TOO_BUSY_3X_GROWTH'
       ? isZh
-        ? 'Dual 双向进攻 (S1–S7)'
-        : 'Dual Attack (S1–S7)'
-      : strategyMode === 'CORE_1X'
+        ? `基于当前激活档案 (${activeProfileLabel}) 全周期规则回测，已扣除 3倍融资损耗 + 0.95% 年费 + 5 bps 滑点 · 做空${strategyMode === 'TOO_BUSY_DUAL' ? '开启' : '关闭'}`
+        : `Simulates ${activeProfileLabel} net of 3x Fed Funds swap drag + 0.95% ER + 5 bps slippage · Bear Shorts ${strategyMode === 'TOO_BUSY_DUAL' ? 'ON' : 'OFF'}`
+      : activeStrategy === 'CORE_1X_DEFENSIVE'
       ? isZh
-        ? '1x 无杠杆 (S1–S5)'
-        : '1x Core (S1–S5)'
+        ? `基于当前激活档案 (${activeProfileLabel}) 回测，1x 现货零杠杆融资损耗 + 0.20% ER + 5 bps 滑点`
+        : `Simulates ${activeProfileLabel} net of 0.00% leverage financing drag + 0.20% ER + 5 bps slippage`
+      : activeStrategy === 'MULTI_ASSET_1X_CONSERVATIVE'
+      ? isZh
+        ? `基于当前激活档案 (${activeProfileLabel}) 组合级 Vol16 目标波动动态配权，总股债金全回报复权后扣除 0.15% ER + 5 bps 滑点`
+        : `Simulates ${activeProfileLabel} with portfolio-level Vol16 scaling, total-return adj-close ETFs, 0.15% ER + 5 bps slippage`
       : isZh
-      ? 'Long-Only 长多护盾 (S1–S5)'
-      : 'Long-Only Shield (S1–S5)';
+      ? `基于当前激活档案 (${activeProfileLabel}) 相同量化规则链路回测，已扣除 2倍联邦基金利率融资损耗 + 0.95% 年费 + 5 bps 滑点`
+      : `Runs ${activeProfileLabel} using the exact live rule sequence after deducting 2x Fed Funds swap drag + 0.95% ER + 5 bps slippage`;
+
+  const activeBadgeLabel =
+    activeStrategy === 'TOO_BUSY_3X_GROWTH'
+      ? `${activeProfileLabel} · ${strategyMode === 'TOO_BUSY_DUAL' ? 'S1–S7' : 'S1–S5'}`
+      : activeProfileLabel;
 
   return (
     <div className="prism-card p-6 space-y-5">
@@ -400,19 +435,15 @@ export const TooBusyBacktestAuditorCard: React.FC<BacktestAuditorCardProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-base font-semibold text-content-primary">
                 <BilingualHoverCard termKey="Financing_Drag_Audit">
-                  <span>{isZh ? '策略引擎历史回测与模式对比审计' : 'Strategy Engine Historical Backtest & Impact Auditor'}</span>
+                  <span>{isZh ? '策略引擎历史回测与档案对比审计' : 'Strategy Engine Historical Backtest & Profile Matrix'}</span>
                 </BilingualHoverCard>
               </h3>
               <span className="prism-badge-brand text-xs flex items-center gap-1">
                 <Layers className="w-3 h-3" />
-                <span>{modeLabel}</span>
+                <span>{activeBadgeLabel}</span>
               </span>
             </div>
-            <p className="text-xs text-content-muted mt-0.5">
-              {isZh
-                ? '基于上方 S1–S7 相同量化规则链路回测，已扣除 2倍联邦基金利率融资损耗 + 0.95% 年费 + 5 bps 滑点'
-                : 'Runs the exact S1–S7 rule sequence above after deducting 2x Fed Funds swap drag + 0.95% ER + 5 bps slippage'}
-            </p>
+            <p className="text-xs text-content-muted mt-0.5">{leverageCostNote}</p>
           </div>
         </div>
 
@@ -549,6 +580,20 @@ export const TooBusyBacktestAuditorCard: React.FC<BacktestAuditorCardProps> = ({
                       </tr>
                     );
                   })}
+                  <tr className="bg-surface-subtle/60 text-content-muted">
+                    <td className="py-2 px-3 font-sans whitespace-nowrap">
+                      {isZh ? 'QQQ 买入并持有基准 (1x)' : 'QQQ Buy & Hold Benchmark (1x)'}
+                    </td>
+                    <td className="py-2 px-3 whitespace-nowrap">
+                      {isZh ? '1x 无择时对照 · 100% 股 / 0% 金 / 0% 现金 · 0d Hold' : 'Passive 1x · 100% Eq / 0% Gold / 0% Cash · 0d Hold'}
+                    </td>
+                    <td className="py-2 px-3 text-content-primary">+{backtestData.qqq_cagr_pct}%</td>
+                    <td className="py-2 px-3 text-negative">-{backtestData.qqq_max_drawdown_pct}%</td>
+                    <td className="py-2 px-3 text-content-secondary">
+                      {(backtestData.qqq_cagr_pct / Math.max(0.01, backtestData.qqq_max_drawdown_pct)).toFixed(2)} / —
+                    </td>
+                    <td className="py-2 px-3">0</td>
+                  </tr>
                 </tbody>
               </table>
               <div className="px-3 py-2 bg-surface-subtle/50 border-t border-border-subtle text-xs text-content-muted font-editorial flex flex-wrap items-center gap-3">
@@ -563,65 +608,11 @@ export const TooBusyBacktestAuditorCard: React.FC<BacktestAuditorCardProps> = ({
                 <BilingualHoverCard termKey="MinHold_5D">
                   <span className="underline decoration-dotted cursor-help">
                     {isZh
-                      ? '非对称持仓锁 (5–10日)：仅限制新开仓与加仓频次（保障 TFSA 低频合规），触发 0% 破位或 >=20% 降仓时立即零延迟逃生！'
-                      : 'Asymmetric Min-Hold (5–10d): throttles entries/adds for TFSA compliance, while 0% safety & >=20% defensive cuts execute IMMEDIATELY.'}
+                      ? '非对称持仓锁：仅在已持仓期间节流加仓频次，触发 0% 破位或 >=20% 降仓时立即零延迟逃生；Prism Shield 2x v2.0 已优化为 40% 迟滞 + 0日持仓锁。'
+                      : 'Asymmetric Add-Only Hold: throttles adds only while invested, while 0% exits & >=20% defensive cuts fire IMMEDIATELY (Prism Shield 2x v2.0 uses 40% hyst + 0d hold).'}
                   </span>
                 </BilingualHoverCard>
               </div>
-            </div>
-          )}
-
-          {backtestData.strategy_comparison && backtestData.strategy_comparison.length > 0 && (
-            <div className="overflow-x-auto rounded border border-border-subtle">
-              <table className="min-w-full text-xs text-left">
-                <thead className="bg-surface-subtle text-content-secondary border-b border-border-subtle font-medium">
-                  <tr>
-                    <th className="py-2 px-3">{isZh ? '策略模式选择（点击切换对比）' : 'Strategy Mode Impact (Click Row to Switch)'}</th>
-                    <th className="py-2 px-3">{isZh ? '调用子规则范围' : 'Rule Scope'}</th>
-                    <th className="py-2 px-3 font-mono">{isZh ? '真实净年化 CAGR' : 'Net CAGR'}</th>
-                    <th className="py-2 px-3 font-mono">{isZh ? '最大回撤' : 'Max DD'}</th>
-                    <th className="py-2 px-3 font-mono">{isZh ? '卡玛 / 去偏夏普' : 'Calmar / DSR'}</th>
-                    <th className="py-2 px-3 font-mono">{isZh ? '年换手次数' : 'Trades/Yr'}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-subtle bg-surface">
-                  {backtestData.strategy_comparison.map((row) => (
-                    <tr
-                      key={row.mode}
-                      onClick={() => onSelectMode && onSelectMode(row.mode)}
-                      className={`transition-colors ${onSelectMode ? 'cursor-pointer' : ''} ${
-                        row.is_selected ? 'bg-brand-bg/50 font-semibold' : 'hover:bg-surface-subtle'
-                      }`}
-                    >
-                      <td className="py-2 px-3 text-content-primary flex items-center gap-2 whitespace-nowrap">
-                        <span>{isZh ? row.label_zh : row.label_en}</span>
-                        {row.is_selected && (
-                          <span className="prism-badge-brand text-xs">{isZh ? '当前激活' : 'Active'}</span>
-                        )}
-                      </td>
-                      <td className="py-2 px-3 text-content-secondary whitespace-nowrap">
-                        {isZh ? row.rule_scope_zh : row.rule_scope_en}
-                      </td>
-                      <td className="py-2 px-3 font-mono text-positive-text">+{row.realistic_net_cagr_pct}%</td>
-                      <td className="py-2 px-3 font-mono text-negative">-{row.max_drawdown_pct}%</td>
-                      <td className="py-2 px-3 font-mono text-content-primary">
-                        {row.calmar_ratio} / {row.deflated_sharpe_ratio}
-                      </td>
-                      <td className="py-2 px-3 font-mono text-content-secondary">{row.trades_per_year}</td>
-                    </tr>
-                  ))}
-                  <tr className="bg-surface-subtle/60 text-content-muted">
-                    <td className="py-2 px-3 whitespace-nowrap">{isZh ? 'QQQ 买入并持有基准 (1x)' : 'QQQ Buy & Hold Benchmark (1x)'}</td>
-                    <td className="py-2 px-3 whitespace-nowrap">{isZh ? '无择时对照基准' : 'Passive Benchmark'}</td>
-                    <td className="py-2 px-3 font-mono">+{backtestData.qqq_cagr_pct}%</td>
-                    <td className="py-2 px-3 font-mono text-negative">-{backtestData.qqq_max_drawdown_pct}%</td>
-                    <td className="py-2 px-3 font-mono">
-                      {(backtestData.qqq_cagr_pct / Math.max(0.01, backtestData.qqq_max_drawdown_pct)).toFixed(2)} / —
-                    </td>
-                    <td className="py-2 px-3 font-mono">0</td>
-                  </tr>
-                </tbody>
-              </table>
             </div>
           )}
 
@@ -658,97 +649,146 @@ export const TooBusyBacktestAuditorCard: React.FC<BacktestAuditorCardProps> = ({
             </div>
           )}
 
-          {backtestData.profit_lock_comparison && backtestData.profit_lock_comparison.length > 0 && (
-            <div className="overflow-x-auto rounded-[4px] border border-border-subtle">
-              <div className="px-3 py-2 bg-surface-subtle border-b border-border-subtle flex flex-wrap items-center justify-between gap-2">
-                <BilingualHoverCard termKey="Profit_Lock_T1_T2">
-                  <span className="text-xs font-semibold text-content-primary font-editorial cursor-help">
-                    {isZh ? 'T1/T2 分段锁利与保本防线回测对比 (点击行切换)' : 'Opt-In T1/T2 Profit-Lock & Breakeven Ratchet Trade-Off (Click Row to Switch)'}
+          {((backtestData.profit_lock_comparison && backtestData.profit_lock_comparison.length > 0) ||
+            (backtestData.vol_throttle_comparison && backtestData.vol_throttle_comparison.length > 0)) && (
+            <div className="rounded-[4px] border border-border-subtle bg-surface overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowModifiersLab((prev) => !prev)}
+                className="w-full px-3 py-2.5 bg-surface-subtle hover:bg-surface-subtle/80 flex flex-wrap items-center justify-between gap-2 text-left cursor-pointer transition-colors"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-semibold text-content-primary font-editorial">
+                    {isZh ? '可选风控修饰器敏感度实验室' : 'Optional Risk Modifiers Lab'}
                   </span>
-                </BilingualHoverCard>
-                <span className="text-xs font-mono text-content-muted">{modeLabel}</span>
-              </div>
-              <table className="min-w-full text-xs text-left">
-                <thead className="bg-surface-subtle/60 text-content-secondary border-b border-border-subtle font-medium">
-                  <tr>
-                    <th className="py-2 px-3">{isZh ? '分段锁利档位' : 'Profit-Lock Mode'}</th>
-                    <th className="py-2 px-3 font-mono">{isZh ? '净年化 CAGR' : 'Net CAGR'}</th>
-                    <th className="py-2 px-3 font-mono">{isZh ? '最大回撤' : 'Max DD'}</th>
-                    <th className="py-2 px-3 font-mono">{isZh ? '卡玛比' : 'Calmar'}</th>
-                    <th className="py-2 px-3 font-mono">{isZh ? '年换手' : 'Trades/Yr'}</th>
-                    <th className="py-2 px-3 font-mono">{isZh ? '盈利因子' : 'PF / Win%'}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-subtle bg-surface font-mono tabular-nums">
-                  {backtestData.profit_lock_comparison.map((row) => (
-                    <tr
-                      key={row.profit_lock_mode}
-                      onClick={() => onChangeProfitLockMode && onChangeProfitLockMode(row.profit_lock_mode)}
-                      className={`transition-colors ${onChangeProfitLockMode ? 'cursor-pointer' : ''} ${
-                        row.is_selected ? 'bg-brand-bg/50 font-semibold' : 'hover:bg-surface-subtle'
-                      }`}
-                    >
-                      <td className="py-2 px-3 font-sans text-content-primary flex items-center gap-2 whitespace-nowrap">
-                        <span>{isZh ? row.label_zh : row.label_en}</span>
-                        {row.is_selected && (
-                          <span className="prism-badge-brand text-xs">{isZh ? '当前激活' : 'Active'}</span>
-                        )}
-                      </td>
-                      <td className="py-2 px-3 text-positive-text">+{row.realistic_net_cagr_pct}%</td>
-                      <td className="py-2 px-3 text-negative">-{row.max_drawdown_pct}%</td>
-                      <td className="py-2 px-3 text-content-primary">{row.calmar_ratio}</td>
-                      <td className="py-2 px-3 text-content-secondary">{row.trades_per_year}</td>
-                      <td className="py-2 px-3 text-content-secondary">{row.profit_factor} / {row.win_rate_pct}%</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+                  <span className="prism-badge-neutral text-xs font-mono">{activeProfileLabel}</span>
+                  <span className="text-xs font-mono text-content-muted">
+                    {isZh
+                      ? `分段锁利: ${profitLockMode} · 波动限仓: ${volThrottleMode}`
+                      : `Profit-Lock: ${profitLockMode} · Vol Throttle: ${volThrottleMode}`}
+                  </span>
+                </div>
+                <span className="inline-flex items-center gap-1 text-xs font-mono text-brand-text">
+                  <span>{showModifiersLab ? (isZh ? '收起' : 'Collapse') : (isZh ? '展开对比' : 'Expand')}</span>
+                  {showModifiersLab ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                </span>
+              </button>
 
-          {backtestData.vol_throttle_comparison && backtestData.vol_throttle_comparison.length > 0 && (
-            <div className="overflow-x-auto rounded-[4px] border border-border-subtle">
-              <div className="px-3 py-2 bg-surface-subtle border-b border-border-subtle flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-content-primary font-editorial">
-                  {isZh ? '高波动率动态限仓回测对比 (^VXN ≥ 28 或 ^VIX ≥ 23 — 点击切换)' : 'Volatility-Regime Throttle Trade-Off (^VXN ≥ 28 or ^VIX ≥ 23 — Click Row to Switch)'}
-                </span>
-                <span className="text-xs font-mono text-content-muted">
-                  {modeLabel}
-                </span>
-              </div>
-              <table className="min-w-full text-xs text-left">
-                <thead className="bg-surface-subtle/60 text-content-secondary border-b border-border-subtle font-medium">
-                  <tr>
-                    <th className="py-2 px-3">{isZh ? '波动率限仓档位' : 'Throttle Tier'}</th>
-                    <th className="py-2 px-3 font-mono">{isZh ? '真实净年化 CAGR' : 'Net CAGR'}</th>
-                    <th className="py-2 px-3 font-mono">{isZh ? '最大回撤' : 'Max DD'}</th>
-                    <th className="py-2 px-3 font-mono">{isZh ? '卡玛比率' : 'Calmar'}</th>
-                    <th className="py-2 px-3 font-mono">{isZh ? '触发限仓天数占比' : '% Days Throttled'}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-subtle bg-surface font-mono tabular-nums">
-                  {backtestData.vol_throttle_comparison.map((row) => (
-                    <tr
-                      key={row.vol_throttle_mode}
-                      onClick={() => onChangeVolThrottleMode && onChangeVolThrottleMode(row.vol_throttle_mode)}
-                      className={`transition-colors ${onChangeVolThrottleMode ? 'cursor-pointer' : ''} ${
-                        row.is_selected ? 'bg-brand-bg/50 font-semibold' : 'hover:bg-surface-subtle'
-                      }`}
-                    >
-                      <td className="py-2 px-3 font-sans text-content-primary flex items-center gap-2 whitespace-nowrap">
-                        <span>{isZh ? row.label_zh : row.label_en}</span>
-                        {row.is_selected && (
-                          <span className="prism-badge-brand text-xs">{isZh ? '当前激活' : 'Active'}</span>
-                        )}
-                      </td>
-                      <td className="py-2 px-3 text-positive-text">+{row.realistic_net_cagr_pct}%</td>
-                      <td className="py-2 px-3 text-negative">-{row.max_drawdown_pct}%</td>
-                      <td className="py-2 px-3 text-content-primary">{row.calmar_ratio}</td>
-                      <td className="py-2 px-3 text-content-secondary">{row.days_throttled_pct}%</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              {showModifiersLab && (
+                <div className="border-t border-border-subtle">
+                  <div className="px-3 py-2 bg-surface-subtle/40 border-b border-border-subtle flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setModifierTab('profit_lock')}
+                        className={`px-2.5 py-1 rounded-[4px] font-medium cursor-pointer transition-colors ${
+                          modifierTab === 'profit_lock'
+                            ? 'bg-brand text-white'
+                            : 'bg-surface border border-border-subtle text-content-secondary hover:text-content-primary'
+                        }`}
+                      >
+                        {isZh ? '分段锁利 T1/T2 对比' : 'Profit-Lock T1/T2'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setModifierTab('vol_throttle')}
+                        className={`px-2.5 py-1 rounded-[4px] font-medium cursor-pointer transition-colors ${
+                          modifierTab === 'vol_throttle'
+                            ? 'bg-brand text-white'
+                            : 'bg-surface border border-border-subtle text-content-secondary hover:text-content-primary'
+                        }`}
+                      >
+                        {isZh ? '波动率动态限仓 (^VXN/^VIX)' : 'Vol-Regime Throttle (^VXN/^VIX)'}
+                      </button>
+                    </div>
+                    <span className="text-xs font-editorial text-content-muted">
+                      {isZh ? '点击任意档位行直接切换参数，以上方激活档案净值对比' : `Click any row to switch modifier on ${activeProfileLabel}`}
+                    </span>
+                  </div>
+
+                  {modifierTab === 'profit_lock' &&
+                    backtestData.profit_lock_comparison &&
+                    backtestData.profit_lock_comparison.length > 0 && (
+                      <div className="overflow-x-auto">
+                        <table className="min-w-full text-xs text-left">
+                          <thead className="bg-surface-subtle/60 text-content-secondary border-b border-border-subtle font-medium">
+                            <tr>
+                              <th className="py-2 px-3">{isZh ? '分段锁利档位' : 'Profit-Lock Mode'}</th>
+                              <th className="py-2 px-3 font-mono">{isZh ? '净年化 CAGR' : 'Net CAGR'}</th>
+                              <th className="py-2 px-3 font-mono">{isZh ? '最大回撤' : 'Max DD'}</th>
+                              <th className="py-2 px-3 font-mono">{isZh ? '卡玛比' : 'Calmar'}</th>
+                              <th className="py-2 px-3 font-mono">{isZh ? '年换手' : 'Trades/Yr'}</th>
+                              <th className="py-2 px-3 font-mono">{isZh ? '盈利因子' : 'PF / Win%'}</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border-subtle bg-surface font-mono tabular-nums">
+                            {backtestData.profit_lock_comparison.map((row) => (
+                              <tr
+                                key={row.profit_lock_mode}
+                                onClick={() => onChangeProfitLockMode && onChangeProfitLockMode(row.profit_lock_mode)}
+                                className={`transition-colors ${onChangeProfitLockMode ? 'cursor-pointer' : ''} ${
+                                  row.is_selected ? 'bg-brand-bg/50 font-semibold' : 'hover:bg-surface-subtle'
+                                }`}
+                              >
+                                <td className="py-2 px-3 font-sans text-content-primary flex items-center gap-2 whitespace-nowrap">
+                                  <span>{isZh ? row.label_zh : row.label_en}</span>
+                                  {row.is_selected && (
+                                    <span className="prism-badge-brand text-xs">{isZh ? '当前激活' : 'Active'}</span>
+                                  )}
+                                </td>
+                                <td className="py-2 px-3 text-positive-text">+{row.realistic_net_cagr_pct}%</td>
+                                <td className="py-2 px-3 text-negative">-{row.max_drawdown_pct}%</td>
+                                <td className="py-2 px-3 text-content-primary">{row.calmar_ratio}</td>
+                                <td className="py-2 px-3 text-content-secondary">{row.trades_per_year}</td>
+                                <td className="py-2 px-3 text-content-secondary">{row.profit_factor} / {row.win_rate_pct}%</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+
+                  {modifierTab === 'vol_throttle' &&
+                    backtestData.vol_throttle_comparison &&
+                    backtestData.vol_throttle_comparison.length > 0 && (
+                      <div className="overflow-x-auto">
+                        <table className="min-w-full text-xs text-left">
+                          <thead className="bg-surface-subtle/60 text-content-secondary border-b border-border-subtle font-medium">
+                            <tr>
+                              <th className="py-2 px-3">{isZh ? '波动率限仓档位' : 'Throttle Tier'}</th>
+                              <th className="py-2 px-3 font-mono">{isZh ? '真实净年化 CAGR' : 'Net CAGR'}</th>
+                              <th className="py-2 px-3 font-mono">{isZh ? '最大回撤' : 'Max DD'}</th>
+                              <th className="py-2 px-3 font-mono">{isZh ? '卡玛比率' : 'Calmar'}</th>
+                              <th className="py-2 px-3 font-mono">{isZh ? '触发限仓天数占比' : '% Days Throttled'}</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border-subtle bg-surface font-mono tabular-nums">
+                            {backtestData.vol_throttle_comparison.map((row) => (
+                              <tr
+                                key={row.vol_throttle_mode}
+                                onClick={() => onChangeVolThrottleMode && onChangeVolThrottleMode(row.vol_throttle_mode)}
+                                className={`transition-colors ${onChangeVolThrottleMode ? 'cursor-pointer' : ''} ${
+                                  row.is_selected ? 'bg-brand-bg/50 font-semibold' : 'hover:bg-surface-subtle'
+                                }`}
+                              >
+                                <td className="py-2 px-3 font-sans text-content-primary flex items-center gap-2 whitespace-nowrap">
+                                  <span>{isZh ? row.label_zh : row.label_en}</span>
+                                  {row.is_selected && (
+                                    <span className="prism-badge-brand text-xs">{isZh ? '当前激活' : 'Active'}</span>
+                                  )}
+                                </td>
+                                <td className="py-2 px-3 text-positive-text">+{row.realistic_net_cagr_pct}%</td>
+                                <td className="py-2 px-3 text-negative">-{row.max_drawdown_pct}%</td>
+                                <td className="py-2 px-3 text-content-primary">{row.calmar_ratio}</td>
+                                <td className="py-2 px-3 text-content-secondary">{row.days_throttled_pct}%</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                </div>
+              )}
             </div>
           )}
 

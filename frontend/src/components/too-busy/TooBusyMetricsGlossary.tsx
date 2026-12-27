@@ -46,12 +46,16 @@ export const TooBusyMetricsGlossary: React.FC<TooBusyMetricsGlossaryProps> = ({ 
     ? features.trend_cross_label_zh ||
       (crossState === 'LATE_BULL_BREAKDOWN'
         ? '牛末破位警戒 (50日滞后金叉 · 20日<250日)'
+        : crossState === 'GOLDEN_CONVERGING'
+        ? '金叉收口警戒 (50日逼近250日 · 警惕死叉)'
         : isGolden
         ? '宏观金叉 (50日 > 250日)'
         : '宏观死叉 (50日 <= 250日)')
     : features.trend_cross_label_en ||
       (crossState === 'LATE_BULL_BREAKDOWN'
         ? 'Late-Bull Breakdown (50D>250D Lagging · 20D<250D)'
+        : crossState === 'GOLDEN_CONVERGING'
+        ? 'Golden Cross Converging (50D Falling Toward 250D)'
         : isGolden
         ? 'Golden Cross (50D > 250D)'
         : 'Death Cross (50D <= 250D)');
@@ -66,8 +70,8 @@ export const TooBusyMetricsGlossary: React.FC<TooBusyMetricsGlossaryProps> = ({ 
       liveValue: `${crossLiveValue}${slope50 !== undefined ? ` · 50D 5d ${slope50 >= 0 ? '+' : ''}${slope50.toFixed(2)}%` : ''}`,
       roleEn: 'Distinguishes intact Golden Cross from lagging Late-Bull Breakdown (Price & 20D < 250D) while gating S6/S7 shorts to 50D <= 250D.',
       roleZh: '区分完好金叉与“牛末破位”（现价及20日线已跌破250日但50日线滞后），同时将 S6/S7 做空严控于确认死叉。',
-      thresholdEn: 'Intact: >250D · Breakdown: 50D>250D & 20D<250D · Death: 50D<=250D',
-      thresholdZh: '完好：站稳年线 · 破位：50日滞后但20日下穿 · 死叉：50日<=250日',
+      thresholdEn: 'Intact: >250D · Converging: spread <1.5% & 50D falling · Breakdown: 20D<250D · Death: 50D<=250D',
+      thresholdZh: '完好：站稳年线 · 收口：差值<1.5%且50日下行 · 破位：20日下穿 · 死叉：50日<=250日',
     },
     {
       id: 'smas_ext',

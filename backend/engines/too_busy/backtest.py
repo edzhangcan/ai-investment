@@ -250,8 +250,9 @@ def _simulate_backtest_series(
                 if abs(w_s - prev_w_s) < hyst:
                     w_s = prev_w_s
 
-        # Asymmetric Min-Hold Guard: entries & small adds pause during window; defensive exits (0% or >=step cut) execute immediately
-        if eff_min_hold > 0 and days_since_entry < eff_min_hold and not is_defensive_exit:
+        # Add-only hold throttle: entries/adds on existing holdings pause inside window;
+        # never lock out fresh 0% -> long entries after a stop-out, and defensive exits execute immediately
+        if eff_min_hold > 0 and prev_w_l > 0.0 and days_since_entry < eff_min_hold and not is_defensive_exit:
             w_l = prev_w_l
 
         idle_w = max(0.0, 1.0 - w_l - w_s)
@@ -520,11 +521,12 @@ def _simulate_multi_asset_backtest_series(
         if top:
             invs = [1.0 / r[2] for r in top]
             sum_inv = max(1e-9, sum(invs))
+            base_weights = [iv / sum_inv for iv in invs]
+            port_vol = sum(bw * r[2] for bw, r in zip(base_weights, top))
+            port_scale = min(1.0, float(target_vol_pct) / max(8.0, port_vol))
             tot_w = 0.0
-            for (sym, _, rv20, max_c), iv in zip(top, invs):
-                base_w = iv / sum_inv
-                v_mult = min(1.0, float(target_vol_pct) / rv20)
-                w_val = min(max_c, round((base_w * v_mult) / 0.05) * 0.05)
+            for (sym, _, _rv20, max_c), bw in zip(top, base_weights):
+                w_val = min(max_c, round((bw * port_scale) / 0.05) * 0.05)
                 w_tgt[sym] = w_val
                 tot_w += w_val
             if tot_w > 1.0:
@@ -547,12 +549,13 @@ def _simulate_multi_asset_backtest_series(
         elif not is_defensive_cut and not crash_override:
             if max_diff < hyst:
                 w_tgt = dict(w_prev)
-            elif min_hold_days > 0 and days_since_trade < min_hold_days:
+            elif min_hold_days > 0 and eq_prev > 0.0 and days_since_trade < min_hold_days:
                 w_tgt = dict(w_prev)
 
         turnover = sum(abs(w_tgt[s] - w_prev[s]) for s in w_tgt)
         if turnover >= 0.05:
             trades += 1
+        if not crash_override and turnover >= 0.05 and eq_now > eq_prev + 1e-6:
             days_since_trade = 0
         else:
             days_since_trade += 1
@@ -756,16 +759,24 @@ def run_backtest(
     rvol10_series = cls._compute_rvol_series(closes, 10)
     rvol20_series = cls._compute_rvol_series(closes, 20)
 
+    def _fetch_vol_map(sym: str, use_adj: bool = False) -> Dict[str, float]:
+        if use_adj:
+            try:
+                return cls.get_vol_daily_map(sym, use_live, force_refresh, use_adjclose=True)
+            except TypeError:
+                return cls.get_vol_daily_map(sym, use_live, force_refresh)
+        return cls.get_vol_daily_map(sym, use_live, force_refresh)
+
     if use_live:
         with ThreadPoolExecutor(max_workers=8) as pool:
-            fut_vxn = pool.submit(cls.get_vol_daily_map, "^VXN", True, force_refresh)
-            fut_vix = pool.submit(cls.get_vol_daily_map, "^VIX", True, force_refresh)
-            fut_vix3m = pool.submit(cls.get_vol_daily_map, "^VIX3M", True, force_refresh)
-            fut_gld = pool.submit(cls.get_vol_daily_map, "GLD", True, force_refresh)
-            fut_spy = pool.submit(cls.get_vol_daily_map, "SPY", True, force_refresh)
-            fut_tlt = pool.submit(cls.get_vol_daily_map, "TLT", True, force_refresh)
-            fut_irx = pool.submit(cls.get_vol_daily_map, "^IRX", True, force_refresh)
-            fut_cad = pool.submit(cls.get_vol_daily_map, "CAD=X", True, force_refresh) if cad_unhedged else None
+            fut_vxn = pool.submit(_fetch_vol_map, "^VXN", False)
+            fut_vix = pool.submit(_fetch_vol_map, "^VIX", False)
+            fut_vix3m = pool.submit(_fetch_vol_map, "^VIX3M", False)
+            fut_gld = pool.submit(_fetch_vol_map, "GLD", False)
+            fut_spy = pool.submit(_fetch_vol_map, "SPY", True)
+            fut_tlt = pool.submit(_fetch_vol_map, "TLT", True)
+            fut_irx = pool.submit(_fetch_vol_map, "^IRX", False)
+            fut_cad = pool.submit(_fetch_vol_map, "CAD=X", False) if cad_unhedged else None
             vxn_map = fut_vxn.result()
             vix_map = fut_vix.result()
             vix3m_map = fut_vix3m.result()
@@ -824,6 +835,7 @@ def run_backtest(
         roc_5 = ((c / closes[idx - 5]) - 1.0) * 100.0
         roc_5_prev = ((closes[idx - 5] / closes[idx - 10]) - 1.0) * 100.0
         prev_sma_250 = sum(closes[idx - 250 : idx]) / 250.0
+        prev_sma_50 = sum(closes[idx - 50 : idx]) / 50.0
         d_prev = dates[idx]
         vix_v = vix_map.get(d_prev)
         vxn_v = vxn_map.get(d_prev)
@@ -836,6 +848,7 @@ def run_backtest(
             "date_str": dates[i],
             "current_close": c,
             "prev_above_250": bool(closes[idx - 1] > prev_sma_250),
+            "prev_above_50": bool(closes[idx - 1] > prev_sma_50),
             "ema_10": ema10_series[idx],
             "sma_20": sma_20,
             "sma_50": sma_50,
@@ -892,32 +905,6 @@ def run_backtest(
             "is_selected": (m_code == mode),
         })
 
-    vol_meta = (
-        ("OFF", "No Vol Throttle (Baseline)", "关闭波动率限仓 (基准)"),
-        ("CAP_60", "Cap <= 60% (VXN >= 28 | VIX >= 23)", "高波限仓 <= 60% (VXN>=28 或 VIX>=23)"),
-        ("CAP_50", "Cap <= 50% (VXN >= 28 | VIX >= 23)", "高波限仓 <= 50% (VXN>=28 或 VIX>=23)"),
-    )
-    vol_throttle_comparison: List[Dict[str, Any]] = []
-    for vm_code, vm_en, vm_zh in vol_meta:
-        v_sim = (
-            mode_results[mode]
-            if vm_code == vol_mode
-            else cls._simulate_backtest_series(
-                day_records, mode, hyst, initial_capital, include_curve=False,
-                vol_throttle_mode=vm_code, profit_lock_mode=pl_mode,
-            )
-        )
-        vol_throttle_comparison.append({
-            "vol_throttle_mode": vm_code,
-            "label_en": vm_en,
-            "label_zh": vm_zh,
-            "realistic_net_cagr_pct": v_sim["realistic_net_cagr_pct"],
-            "max_drawdown_pct": v_sim["max_drawdown_pct"],
-            "calmar_ratio": v_sim["calmar_ratio"],
-            "days_throttled_pct": v_sim["days_throttled_pct"],
-            "is_selected": (vm_code == vol_mode),
-        })
-
     active_lev = float(selected_profile_cfg["leverage"]) if selected_profile_cfg is not None else (1.0 if mode == "CORE_1X" else 3.0)
     bal_p = cls._get_profit_lock_params("BALANCED", active_lev) or {"t1": 20.0, "t2": 40.0}
     cons_p = cls._get_profit_lock_params("CONSERVATIVE", active_lev) or {"t1": 15.0, "t2": 30.0}
@@ -928,46 +915,11 @@ def run_backtest(
     )
     active_gold_cap = float(selected_profile_cfg.get("gold_idle_cap_pct") or 0.0) if selected_profile_cfg is not None else 0.0
     active_vol_scale = selected_profile_cfg.get("vol_scale_target") if selected_profile_cfg is not None else None
-    active_hold = int(selected_profile_cfg.get("min_hold_days") or 0) if selected_profile_cfg is not None else 0
+    active_hold = int(min_hold_days) if min_hold_days is not None else (int(selected_profile_cfg.get("min_hold_days") or 0) if selected_profile_cfg is not None else 0)
     active_blk_s3 = bool(selected_profile_cfg.get("block_s3_breakdown", False)) if selected_profile_cfg is not None else False
     active_s4_cap = selected_profile_cfg.get("s4_panic_cap_pct") if selected_profile_cfg is not None else None
     active_def_step = float(selected_profile_cfg.get("defensive_exit_step_pct") or 20.0) / 100.0 if selected_profile_cfg is not None else 0.20
     active_gold_m = bool(selected_profile_cfg.get("gold_monthly_only", False)) if selected_profile_cfg is not None else False
-
-    profit_lock_comparison: List[Dict[str, Any]] = []
-    for pm_code, pm_en, pm_zh in pl_meta:
-        p_sim = (
-            mode_results[mode]
-            if (pm_code == pl_mode and selected_profile_cfg is None)
-            else cls._simulate_backtest_series(
-                day_records, mode, hyst, initial_capital, include_curve=False,
-                vol_throttle_mode=vol_mode, profit_lock_mode=pm_code,
-                leverage_override=active_lev,
-                vol_scale_target=active_vol_scale,
-                gold_idle_cap_pct=active_gold_cap,
-                min_hold_days=active_hold,
-                cad_unhedged=cad_unhedged,
-                aux_records=aux_records,
-                block_s3_breakdown=active_blk_s3,
-                s4_panic_cap_pct=active_s4_cap,
-                defensive_exit_step=active_def_step,
-                gold_monthly_only=active_gold_m,
-            )
-        )
-        profit_lock_comparison.append({
-            "profit_lock_mode": pm_code,
-            "label_en": pm_en,
-            "label_zh": pm_zh,
-            "realistic_net_cagr_pct": p_sim["realistic_net_cagr_pct"],
-            "max_drawdown_pct": p_sim["max_drawdown_pct"],
-            "calmar_ratio": p_sim["calmar_ratio"],
-            "sharpe_ratio": p_sim["sharpe_ratio"],
-            "trades_per_year": p_sim["trades_per_year"],
-            "payoff_ratio": p_sim["payoff_ratio"],
-            "profit_factor": p_sim["profit_factor"],
-            "win_rate_pct": p_sim["win_rate_pct"],
-            "is_selected": (pm_code == pl_mode),
-        })
 
     strategy_profile_comparison: List[Dict[str, Any]] = []
     primary_profile_sim: Optional[Dict[str, Any]] = None
@@ -1045,6 +997,96 @@ def run_backtest(
             "deflated_sharpe_ratio": psim["deflated_sharpe_ratio"],
             "trades_per_year": psim["trades_per_year"],
             "is_selected": (selected_profile_id == prof_id),
+        })
+
+    active_sim_mode = (
+        (mode if (selected_profile_cfg.get("allow_dual_override") and mode == "TOO_BUSY_DUAL") else selected_profile_cfg["default_strategy_mode"])
+        if selected_profile_cfg is not None
+        else mode
+    )
+    is_multi_asset_selected = bool(selected_profile_cfg and selected_profile_cfg.get("is_multi_asset"))
+
+    vol_meta = (
+        ("OFF", "No Vol Throttle (Baseline)", "关闭波动率限仓 (基准)"),
+        ("CAP_60", "Cap <= 60% (VXN >= 28 | VIX >= 23)", "高波限仓 <= 60% (VXN>=28 或 VIX>=23)"),
+        ("CAP_50", "Cap <= 50% (VXN >= 28 | VIX >= 23)", "高波限仓 <= 50% (VXN>=28 或 VIX>=23)"),
+    )
+    vol_throttle_comparison: List[Dict[str, Any]] = []
+    for vm_code, vm_en, vm_zh in vol_meta:
+        if is_multi_asset_selected and primary_profile_sim is not None:
+            v_sim = dict(primary_profile_sim)
+            v_sim["days_throttled_pct"] = 0.0
+        elif vm_code == vol_mode and primary_profile_sim is not None:
+            v_sim = primary_profile_sim
+        elif vm_code == vol_mode and selected_profile_cfg is None:
+            v_sim = mode_results[mode]
+        else:
+            v_sim = cls._simulate_backtest_series(
+                day_records,
+                active_sim_mode,
+                hyst,
+                initial_capital,
+                include_curve=False,
+                vol_throttle_mode=vm_code,
+                profit_lock_mode=pl_mode,
+                leverage_override=active_lev,
+                vol_scale_target=active_vol_scale,
+                gold_idle_cap_pct=active_gold_cap,
+                min_hold_days=active_hold,
+                cad_unhedged=cad_unhedged,
+                aux_records=aux_records,
+                block_s3_breakdown=active_blk_s3,
+                s4_panic_cap_pct=active_s4_cap,
+                defensive_exit_step=active_def_step,
+                gold_monthly_only=active_gold_m,
+            )
+        vol_throttle_comparison.append({
+            "vol_throttle_mode": vm_code,
+            "label_en": vm_en,
+            "label_zh": vm_zh,
+            "realistic_net_cagr_pct": v_sim["realistic_net_cagr_pct"],
+            "max_drawdown_pct": v_sim["max_drawdown_pct"],
+            "calmar_ratio": v_sim["calmar_ratio"],
+            "days_throttled_pct": v_sim["days_throttled_pct"],
+            "is_selected": (vm_code == vol_mode),
+        })
+
+    profit_lock_comparison: List[Dict[str, Any]] = []
+    for pm_code, pm_en, pm_zh in pl_meta:
+        if is_multi_asset_selected and primary_profile_sim is not None:
+            p_sim = primary_profile_sim
+        elif pm_code == pl_mode and primary_profile_sim is not None:
+            p_sim = primary_profile_sim
+        elif pm_code == pl_mode and selected_profile_cfg is None:
+            p_sim = mode_results[mode]
+        else:
+            p_sim = cls._simulate_backtest_series(
+                day_records, active_sim_mode, hyst, initial_capital, include_curve=False,
+                vol_throttle_mode=vol_mode, profit_lock_mode=pm_code,
+                leverage_override=active_lev,
+                vol_scale_target=active_vol_scale,
+                gold_idle_cap_pct=active_gold_cap,
+                min_hold_days=active_hold,
+                cad_unhedged=cad_unhedged,
+                aux_records=aux_records,
+                block_s3_breakdown=active_blk_s3,
+                s4_panic_cap_pct=active_s4_cap,
+                defensive_exit_step=active_def_step,
+                gold_monthly_only=active_gold_m,
+            )
+        profit_lock_comparison.append({
+            "profit_lock_mode": pm_code,
+            "label_en": pm_en,
+            "label_zh": pm_zh,
+            "realistic_net_cagr_pct": p_sim["realistic_net_cagr_pct"],
+            "max_drawdown_pct": p_sim["max_drawdown_pct"],
+            "calmar_ratio": p_sim["calmar_ratio"],
+            "sharpe_ratio": p_sim["sharpe_ratio"],
+            "trades_per_year": p_sim["trades_per_year"],
+            "payoff_ratio": p_sim["payoff_ratio"],
+            "profit_factor": p_sim["profit_factor"],
+            "win_rate_pct": p_sim["win_rate_pct"],
+            "is_selected": (pm_code == pl_mode),
         })
 
     primary = primary_profile_sim if primary_profile_sim is not None else mode_results[mode]

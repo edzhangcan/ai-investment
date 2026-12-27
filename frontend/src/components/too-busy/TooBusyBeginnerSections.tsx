@@ -1,8 +1,5 @@
 import React, { useState } from 'react';
 import {
-  ShieldCheck,
-  Flame,
-  Gauge,
   Clock,
   ArrowRight,
   AlertTriangle,
@@ -18,7 +15,6 @@ import {
   TooBusyExecutionClock,
   TooBusyKeySignalItem,
   TooBusyRegimeResponse,
-  TooBusyStrategyMode,
 } from '../../types';
 
 const TRAFFIC_LIGHT_BADGE: Record<string, string> = {
@@ -26,129 +22,6 @@ const TRAFFIC_LIGHT_BADGE: Record<string, string> = {
   RED: 'prism-badge-brand',
   AMBER: 'prism-badge-warning',
   NEUTRAL: 'prism-badge-neutral',
-};
-
-interface TrackSelectorProps {
-  strategyMode: TooBusyStrategyMode;
-  onSelectMode: (mode: TooBusyStrategyMode) => void;
-  guide?: TooBusyBeginnerDecisionGuide;
-  isZh: boolean;
-}
-
-/**
- * Side-by-side beginner risk selector letting the user compare today's exact target weights
- * across Long-Only Shield, Aggressive Dual Attack (with SQQQ), and 1x Unleveraged baseline.
- */
-export const TooBusyTrackSelector: React.FC<TrackSelectorProps> = ({
-  strategyMode,
-  onSelectMode,
-  guide,
-  isZh,
-}) => {
-  const tracks = guide?.recommended_strategy;
-  if (!tracks) return null;
-
-  return (
-    <div className="pt-4 grid grid-cols-1 md:grid-cols-3 gap-3">
-      {tracks.balanced_long_only_track && (
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => onSelectMode('TOO_BUSY_LONG_ONLY')}
-          onKeyDown={(e) => e.key === 'Enter' && onSelectMode('TOO_BUSY_LONG_ONLY')}
-          className={`p-4 rounded border cursor-pointer transition-colors flex flex-col justify-between ${
-            strategyMode === 'TOO_BUSY_LONG_ONLY'
-              ? 'bg-brand-bg border-brand ring-1 ring-brand'
-              : 'bg-surface-subtle border-border-subtle hover:border-border-strong'
-          }`}
-        >
-          <div>
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <span className="prism-badge-positive text-xs">
-                {isZh ? tracks.balanced_long_only_track.badge_zh : tracks.balanced_long_only_track.badge_en}
-              </span>
-              <ShieldCheck className="w-4 h-4 text-positive" />
-            </div>
-            <div className="text-sm font-semibold text-content-primary">
-              {isZh ? tracks.balanced_long_only_track.title_zh : tracks.balanced_long_only_track.title_en}
-            </div>
-            <p className="text-xs text-content-secondary mt-1.5 leading-relaxed">
-              {isZh ? tracks.balanced_long_only_track.why_zh : tracks.balanced_long_only_track.why_en}
-            </p>
-          </div>
-          <div className="mt-3 pt-2 border-t border-border-subtle text-xs font-mono font-semibold text-brand-text">
-            {isZh ? tracks.balanced_long_only_track.today_target_zh : tracks.balanced_long_only_track.today_target_en}
-          </div>
-        </div>
-      )}
-
-      {tracks.aggressive_dual_track && (
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => onSelectMode('TOO_BUSY_DUAL')}
-          onKeyDown={(e) => e.key === 'Enter' && onSelectMode('TOO_BUSY_DUAL')}
-          className={`p-4 rounded border cursor-pointer transition-colors flex flex-col justify-between ${
-            strategyMode === 'TOO_BUSY_DUAL'
-              ? 'bg-brand-bg border-brand ring-1 ring-brand'
-              : 'bg-surface-subtle border-border-subtle hover:border-border-strong'
-          }`}
-        >
-          <div>
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <span className="prism-badge-brand text-xs">
-                {isZh ? tracks.aggressive_dual_track.badge_zh : tracks.aggressive_dual_track.badge_en}
-              </span>
-              <Flame className="w-4 h-4 text-brand" />
-            </div>
-            <div className="text-sm font-semibold text-content-primary flex items-center gap-1.5">
-              <BilingualHoverCard termKey="SQQQ_ETF">
-                <span>{isZh ? tracks.aggressive_dual_track.title_zh : tracks.aggressive_dual_track.title_en}</span>
-              </BilingualHoverCard>
-            </div>
-            <p className="text-xs text-content-secondary mt-1.5 leading-relaxed">
-              {isZh ? tracks.aggressive_dual_track.why_zh : tracks.aggressive_dual_track.why_en}
-            </p>
-          </div>
-          <div className="mt-3 pt-2 border-t border-border-subtle text-xs font-mono font-semibold text-brand-text">
-            {isZh ? tracks.aggressive_dual_track.today_target_zh : tracks.aggressive_dual_track.today_target_en}
-          </div>
-        </div>
-      )}
-
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={() => onSelectMode('CORE_1X')}
-        onKeyDown={(e) => e.key === 'Enter' && onSelectMode('CORE_1X')}
-        className={`p-4 rounded border cursor-pointer transition-colors flex flex-col justify-between ${
-          strategyMode === 'CORE_1X'
-            ? 'bg-brand-bg border-brand ring-1 ring-brand'
-            : 'bg-surface-subtle border-border-subtle hover:border-border-strong'
-        }`}
-      >
-        <div>
-          <div className="flex items-center justify-between gap-2 mb-2">
-            <span className="prism-badge-neutral text-xs">
-              {isZh ? (tracks.core_1x_track?.badge_zh || '1倍无杠杆对照基准') : (tracks.core_1x_track?.badge_en || '1X UNLEVERAGED')}
-            </span>
-            <Gauge className="w-4 h-4 text-positive" />
-          </div>
-          <div className="text-sm font-semibold text-content-primary">
-            {isZh ? (tracks.core_1x_track?.title_zh || '稳健 1倍: QQQ / HXQ.TO + 国债') : (tracks.core_1x_track?.title_en || 'Sleep-Well 1x: QQQ / HXQ.TO + T-Bill')}
-          </div>
-          <p className="text-xs text-content-secondary mt-1.5 leading-relaxed">
-            {isZh
-              ? (tracks.core_1x_track?.why_zh || '相同 5 个信号引擎，但零借贷融资损耗，适合不想承受每日 3倍净值波动的资金。')
-              : (tracks.core_1x_track?.why_en || 'Same 5-rule trend timing with zero 3x leverage swap drag or daily volatility compounding decay.')}
-          </p>
-        </div>
-        <div className="mt-3 pt-2 border-t border-border-subtle text-xs font-mono font-semibold text-positive-text">
-          {isZh ? (tracks.core_1x_track?.today_target_zh || '点击切换至 1x 无杠杆模式') : (tracks.core_1x_track?.today_target_en || 'Click to run 1x Unleveraged Mode')}
-        </div>
-      </div>
-    </div>
-  );
 };
 
 interface VerdictAndTimelineProps {

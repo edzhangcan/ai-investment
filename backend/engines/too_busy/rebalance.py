@@ -202,7 +202,7 @@ def compute_rebalance_ticket(
         target_gold_pct = round(min(idle_cash, g_cap) if (g_on and g_cap > 0.0) else 0.0, 2)
     target_cash_pct = max(0.0, round(100.0 - target_long_pct - target_short_pct - target_gold_pct - target_bond_pct, 2))
 
-    hyst = max(0.0, min(30.0, float(hysteresis_pct)))
+    hyst = max(0.0, min(50.0, float(hysteresis_pct)))
     eff_min_hold = int(min_hold_days) if min_hold_days is not None else int((profile_cfg or {}).get("min_hold_days") or 0)
     def_step = float((profile_cfg or {}).get("defensive_exit_step_pct") or 20.0)
     is_locked_outage = bool(regime.get("rebalance_locked"))
@@ -216,10 +216,20 @@ def compute_rebalance_ticket(
         or abs(target_gold_pct - curr_gold_pct) >= hyst
         or abs(target_bond_pct - curr_bond_pct) >= hyst
     )
-    # Asymmetric minimum hold period: defensive exits (0% or >=20% cut) execute immediately; entries/adds pause inside window
+    # Add-only hold guard: throttles upward adds on existing holdings inside window;
+    # never blocks fresh 0% -> long entries after a stop-out, and defensive exits (0% or >=20% cut) execute immediately
     in_hold_window = bool(eff_min_hold > 0 and days_since_last_entry is not None and int(days_since_last_entry) < eff_min_hold)
     is_defensive_action = bool(is_safety_zero_exit or is_defensive_cut)
-    entry_hold_blocked = bool(has_capital and not is_locked_outage and within_hyst_trigger and in_hold_window and not is_defensive_action and target_long_pct >= curr_long_pct)
+    entry_hold_blocked = bool(
+        has_capital
+        and not is_locked_outage
+        and has_long_holding
+        and curr_long_pct > 0.0
+        and within_hyst_trigger
+        and in_hold_window
+        and not is_defensive_action
+        and target_long_pct >= curr_long_pct
+    )
     exit_override_applied = bool(has_capital and not is_locked_outage and is_defensive_action and not within_hyst_trigger)
     rebalance_required = bool(
         has_capital and not is_locked_outage and not entry_hold_blocked and (within_hyst_trigger or is_defensive_action)

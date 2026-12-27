@@ -87,7 +87,23 @@ def test_tc_762_01_dec17_to_dec18_forensic_replay_defers_below_250d_bridge():
         }
     ]
 
-    with patch("backend.engines.pre_market_engine.fetch_json_resilient", return_value=ff_payload), \
+    import backend.engines.pre_market.calendar as pm_calendar
+
+    real_datetime_mod = pm_calendar.datetime
+
+    class _FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return thu_night.astimezone(tz) if tz is not None else thu_night.replace(tzinfo=None)
+
+    class _FrozenDateTimeMod:
+        def __getattr__(self, name):
+            if name == "datetime":
+                return _FrozenDateTime
+            return getattr(real_datetime_mod, name)
+
+    with patch.object(pm_calendar, "datetime", _FrozenDateTimeMod()), \
+         patch("backend.engines.pre_market_engine.fetch_json_resilient", return_value=ff_payload), \
          patch.object(PreMarketEngine, "fetch_ndx_bellwether_earnings", return_value=mu_earnings):
         ev_info = PreMarketEngine.get_next_session_macro_events(
             now_et=thu_night, use_live=True, force_refresh=True

@@ -34,7 +34,7 @@ export const getStoredTooBusyState = (): TooBusyRebalancePayload => {
     current_short_shares: 0,
     current_gold_shares: 0,
     current_cash_etf_shares: 0,
-    hysteresis_pct: 30,
+    hysteresis_pct: 40,
     opened_intraday_today: false,
   };
   if (typeof window === 'undefined') return defaults;
@@ -412,7 +412,6 @@ export const TooBusyView: React.FC<TooBusyViewProps> = ({
         cadUnhedged={cadUnhedged}
         onToggleCadUnhedged={setCadUnhedged}
         strategyMode={strategyMode}
-        onSelectMode={setStrategyMode}
         volThrottleMode={volThrottleMode}
         onChangeVolThrottleMode={setVolThrottleMode}
         profitLockMode={profitLockMode}

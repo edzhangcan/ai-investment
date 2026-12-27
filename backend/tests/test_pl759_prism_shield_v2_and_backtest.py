@@ -55,9 +55,9 @@ def test_tc_759_01_option_a_profile_defaults_and_profit_lock_off():
     p2 = profiles["PRISM_SHIELD_2X"]
     assert p2["vol_scale_target"] == 20.0
     assert p2["gold_idle_cap_pct"] == 40.0
-    assert p2["default_hysteresis_pct"] == 30.0
+    assert p2["default_hysteresis_pct"] == 40.0
     assert p2["defensive_exit_step_pct"] == 20.0
-    assert p2["min_hold_days"] == 10
+    assert p2["min_hold_days"] == 0
     assert p2["block_s3_breakdown"] is True
     assert p2["s4_panic_cap_pct"] == 30.0
     assert p2["gold_monthly_only"] is True
@@ -131,9 +131,9 @@ def test_tc_759_02_s3_blocked_in_late_bull_breakdown_and_s4_panic_capped():
 
 
 def test_tc_759_03_asymmetric_min_hold_blocks_entries_never_exits():
-    """TC-759-03: Asymmetric 10d hold blocks entries/adds inside window, but defensive exits fire immediately."""
-    # Holding 0 QLD (100% SGOV), day 3 since last entry -> trying to add up to 70% QLD pauses inside 10d lock
-    entry_ticket = TooBusyEngine.compute_rebalance_ticket(
+    """TC-759-03: Add-only hold blocks upward adds on existing holdings, never fresh 0%->long entries or defensive exits."""
+    # Fresh 0% -> 70% entry (0 shares held) executes immediately even with min_hold_days=5
+    fresh_ticket = TooBusyEngine.compute_rebalance_ticket(
         strategy_profile="PRISM_SHIELD_2X",
         market="US",
         cash_balance=0.0,
@@ -143,12 +143,32 @@ def test_tc_759_03_asymmetric_min_hold_blocks_entries_never_exits():
         custom_cash_etf_price=100.0,
         override_target_long_pct=70.0,
         days_since_last_entry=3,
+        min_hold_days=5,
         use_live=False,
     )
-    assert entry_ticket["min_hold_days"] == 10
-    assert entry_ticket["entry_hold_blocked"] is True
-    assert entry_ticket["rebalance_required"] is False
-    assert entry_ticket["order_steps"] == []
+    assert fresh_ticket["min_hold_days"] == 5
+    assert fresh_ticket["entry_hold_blocked"] is False
+    assert fresh_ticket["rebalance_required"] is True
+
+    # Holding 30% QLD, day 3 since last entry -> upward add to 70% QLD pauses inside 5d add-only lock
+    add_ticket = TooBusyEngine.compute_rebalance_ticket(
+        strategy_profile="PRISM_SHIELD_2X",
+        market="US",
+        cash_balance=0.0,
+        current_long_shares=30,
+        current_cash_etf_shares=70,
+        custom_long_price=100.0,
+        custom_cash_etf_price=100.0,
+        override_target_long_pct=70.0,
+        days_since_last_entry=3,
+        min_hold_days=5,
+        hysteresis_pct=30.0,
+        use_live=False,
+    )
+    assert add_ticket["min_hold_days"] == 5
+    assert add_ticket["entry_hold_blocked"] is True
+    assert add_ticket["rebalance_required"] is False
+    assert add_ticket["order_steps"] == []
 
     # Holding 70% QLD -> defensive exit to 0% or >=20% cut inside day 3 executes IMMEDIATELY
     exit_zero = TooBusyEngine.compute_rebalance_ticket(
@@ -300,8 +320,8 @@ def test_tc_759_08_backtest_honors_params_monthly_curve_and_4_profiles():
     comp = bt_off["strategy_profile_comparison"]
     assert len(comp) == 4
     by_id = {r["strategy_profile"]: r for r in comp}
-    assert by_id["PRISM_SHIELD_2X"]["min_hold_days"] == 10
-    assert by_id["PRISM_SHIELD_2X"]["hysteresis_pct"] == 30.0
+    assert by_id["PRISM_SHIELD_2X"]["min_hold_days"] == 0
+    assert by_id["PRISM_SHIELD_2X"]["hysteresis_pct"] == 30.0  # honors explicit hysteresis_pct=30.0 override over 40.0 default
     assert "MULTI_ASSET_1X_CONSERVATIVE" in by_id
     assert by_id["MULTI_ASSET_1X_CONSERVATIVE"]["leverage"] == 1.0
 

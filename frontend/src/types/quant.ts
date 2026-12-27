@@ -79,6 +79,9 @@ export interface TooBusyVolThrottleInfo {
 export interface TooBusyRiskHardeningInfo {
   is_triggered: boolean;
   buffer_250d_triggered: boolean;
+  buffer_50d_triggered?: boolean;
+  high_vol_near_50d_triggered?: boolean;
+  declining_50d_slope_triggered?: boolean;
   rvol_cap_triggered: boolean;
   vxn_stress_cap_triggered?: boolean;
   rvol_10_pct?: number | null;
@@ -87,6 +90,56 @@ export interface TooBusyRiskHardeningInfo {
   post_hardening_long_pct: number;
   note_en: string;
   note_zh: string;
+}
+
+export interface TooBusyMacroAdvisoryWarning {
+  code: string;
+  severity: 'HIGH' | 'MEDIUM' | string;
+  badge_en: string;
+  badge_zh: string;
+  note_en: string;
+  note_zh: string;
+}
+
+export interface TooBusyMacroAdvisoryInfo {
+  display_only: boolean;
+  has_warnings: boolean;
+  tnx_level?: number | null;
+  dxy_level?: number | null;
+  vix_term_ratio?: number | null;
+  macro_headwind_triggered: boolean;
+  snapback_exhaustion_triggered: boolean;
+  warnings: TooBusyMacroAdvisoryWarning[];
+  summary_en: string;
+  summary_zh: string;
+}
+
+export interface TooBusyVolScaleInfo {
+  enabled: boolean;
+  target_vol_pct?: number | null;
+  effective_vol_pct?: number | null;
+  scale_factor: number;
+  is_triggered: boolean;
+  pre_scale_long_pct: number;
+  post_scale_long_pct: number;
+  note_en: string;
+  note_zh: string;
+}
+
+export interface TooBusyDecisionWaterfallStep {
+  id: string;
+  stage_number: number;
+  title_en: string;
+  title_zh: string;
+  before_pct: number;
+  after_pct: number;
+  delta_pct: number;
+  active: boolean;
+  tone: 'POSITIVE' | 'WARNING' | 'BRAND' | 'NEUTRAL' | string;
+  badge_en: string;
+  badge_zh: string;
+  detail_en: string;
+  detail_zh: string;
 }
 
 export interface TooBusyCatalystEvent {
@@ -447,9 +500,12 @@ export interface TooBusyRegimeResponse {
   risk_hardening?: TooBusyRiskHardeningInfo;
   event_guardrail?: TooBusyEventGuardrailInfo;
   vol_throttle?: TooBusyVolThrottleInfo;
+  vol_scale?: TooBusyVolScaleInfo;
+  decision_waterfall?: TooBusyDecisionWaterfallStep[];
   profit_lock?: TooBusyProfitLockInfo;
   daily_risk_warning?: TooBusyDailyRiskWarning;
   mental_reset?: TooBusyMentalResetGuard;
+  macro_advisory?: TooBusyMacroAdvisoryInfo;
   vehicles: {
     long_etf: string;
     secondary_etf?: string;
@@ -472,7 +528,7 @@ export interface TooBusyRegimeResponse {
     high_250d?: number;
     drawdown_250d_pct?: number;
     is_fast_death_cross?: boolean;
-    trend_cross_state?: 'GOLDEN_INTACT' | 'LATE_BULL_BREAKDOWN' | 'GOLDEN_SHAKEOUT' | 'EARLY_RECOVERY' | 'DEATH_CROSS' | string;
+    trend_cross_state?: 'GOLDEN_INTACT' | 'GOLDEN_CONVERGING' | 'LATE_BULL_BREAKDOWN' | 'GOLDEN_SHAKEOUT' | 'EARLY_RECOVERY' | 'DEATH_CROSS' | string;
     trend_cross_label_en?: string;
     trend_cross_label_zh?: string;
     ext_50_pct: number;
@@ -488,6 +544,10 @@ export interface TooBusyRegimeResponse {
     rvol_10_pct?: number;
     vxn_level?: number | null;
     vix_level?: number | null;
+    tnx_level?: number | null;
+    dxy_level?: number | null;
+    vix_term_ratio?: number | null;
+    prev_above_50?: boolean;
     is_above_250d: boolean;
     is_above_50d: boolean;
     is_above_20d: boolean;
@@ -585,6 +645,8 @@ export interface TooBusyRebalanceResponse {
   risk_hardening?: TooBusyRiskHardeningInfo;
   event_guardrail?: TooBusyEventGuardrailInfo;
   vol_throttle?: TooBusyVolThrottleInfo;
+  vol_scale?: TooBusyVolScaleInfo;
+  decision_waterfall?: TooBusyDecisionWaterfallStep[];
   profit_lock?: TooBusyProfitLockInfo;
   daily_risk_warning?: TooBusyDailyRiskWarning;
   mental_reset?: TooBusyMentalResetGuard;

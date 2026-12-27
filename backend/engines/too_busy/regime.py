@@ -36,6 +36,15 @@ def classify_trend_cross(features: Dict[str, Any]) -> Dict[str, Any]:
 
     if sma_50 > sma_250:
         if curr > sma_250:
+            ma_spread_pct = ((sma_50 / sma_250) - 1.0) * 100.0 if sma_250 > 0 else 0.0
+            if ma_spread_pct < 1.5 and sma_50_slope < -0.5:
+                return {
+                    "state": "GOLDEN_CONVERGING",
+                    "is_golden_cross": True,
+                    "is_fast_death_cross": is_fast_death_cross,
+                    "label_en": "Golden Cross Converging (50D Falling Toward 250D — Looming Death Cross)",
+                    "label_zh": "金叉收口警戒 (50日均线陡峭下压逼近250日年线 · 警惕死叉)",
+                }
             return {
                 "state": "GOLDEN_INTACT",
                 "is_golden_cross": True,
@@ -185,10 +194,12 @@ def _score_sub_strategies(
         elif ext_50 > 7.0 and rsi_10 > 76.0 and d_roc_5 < 0.0:
             s5_cap_pct = 60.0
 
+    raw_s1_s4_pct = round(float(raw_long_pct), 1)
     if s5_cap_pct is not None and raw_long_pct > s5_cap_pct:
         target_long_pct, s5_state, s5_effect = s5_cap_pct, "ACTIVE_TRIM", f"Trimmed to {int(s5_cap_pct)}%"
     else:
         target_long_pct, s5_state, s5_effect = raw_long_pct, "STANDBY", "No Trim (Trend Healthy)"
+    post_s5_long_pct = round(float(target_long_pct), 1)
 
     # S6/S7: Tactical bear shorts (only active in TOO_BUSY_DUAL during a confirmed Death Cross: sma_50 <= sma_250).
     # Over 40 years of ^NDX history, shorting below 250D while 50D > 250D (Golden Cross shakeout) has negative expectancy (46.4% win rate).
@@ -229,6 +240,9 @@ def _score_sub_strategies(
     rv10_explicit: Optional[float] = float(features["rvol_10_pct"]) if has_rvol_explicit else None
     rvol_cap_pct: Optional[float] = None
     buffer_250d_triggered = False
+    buffer_50d_triggered = False
+    high_vol_near_50d_triggered = False
+    declining_50d_slope_triggered = False
     rvol_cap_triggered = False
     vxn_stress_cap_triggered = False
 
@@ -254,18 +268,53 @@ def _score_sub_strategies(
         if is_extreme_iv_stress and target_long_pct > _facade().TooBusyEngine.BELOW_50D_EXTREME_VOL_CAP_PCT:
             target_long_pct = _facade().TooBusyEngine.BELOW_50D_EXTREME_VOL_CAP_PCT
             vxn_stress_cap_triggered = True
+    elif mode != "CORE_1X" and c > sma_50 and not is_panic_flush:
+        eng_cls = _facade().TooBusyEngine
+        prev_above_50 = bool(features.get("prev_above_50", True))
+        # E1 (H1b): 50D reclaim Day-1 confirmation buffer (< +0.75% -> cap raw at 60%)
+        if (not prev_above_50) and ext_50 < eng_cls.RECLAIM_50D_BUFFER_PCT and pre_hardening_long_pct > eng_cls.RECLAIM_50D_CAP_PCT:
+            buffer_50d_triggered = True
+            target_long_pct = min(target_long_pct, eng_cls.RECLAIM_50D_CAP_PCT)
+        # E2 (H2b): Smooth high-vol near-50D transition band (RVol_10 >= 30% & Ext_50 < +1.5% -> cap raw at 60%)
+        if (
+            rv10_explicit is not None
+            and rv10_explicit >= eng_cls.BELOW_50D_RVOL_TRIGGER_PCT
+            and ext_50 < eng_cls.NEAR_50D_HIGH_VOL_EXT_PCT
+            and pre_hardening_long_pct > eng_cls.NEAR_50D_HIGH_VOL_CAP_PCT
+        ):
+            high_vol_near_50d_triggered = True
+            target_long_pct = min(target_long_pct, eng_cls.NEAR_50D_HIGH_VOL_CAP_PCT)
+        # E3: Declining-50D slope gate (5d slope < -0.5% & Ext_50 < +2.5% -> defer S2 turbo, cap raw at 70%)
+        if (
+            sma_50_slope < eng_cls.DECLINING_50D_SLOPE_THRESHOLD_PCT
+            and ext_50 < eng_cls.DECLINING_50D_MAX_EXT_PCT
+            and pre_hardening_long_pct > eng_cls.DECLINING_50D_SLOPE_CAP_PCT
+        ):
+            declining_50d_slope_triggered = True
+            target_long_pct = min(target_long_pct, eng_cls.DECLINING_50D_SLOPE_CAP_PCT)
 
-    if buffer_250d_triggered or rvol_cap_triggered or vxn_stress_cap_triggered:
+    any_hardening = bool(
+        buffer_250d_triggered
+        or buffer_50d_triggered
+        or high_vol_near_50d_triggered
+        or declining_50d_slope_triggered
+        or rvol_cap_triggered
+        or vxn_stress_cap_triggered
+    )
+    if any_hardening:
         target_cash_pct = max(0.0, round(100.0 - target_long_pct - target_short_pct, 1))
     post_hardening_long_pct = float(target_long_pct)
 
-    # Continuous Inverse-Vol Sizing (Vol18 target for active strategy profiles; exempts CORE_1X & panic flush)
+    # Continuous Inverse-Vol Sizing (Vol20 target for active strategy profiles; exempts CORE_1X & panic flush)
+    vol_scale_pre_long_pct = float(target_long_pct)
+    vol_scale_eff_vol: Optional[float] = None
     vol_scale_factor = 1.0
     vol_scale_triggered = False
     if vol_scale_target is not None and float(vol_scale_target) > 0 and mode != "CORE_1X" and not is_panic_flush:
         rv_eff = rv10_explicit if rv10_explicit is not None else 15.0
         vxn_eff = float(vxn_level) if vxn_level is not None else rv_eff
         eff_vol = max(vxn_eff, float(rv_eff), 12.0)
+        vol_scale_eff_vol = round(eff_vol, 2)
         vol_scale_factor = min(1.0, float(vol_scale_target) / eff_vol)
         if vol_scale_factor < 1.0 and target_long_pct > 0.0:
             scaled_long = round((target_long_pct * vol_scale_factor) / 10.0) * 10.0
@@ -273,6 +322,7 @@ def _score_sub_strategies(
                 target_long_pct = max(0.0, scaled_long)
                 target_cash_pct = max(0.0, round(100.0 - target_long_pct - target_short_pct, 1))
                 vol_scale_triggered = True
+    vol_scale_post_long_pct = float(target_long_pct)
 
     # Opt-in ^VXN / ^VIX Volatility-Regime Sizing Throttle (strictly OFF by default; leveraged tracks only)
     vol_mode = _facade().TooBusyEngine._normalize_vol_throttle_mode(vol_throttle_mode)
@@ -342,12 +392,17 @@ def _score_sub_strategies(
         "target_long_pct": target_long_pct,
         "target_short_pct": target_short_pct,
         "target_cash_pct": target_cash_pct,
-        "risk_hardening_triggered": bool(buffer_250d_triggered or rvol_cap_triggered or vxn_stress_cap_triggered),
+        "risk_hardening_triggered": any_hardening,
         "buffer_250d_triggered": buffer_250d_triggered,
+        "buffer_50d_triggered": buffer_50d_triggered,
+        "high_vol_near_50d_triggered": high_vol_near_50d_triggered,
+        "declining_50d_slope_triggered": declining_50d_slope_triggered,
         "rvol_cap_triggered": rvol_cap_triggered,
         "vxn_stress_cap_triggered": vxn_stress_cap_triggered,
         "rvol_10_explicit": round(rv10_explicit, 2) if rv10_explicit is not None else None,
         "rvol_cap_pct": rvol_cap_pct,
+        "raw_s1_s4_pct": raw_s1_s4_pct,
+        "post_s5_long_pct": post_s5_long_pct,
         "pre_hardening_long_pct": pre_hardening_long_pct,
         "post_hardening_long_pct": post_hardening_long_pct,
         "vol_throttle_mode": vol_mode,
@@ -357,6 +412,9 @@ def _score_sub_strategies(
         "vol_throttle_triggered": vol_throttle_triggered,
         "pre_throttle_long_pct": pre_throttle_long_pct,
         "vol_scale_target": float(vol_scale_target) if vol_scale_target is not None else None,
+        "vol_scale_eff_vol": vol_scale_eff_vol,
+        "vol_scale_pre_long_pct": vol_scale_pre_long_pct,
+        "vol_scale_post_long_pct": vol_scale_post_long_pct,
         "vol_scale_factor": round(vol_scale_factor, 4),
         "vol_scale_triggered": vol_scale_triggered,
         "event_guardrail_enabled": bool(event_guardrail_enabled),
@@ -370,6 +428,376 @@ def _score_sub_strategies(
         "advisory_events": advisory_events,
         "catalyst_categories": catalyst_categories,
     }
+
+def _build_decision_waterfall(
+    features: Dict[str, Any],
+    scores: Dict[str, Any],
+    vehicles: Dict[str, Any],
+    mode: str,
+    is_multi_asset: bool,
+    multi_asset_info: Optional[Dict[str, Any]],
+    vol_scale_info: Dict[str, Any],
+    risk_hardening_info: Dict[str, Any],
+    vol_throttle_info: Dict[str, Any],
+    event_guardrail_info: Dict[str, Any],
+    profit_lock_info: Dict[str, Any],
+    target_gold_pct: float,
+    target_bond_pct: float,
+) -> List[Dict[str, Any]]:
+    """
+    Constructs a continuous stage-by-stage attribution waterfall connecting S1-S7 rules
+    through S5/Hardening, Vol20 scaling, and overlays to the exact final ETF verdict.
+    Invariant: step[k].before_pct == step[k-1].after_pct across every equity stage.
+    """
+    long_sym = str(vehicles.get("long_etf") or "QLD")
+    short_sym = str(vehicles.get("short_etf") or "SQQQ")
+    gold_sym = str(vehicles.get("gold_etf") or "GLD")
+    cash_sym = str(vehicles.get("cash_etf") or "SGOV")
+    final_long = round(float(scores["target_long_pct"]), 1)
+    final_short = round(float(scores["target_short_pct"]), 1)
+    final_cash = round(float(scores["target_cash_pct"]), 1)
+
+    if is_multi_asset:
+        ma = multi_asset_info or {}
+        eq_brake = bool(ma.get("eq_backwardation_brake"))
+        vr = ma.get("vix_term_ratio")
+        sec_sym = str(vehicles.get("secondary_etf") or "SPY")
+        bond_sym = str(vehicles.get("bond_etf") or "TLT")
+        allocs = [r for r in (ma.get("allocations") or []) if float(r.get("weight_pct") or 0.0) > 0.0]
+        elig_lbl = ", ".join(f"{r['native_symbol']} {r['weight_pct']:.0f}%" for r in allocs) or f"100% {cash_sym}"
+        return [
+            {
+                "id": "multi_asset_momentum",
+                "stage_number": 1,
+                "title_en": "Dual Momentum Ranking (QQQ / SPY / GLD / TLT)",
+                "title_zh": "跨资产双动量筛选 (QQQ / SPY / GLD / TLT)",
+                "before_pct": 0.0,
+                "after_pct": final_long,
+                "delta_pct": final_long,
+                "active": final_long > 0.0,
+                "tone": "POSITIVE" if final_long > 0.0 else "NEUTRAL",
+                "badge_en": f"Equity {final_long:.0f}%" if final_long > 0.0 else "Equity 0% (Defensive)",
+                "badge_zh": f"股指 {final_long:.0f}%" if final_long > 0.0 else "股指 0% (避险防守)",
+                "detail_en": f"Top 1M/3M/6M excess-return sleeves passing 200D/100D trend filters: {elig_lbl}.",
+                "detail_zh": f"通过 1M/3M/6M 超额动量及 200D/100D 均线门禁的配置：{elig_lbl}。",
+            },
+            {
+                "id": "multi_asset_vol_brake",
+                "stage_number": 2,
+                "title_en": "Portfolio Vol16 & VIX Term Brake",
+                "title_zh": "组合 Vol16 降波与 VIX 倒挂刹车",
+                "before_pct": final_long,
+                "after_pct": final_long,
+                "delta_pct": 0.0,
+                "active": eq_brake or final_long > 0.0,
+                "tone": "WARNING" if eq_brake else "NEUTRAL",
+                "badge_en": f"VIX/VIX3M {vr:.2f} BRAKE" if eq_brake and vr is not None else "Vol16 Sized",
+                "badge_zh": f"VIX倒挂 {vr:.2f} 刹车" if eq_brake and vr is not None else "Vol16 波动校准",
+                "detail_en": (
+                    "VIX/VIX3M >= 1.02 backwardation forced equity sleeves to 0%; rotating into Gold/Bonds/T-Bills."
+                    if eq_brake
+                    else "Inverse 20D-volatility weights capped at 16% portfolio target vol."
+                ),
+                "detail_zh": (
+                    "VIX/VIX3M >= 1.02 倒挂已强制清零股指，切换黄金/长债/短债防守。"
+                    if eq_brake
+                    else "按 20日波动率倒数与 16% 组合目标波动率完成风控配比。"
+                ),
+            },
+            {
+                "id": "reserve_waterfall",
+                "stage_number": 3,
+                "title_en": "Final Multi-Asset Verdict (100%)",
+                "title_zh": "最终跨资产执行方案 (100%)",
+                "before_pct": final_long,
+                "after_pct": final_long,
+                "delta_pct": 0.0,
+                "active": True,
+                "tone": "POSITIVE" if final_long > 0.0 else "BRAND",
+                "badge_en": f"{final_long:.0f}% Eq + {target_gold_pct:.0f}% Gold + {target_bond_pct:.0f}% Bond + {final_cash:.0f}% Cash",
+                "badge_zh": f"{final_long:.0f}%股 + {target_gold_pct:.0f}%金 + {target_bond_pct:.0f}%债 + {final_cash:.0f}%现",
+                "detail_en": f"Final split across {long_sym}/{sec_sym}, {gold_sym}, {bond_sym}, and {cash_sym} totals 100.0%.",
+                "detail_zh": f"最终配置分布于 {long_sym}/{sec_sym}、{gold_sym}、{bond_sym} 与 {cash_sym}，总计 100.0%。",
+            },
+        ]
+
+    raw_s1_s4 = round(float(scores.get("raw_s1_s4_pct", scores["pre_hardening_long_pct"])), 1)
+    post_hard = round(float(scores["post_hardening_long_pct"]), 1)
+    post_vs = round(float(vol_scale_info["post_scale_long_pct"]), 1)
+
+    stack_parts_en: List[str] = []
+    stack_parts_zh: List[str] = []
+    for sid in ("s1", "s2", "s3", "s4"):
+        w_val = float(scores.get(f"{sid}_weight") or 0.0)
+        if w_val > 0.0:
+            stack_parts_en.append(f"{sid.upper()} (+{int(w_val)}%)")
+            stack_parts_zh.append(f"{sid.upper()} (+{int(w_val)}%)")
+    stack_lbl = " + ".join(stack_parts_en) if stack_parts_en else "All S1–S4 Standby (0%)"
+    stack_lbl_zh = " + ".join(stack_parts_zh) if stack_parts_zh else "S1–S4 全部待命 (0%)"
+
+    s5_active = scores.get("s5_state") == "ACTIVE_TRIM"
+    rh_active = bool(risk_hardening_info.get("is_triggered"))
+    stage2_active = bool(s5_active or rh_active)
+    stage2_parts_en: List[str] = []
+    stage2_parts_zh: List[str] = []
+    if s5_active:
+        stage2_parts_en.append(f"S5 Trim ({scores.get('s5_effect')})")
+        stage2_parts_zh.append(f"S5 超涨减仓 ({scores.get('s5_effect')})")
+    if rh_active:
+        stage2_parts_en.append(str(risk_hardening_info.get("note_en") or "Structural Hardening"))
+        stage2_parts_zh.append(str(risk_hardening_info.get("note_zh") or "均线/高波结构限仓"))
+
+    vs_active = bool(vol_scale_info.get("is_triggered"))
+    vs_tgt = vol_scale_info.get("target_vol_pct")
+    vs_eff = vol_scale_info.get("effective_vol_pct")
+    vs_fac = float(vol_scale_info.get("scale_factor") or 1.0)
+    if vs_active and vs_tgt is not None and vs_eff is not None:
+        vs_badge_en = f"Vol{int(vs_tgt)} ×{vs_fac:.2f} ({int(post_hard)}% → {int(post_vs)}%)"
+        vs_badge_zh = f"Vol{int(vs_tgt)} ×{vs_fac:.2f} ({int(post_hard)}% → {int(post_vs)}%)"
+    elif vs_tgt is not None:
+        vs_badge_en = f"Vol{int(vs_tgt)} Pass (×1.00)"
+        vs_badge_zh = f"Vol{int(vs_tgt)} 通过 (×1.00)"
+    else:
+        vs_badge_en = "1x Core (Unscaled)"
+        vs_badge_zh = "1x 核心 (无缩放)"
+
+    ev_active = bool(event_guardrail_info.get("is_triggered"))
+    vt_active = bool(vol_throttle_info.get("is_triggered"))
+    pl_active = bool(profit_lock_info.get("is_triggered"))
+    guard_active = bool(ev_active or vt_active or pl_active)
+    guard_tags_en: List[str] = []
+    guard_tags_zh: List[str] = []
+    if vt_active:
+        guard_tags_en.append(f"Vol Throttle ({vol_throttle_info.get('mode')})")
+        guard_tags_zh.append(f"高波限仓 ({vol_throttle_info.get('mode')})")
+    if ev_active:
+        guard_tags_en.append(str(event_guardrail_info.get("status") or "Event Cap"))
+        guard_tags_zh.append("高危事件限仓")
+    if pl_active:
+        guard_tags_en.append(f"Profit-Lock ({profit_lock_info.get('stage')})")
+        guard_tags_zh.append(f"分段锁利 ({profit_lock_info.get('stage')})")
+
+    steps: List[Dict[str, Any]] = [
+        {
+            "id": "s1_s4_stack",
+            "stage_number": 1,
+            "title_en": "S1–S4 Raw Long Stack",
+            "title_zh": "S1–S4 多头规则汇总",
+            "before_pct": 0.0,
+            "after_pct": raw_s1_s4,
+            "delta_pct": raw_s1_s4,
+            "active": raw_s1_s4 > 0.0,
+            "tone": "POSITIVE" if raw_s1_s4 > 0.0 else "NEUTRAL",
+            "badge_en": stack_lbl,
+            "badge_zh": stack_lbl_zh,
+            "detail_en": f"Additive S1–S4 long score before risk overlays = {raw_s1_s4:.0f}% {long_sym}.",
+            "detail_zh": f"叠加 S1–S4 原始多头信号（未扣风控前）= {raw_s1_s4:.0f}% {long_sym}。",
+        },
+        {
+            "id": "s5_and_hardening",
+            "stage_number": 2,
+            "title_en": "S5 Trim & 50D/250D Hardening",
+            "title_zh": "S5 超涨与均线/波动加固",
+            "before_pct": raw_s1_s4,
+            "after_pct": post_hard,
+            "delta_pct": round(post_hard - raw_s1_s4, 1),
+            "active": stage2_active,
+            "tone": "WARNING" if stage2_active else "NEUTRAL",
+            "badge_en": (
+                f"Capped {int(raw_s1_s4)}% → {int(post_hard)}%"
+                if post_hard < raw_s1_s4
+                else ("Active (No Cut)" if stage2_active else "Clear (Pass-Through)")
+            ),
+            "badge_zh": (
+                f"限仓 {int(raw_s1_s4)}% → {int(post_hard)}%"
+                if post_hard < raw_s1_s4
+                else ("已检查" if stage2_active else "通过 (无衰减)")
+            ),
+            "detail_en": " ".join(stage2_parts_en) if stage2_parts_en else "No S5 velocity overheat or 50D/250D structural cap triggered.",
+            "detail_zh": " ".join(stage2_parts_zh) if stage2_parts_zh else "未触发 S5 超涨减速或 50D/250D 均线波动率限仓。",
+        },
+        {
+            "id": "vol_scale",
+            "stage_number": 3,
+            "title_en": f"Continuous Vol{int(vs_tgt or 20)} Sizing",
+            "title_zh": f"Vol{int(vs_tgt or 20)} 连续波动率缩放",
+            "before_pct": post_hard,
+            "after_pct": post_vs,
+            "delta_pct": round(post_vs - post_hard, 1),
+            "active": vs_active,
+            "tone": "BRAND" if vs_active else "NEUTRAL",
+            "badge_en": vs_badge_en,
+            "badge_zh": vs_badge_zh,
+            "detail_en": str(vol_scale_info["note_en"]),
+            "detail_zh": str(vol_scale_info["note_zh"]),
+        },
+        {
+            "id": "guards_overlay",
+            "stage_number": 4,
+            "title_en": "Event / Vol Throttle / Profit-Lock",
+            "title_zh": "事件护盾 / 高波限仓 / 锁利",
+            "before_pct": post_vs,
+            "after_pct": final_long,
+            "delta_pct": round(final_long - post_vs, 1),
+            "active": guard_active,
+            "tone": "BRAND" if guard_active else "NEUTRAL",
+            "badge_en": (" + ".join(guard_tags_en) + f" → {int(final_long)}%") if guard_active else "Clear (Pass-Through)",
+            "badge_zh": (" + ".join(guard_tags_zh) + f" → {int(final_long)}%") if guard_active else "护盾放行 (无额外限仓)",
+            "detail_en": (
+                f"Overlays adjusted {long_sym} from {int(post_vs)}% to {int(final_long)}%."
+                if guard_active
+                else "Event Guard, Vol Throttle, and Profit-Lock left allocation unchanged."
+            ),
+            "detail_zh": (
+                f"事件/波动率/止盈叠加机制将 {long_sym} 由 {int(post_vs)}% 调整至 {int(final_long)}%。"
+                if guard_active
+                else "事件护盾、高波限仓与分段锁利均未改动目标仓位。"
+            ),
+        },
+    ]
+
+    if mode == "TOO_BUSY_DUAL" and (final_short > 0.0 or scores.get("s6_weight", 0.0) > 0.0 or scores.get("s7_weight", 0.0) > 0.0):
+        steps.append({
+            "id": "short_sleeve",
+            "stage_number": len(steps) + 1,
+            "title_en": "S6–S7 Tactical Bear Shorts",
+            "title_zh": "S6–S7 熊市战术做空",
+            "before_pct": final_long,
+            "after_pct": final_long,
+            "delta_pct": 0.0,
+            "active": final_short > 0.0,
+            "tone": "BRAND" if final_short > 0.0 else "NEUTRAL",
+            "badge_en": f"+{int(final_short)}% {short_sym}" if final_short > 0.0 else f"0% {short_sym}",
+            "badge_zh": f"+{int(final_short)}% {short_sym}" if final_short > 0.0 else f"0% {short_sym}",
+            "detail_en": f"Confirmed Death Cross with 0% Long unlocks {int(final_short)}% {short_sym}.",
+            "detail_zh": f"确认宏观死叉且多头清零后激活 {int(final_short)}% {short_sym}。",
+        })
+
+    verdict_parts = []
+    if final_long > 0.0:
+        verdict_parts.append(f"{int(final_long)}% {long_sym}")
+    if final_short > 0.0:
+        verdict_parts.append(f"{int(final_short)}% {short_sym}")
+    if target_gold_pct > 0.0:
+        verdict_parts.append(f"{int(target_gold_pct)}% {gold_sym}")
+    if final_cash > 0.0 or not verdict_parts:
+        verdict_parts.append(f"{int(final_cash)}% {cash_sym}")
+    verdict_str = " + ".join(verdict_parts)
+
+    steps.append({
+        "id": "reserve_waterfall",
+        "stage_number": len(steps) + 1,
+        "title_en": "Final Action Verdict (100%)",
+        "title_zh": "今日最终执行方案 (100%)",
+        "before_pct": final_long,
+        "after_pct": final_long,
+        "delta_pct": 0.0,
+        "active": True,
+        "tone": "POSITIVE" if final_long > 0.0 else ("BRAND" if final_short > 0.0 else "NEUTRAL"),
+        "badge_en": verdict_str,
+        "badge_zh": verdict_str,
+        "detail_en": (
+            f"Unencumbered reserve ({int(100.0 - final_long - final_short)}%) parks into "
+            f"{f'{int(target_gold_pct)}% {gold_sym} + ' if target_gold_pct > 0 else ''}{int(final_cash)}% {cash_sym}."
+        ),
+        "detail_zh": (
+            f"剩余防御资金 ({int(100.0 - final_long - final_short)}%) 自动泊入 "
+            f"{f'{int(target_gold_pct)}% {gold_sym} + ' if target_gold_pct > 0 else ''}{int(final_cash)}% {cash_sym}。"
+        ),
+    })
+    return steps
+
+
+def _build_eod_advisory_context(
+    features: Dict[str, Any],
+    tnx_level: Optional[float] = None,
+    dxy_level: Optional[float] = None,
+    vix_term_ratio: Optional[float] = None,
+) -> Dict[str, Any]:
+    """
+    Display-only EOD cross-asset macro stress & 5D vertical snapback exhaustion context.
+    Never mutates target_long_pct or automated rebalance execution.
+    """
+    tnx_v = round(float(tnx_level), 2) if tnx_level is not None else None
+    dxy_v = round(float(dxy_level), 2) if dxy_level is not None else None
+    vr_v = round(float(vix_term_ratio), 3) if vix_term_ratio is not None else None
+    roc_5 = float(features.get("roc_5_pct") or 0.0)
+    rsi_5 = float(features.get("rsi_5") or 50.0)
+
+    warnings: List[Dict[str, str]] = []
+    macro_headwind = False
+    snapback_exhaustion = False
+
+    if tnx_v is not None and tnx_v >= 4.75:
+        macro_headwind = True
+        is_sev = tnx_v >= 5.0
+        warnings.append({
+            "code": "TNX_YIELD_STRESS",
+            "severity": "HIGH" if is_sev else "MEDIUM",
+            "badge_en": f"10Y YIELD {tnx_v:.2f}%",
+            "badge_zh": f"10Y 美债 {tnx_v:.2f}%",
+            "note_en": (
+                f"10Y Treasury yield ({tnx_v:.2f}%) breached the {'5.00% severe' if is_sev else '4.75% elevated'} valuation-headwind zone."
+            ),
+            "note_zh": (
+                f"10年期美债收益率 ({tnx_v:.2f}%) 触及 {'5.00% 高压' if is_sev else '4.75% 偏高'} 估值压制区。"
+            ),
+        })
+    if dxy_v is not None and dxy_v >= 105.0:
+        macro_headwind = True
+        warnings.append({
+            "code": "DXY_STRESS",
+            "severity": "MEDIUM",
+            "badge_en": f"DXY {dxy_v:.1f}",
+            "badge_zh": f"美元指数 {dxy_v:.1f}",
+            "note_en": f"US Dollar Index ({dxy_v:.2f} >= 105.0) signals tighter global USD liquidity.",
+            "note_zh": f"美元指数 ({dxy_v:.2f} >= 105.0) 处于强势紧缩区间，压制风险资产。",
+        })
+    if vr_v is not None and vr_v >= 1.0:
+        macro_headwind = True
+        warnings.append({
+            "code": "VIX_BACKWARDATION",
+            "severity": "HIGH" if vr_v >= 1.05 else "MEDIUM",
+            "badge_en": f"VIX/VIX3M {vr_v:.2f}",
+            "badge_zh": f"VIX 倒挂 {vr_v:.2f}",
+            "note_en": f"VIX term structure inverted ({vr_v:.2f} >= 1.00): near-term fear exceeds 3M implied vol.",
+            "note_zh": f"VIX 期限结构倒挂 ({vr_v:.2f} >= 1.00)：短期避险需求高于3个月预期波动。",
+        })
+    if roc_5 >= 6.0 and rsi_5 >= 75.0:
+        snapback_exhaustion = True
+        warnings.append({
+            "code": "SNAPBACK_EXHAUSTION",
+            "severity": "MEDIUM",
+            "badge_en": f"5D SNAPBACK ({roc_5:+.1f}% · RSI5 {rsi_5:.0f})",
+            "badge_zh": f"5日急弹警戒 ({roc_5:+.1f}% · RSI5 {rsi_5:.0f})",
+            "note_en": (
+                f"Extended 5D snapback (^NDX {roc_5:+.2f}%, RSI_5 {rsi_5:.1f}) — vulnerable to overnight mean-reversion shocks (display only)."
+            ),
+            "note_zh": (
+                f"5日短线急涨 ({roc_5:+.2f}%，RSI_5 {rsi_5:.1f}) — 易受盘后利空触发回吐（仅提示，不自动改仓）。"
+            ),
+        })
+
+    if warnings:
+        summary_en = "Display-only caution (does not auto-resize): " + " · ".join(w["note_en"] for w in warnings)
+        summary_zh = "仅风险提示（不自动改仓）：" + " · ".join(w["note_zh"] for w in warnings)
+    else:
+        summary_en = "No cross-asset macro headwind or 5D snapback exhaustion flags active."
+        summary_zh = "跨资产宏观压力与 5日急弹警示均未触发。"
+
+    return {
+        "display_only": True,
+        "has_warnings": bool(warnings),
+        "tnx_level": tnx_v,
+        "dxy_level": dxy_v,
+        "vix_term_ratio": vr_v,
+        "macro_headwind_triggered": macro_headwind,
+        "snapback_exhaustion_triggered": snapback_exhaustion,
+        "warnings": warnings,
+        "summary_en": summary_en,
+        "summary_zh": summary_zh,
+    }
+
 
 def _classify_market_regime(features: Dict[str, Any], scores: Dict[str, Any]) -> Tuple[str, str, str]:
     """Returns (regime_code, regime_label_en, regime_label_zh) from trend averages & S4/S5 states."""
@@ -579,16 +1007,29 @@ def evaluate_from_features(
     }
 
     h_buf = bool(scores["buffer_250d_triggered"])
+    h_buf50 = bool(scores.get("buffer_50d_triggered"))
+    h_hv50 = bool(scores.get("high_vol_near_50d_triggered"))
+    h_slope50 = bool(scores.get("declining_50d_slope_triggered"))
     h_rvol = bool(scores["rvol_cap_triggered"])
     h_vxn_stress = bool(scores.get("vxn_stress_cap_triggered"))
     h_trig = bool(scores["risk_hardening_triggered"])
     h_pre = scores["pre_hardening_long_pct"]
     h_post = scores["post_hardening_long_pct"]
     h_rv10 = scores["rvol_10_explicit"]
+    h_slope_val = float(features.get("sma_50_slope_5d_pct") or 0.0)
     h_reasons_en, h_reasons_zh = [], []
     if h_buf:
         h_reasons_en.append(f"250D reclaim unconfirmed (< +{cls.RECLAIM_250D_BUFFER_PCT:.2f}% / 1d probe)")
         h_reasons_zh.append(f"250日线首日微幅突破尚待确认 (< +{cls.RECLAIM_250D_BUFFER_PCT:.2f}%)")
+    if h_buf50:
+        h_reasons_en.append(f"50D reclaim Day-1 probe (< +{cls.RECLAIM_50D_BUFFER_PCT:.2f}%, cap 60% raw)")
+        h_reasons_zh.append(f"50日线首日微幅突破尚待确认 (< +{cls.RECLAIM_50D_BUFFER_PCT:.2f}%，原始上限 60%)")
+    if h_hv50 and h_rv10 is not None:
+        h_reasons_en.append(f"High-vol near-50D band (RVol_10 {h_rv10:.1f}% >= 30% & Ext_50 < +1.5%, cap 60% raw)")
+        h_reasons_zh.append(f"50日线附近高波过渡带 (10日波动率 {h_rv10:.1f}% >= 30% 且偏离 < +1.5%，原始上限 60%)")
+    if h_slope50:
+        h_reasons_en.append(f"50D SMA still declining ({h_slope_val:+.2f}%/5d < -0.5%, S2 turbo deferred -> cap 70% raw)")
+        h_reasons_zh.append(f"50日均线仍陡峭下行 ({h_slope_val:+.2f}%/5日 < -0.5%，暂缓 S2 加速 -> 原始上限 70%)")
     if h_rvol and h_rv10 is not None:
         h_reasons_en.append(f"Below-50D RVol_10 {h_rv10:.1f}% >= 30% (inverse-vol cap {int(scores['rvol_cap_pct'] or 30)}%)")
         h_reasons_zh.append(f"50日均线下 10日波动率达 {h_rv10:.1f}% >= 30% (反比限仓 {int(scores['rvol_cap_pct'] or 30)}%)")
@@ -610,6 +1051,9 @@ def evaluate_from_features(
     risk_hardening_info = {
         "is_triggered": h_trig,
         "buffer_250d_triggered": h_buf,
+        "buffer_50d_triggered": h_buf50,
+        "high_vol_near_50d_triggered": h_hv50,
+        "declining_50d_slope_triggered": h_slope50,
         "rvol_cap_triggered": h_rvol,
         "vxn_stress_cap_triggered": h_vxn_stress,
         "rvol_10_pct": h_rv10,
@@ -737,6 +1181,69 @@ def evaluate_from_features(
         long_etf=vehicles["long_etf"],
     )
     mental_reset_info = cls._compute_mental_reset_guard(features)
+    macro_advisory_info = _build_eod_advisory_context(
+        features,
+        tnx_level=features.get("tnx_level"),
+        dxy_level=features.get("dxy_level"),
+        vix_term_ratio=features.get("vix_term_ratio"),
+    )
+
+    vs_target = float(eff_vol_scale) if (eff_vol_scale is not None and mode != "CORE_1X") else None
+    vs_eff_vol = scores.get("vol_scale_eff_vol")
+    vs_factor = float(scores.get("vol_scale_factor", 1.0))
+    vs_pre = float(scores.get("vol_scale_pre_long_pct", scores["post_hardening_long_pct"]))
+    vs_post = float(scores.get("vol_scale_post_long_pct", scores["pre_throttle_long_pct"]))
+    vs_trig = bool(scores.get("vol_scale_triggered", False))
+    if vs_target is None:
+        vs_note_en = "Continuous Vol scaling disabled for 1x Spot Core."
+        vs_note_zh = "1倍现货核心不启用波动率连续缩仓。"
+    elif vs_trig and vs_eff_vol is not None:
+        vs_note_en = (
+            f"Vol{int(vs_target)} scaling active ({vs_target:.0f}% / {vs_eff_vol:.1f}% effective vol = {vs_factor:.2f}x): "
+            f"scaled {vehicles['long_etf']} from {int(vs_pre)}% to {int(vs_post)}%."
+        )
+        vs_note_zh = (
+            f"Vol{int(vs_target)} 连续降波缩仓生效（{vs_target:.0f}% / {vs_eff_vol:.1f}% 实际波动 = {vs_factor:.2f}x）："
+            f"{vehicles['long_etf']} 由 {int(vs_pre)}% 平滑缩放至 {int(vs_post)}%。"
+        )
+    else:
+        vs_note_en = (
+            f"Vol{int(vs_target)} scaling clear (effective vol {vs_eff_vol:.1f}% <= {vs_target:.0f}% target or 0% base; 1.00x)."
+            if vs_eff_vol is not None
+            else f"Vol{int(vs_target)} target active (1.00x pass-through)."
+        )
+        vs_note_zh = (
+            f"Vol{int(vs_target)} 波动率温和（当前 {vs_eff_vol:.1f}% <= 目标 {vs_target:.0f}% 或零仓位，1.00x 无需缩仓）。"
+            if vs_eff_vol is not None
+            else f"Vol{int(vs_target)} 目标就绪（1.00x 保持原仓位）。"
+        )
+    vol_scale_info = {
+        "enabled": bool(vs_target is not None),
+        "target_vol_pct": vs_target,
+        "effective_vol_pct": round(float(vs_eff_vol), 2) if vs_eff_vol is not None else None,
+        "scale_factor": round(vs_factor, 4),
+        "is_triggered": vs_trig,
+        "pre_scale_long_pct": vs_pre,
+        "post_scale_long_pct": vs_post,
+        "note_en": vs_note_en,
+        "note_zh": vs_note_zh,
+    }
+
+    decision_waterfall = _build_decision_waterfall(
+        features=features,
+        scores=scores,
+        vehicles=vehicles,
+        mode=mode,
+        is_multi_asset=is_multi_asset,
+        multi_asset_info=multi_asset_info,
+        vol_scale_info=vol_scale_info,
+        risk_hardening_info=risk_hardening_info,
+        vol_throttle_info=vol_throttle_info,
+        event_guardrail_info=event_guardrail_info,
+        profit_lock_info=profit_lock_info,
+        target_gold_pct=target_gold_pct,
+        target_bond_pct=target_bond_pct,
+    )
 
     return {
         "strategy_profile": profile_cfg["id"] if profile_cfg is not None else None,
@@ -761,9 +1268,12 @@ def evaluate_from_features(
         "risk_hardening": risk_hardening_info,
         "event_guardrail": event_guardrail_info,
         "vol_throttle": vol_throttle_info,
+        "vol_scale": vol_scale_info,
+        "decision_waterfall": decision_waterfall,
         "profit_lock": profit_lock_info,
         "daily_risk_warning": daily_risk_warning_info,
         "mental_reset": mental_reset_info,
+        "macro_advisory": macro_advisory_info,
         "vehicles": vehicles,
         "features": features,
         "sub_strategies": build_sub_strategy_cards(features, scores, vehicles, mode),
@@ -1199,11 +1709,17 @@ def evaluate_live_regime(
     features = cls.compute_index_features(closes, live_price=(live_ndx if (use_live and is_live_source) else None))
 
     if use_live:
-        with ThreadPoolExecutor(max_workers=2) as pool:
+        with ThreadPoolExecutor(max_workers=5) as pool:
             fut_vxn = pool.submit(cls.fetch_live_price_with_provenance, "^VXN", True, force_refresh)
             fut_vix = pool.submit(cls.fetch_live_price_with_provenance, "^VIX", True, force_refresh)
+            fut_tnx = pool.submit(cls.fetch_live_price_with_provenance, "^TNX", True, force_refresh)
+            fut_dxy = pool.submit(cls.fetch_live_price_with_provenance, "DX-Y.NYB", True, force_refresh)
+            fut_v3m = pool.submit(cls.fetch_live_price_with_provenance, "^VIX3M", True, force_refresh)
             vxn_px, vxn_prov = fut_vxn.result()
             vix_px, vix_prov = fut_vix.result()
+            tnx_px, tnx_prov = fut_tnx.result()
+            dxy_px, dxy_prov = fut_dxy.result()
+            v3m_px, v3m_prov = fut_v3m.result()
         rvol_ref = float(features.get("rvol_10_pct") or 24.0)
         if vxn_prov == "FALLBACK_DEFAULT":
             vxn_px = round(max(28.0, rvol_ref), 2)
@@ -1211,6 +1727,14 @@ def evaluate_live_regime(
             vix_px = round(max(23.0, rvol_ref * 0.85), 2)
         features["vxn_level"] = vxn_px
         features["vix_level"] = vix_px
+        # Populate cross-asset advisory sensors strictly from live/cached feeds (never fake on outage)
+        features["tnx_level"] = round(float(tnx_px), 2) if tnx_prov != "FALLBACK_DEFAULT" else None
+        features["dxy_level"] = round(float(dxy_px), 2) if dxy_prov != "FALLBACK_DEFAULT" else None
+        features["vix_term_ratio"] = (
+            round(float(vix_px) / float(v3m_px), 3)
+            if (vix_prov != "FALLBACK_DEFAULT" and v3m_prov != "FALLBACK_DEFAULT" and float(v3m_px) > 0)
+            else None
+        )
         vol_provenance = (
             "FALLBACK_STRESS"
             if ("FALLBACK_DEFAULT" in (vxn_prov, vix_prov))

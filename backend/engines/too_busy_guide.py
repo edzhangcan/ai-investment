@@ -185,12 +185,20 @@ def build_sub_strategy_cards(
     cross_short_en = (
         "Late-Bull Breakdown (50D>250D Lagging · 20D<250D)"
         if cross_state == "LATE_BULL_BREAKDOWN"
-        else ("Golden-Cross Shakeout (50D>250D)" if cross_state == "GOLDEN_SHAKEOUT" else ("Golden Cross" if is_golden_cross else "Death Cross"))
+        else (
+            "Golden Cross Converging (50D Falling)"
+            if cross_state == "GOLDEN_CONVERGING"
+            else ("Golden-Cross Shakeout (50D>250D)" if cross_state == "GOLDEN_SHAKEOUT" else ("Golden Cross" if is_golden_cross else "Death Cross"))
+        )
     )
     cross_short_zh = (
         "牛末破位 (50日滞后金叉 · 20日<250日)"
         if cross_state == "LATE_BULL_BREAKDOWN"
-        else ("金叉深蹲回踩" if cross_state == "GOLDEN_SHAKEOUT" else ("牛市金叉" if is_golden_cross else "死叉"))
+        else (
+            "金叉收口警戒 (50日下行)"
+            if cross_state == "GOLDEN_CONVERGING"
+            else ("金叉深蹲回踩" if cross_state == "GOLDEN_SHAKEOUT" else ("牛市金叉" if is_golden_cross else "死叉"))
+        )
     )
     is_cash_shield_active = bool(target_long == 0.0 and target_short == 0.0)
     s3_profit_reached = bool(s3_state != "ACTIVE" and is_golden_cross and c <= sma_250 and d_roc_5 > 0.0 and rsi_10 >= 48.0)
@@ -973,6 +981,10 @@ def _build_key_signals_checklist(features: Dict[str, Any]) -> List[Dict[str, str
         light_macro = "RED"
         macro_badge_en = "DEFENSIVE BREAKDOWN" if cross_state == "LATE_BULL_BREAKDOWN" else "BEAR / BELOW 250D"
         macro_badge_zh = "牛末破位防区" if cross_state == "LATE_BULL_BREAKDOWN" else "熊市跌破年线"
+    elif cross_state == "GOLDEN_CONVERGING":
+        light_macro = "AMBER"
+        macro_badge_en = "CONVERGING · 50D FALLING"
+        macro_badge_zh = "金叉收口 · 50日下行"
     elif c > sma_250 and sma_50 > sma_250 and sma_50_slope >= -0.15 and dd_250 > -8.0:
         light_macro = "GREEN"
         macro_badge_en = "BULL SEASON (Trend Intact)"
@@ -1299,12 +1311,20 @@ def build_proposal_rationale(
                 "title_en": (
                     "Late-Bull Breakdown (Lagging 50D > 250D · Fast 20D < 250D)"
                     if cross_state == "LATE_BULL_BREAKDOWN"
-                    else "50D vs. 250D Trend Cross Gate"
+                    else (
+                        "Golden Cross Converging (50D Falling Toward 250D)"
+                        if cross_state == "GOLDEN_CONVERGING"
+                        else "50D vs. 250D Trend Cross Gate"
+                    )
                 ),
                 "title_zh": (
                     "牛末破位警戒（50日滞后金叉 · 20日已下穿年线）"
                     if cross_state == "LATE_BULL_BREAKDOWN"
-                    else "50日 vs 250日均线牛熊门禁"
+                    else (
+                        "金叉收口警戒（50日均线陡峭下压逼近250日年线）"
+                        if cross_state == "GOLDEN_CONVERGING"
+                        else "50日 vs 250日均线牛熊门禁"
+                    )
                 ),
                 "metric_value": f"20D ${sma_20:,.0f} | 50D ${sma_50:,.0f} {'>' if is_golden_cross else '<='} 250D ${sma_250:,.0f}",
                 "why_en": (
@@ -1312,10 +1332,15 @@ def build_proposal_rationale(
                     f"Long exposure stays shielded in {cash_sym} (0% {long_sym}); {short_sym} stays locked at 0% until 50D <= 250D confirms Death Cross (40Y Golden-Cross short win rate is 46.4%)."
                     if cross_state == "LATE_BULL_BREAKDOWN"
                     else (
-                        f"50D SMA is +${sma_50 - sma_250:,.0f} above 250D SMA (Golden Cross intact). "
-                        f"Across 40 years (1986–2026), shorting with {short_sym} during a Golden Cross has a 46.4% win rate (negative expectancy), so {short_sym} is strictly locked at 0%."
-                        if is_golden_cross
-                        else "50D SMA is below 250D SMA (Death Cross), enabling defensive shield or confirmed downtrend rules."
+                        f"Caution: 50D SMA (${sma_50:,.0f}) is only +${sma_50 - sma_250:,.0f} (<1.5%) above 250D SMA (${sma_250:,.0f}) and still declining, risking a Death Cross. "
+                        f"{short_sym} remains locked at 0% until 50D <= 250D confirms, while 50D slope hardening defers aggressive momentum adds."
+                        if cross_state == "GOLDEN_CONVERGING"
+                        else (
+                            f"50D SMA is +${sma_50 - sma_250:,.0f} above 250D SMA (Golden Cross intact). "
+                            f"Across 40 years (1986–2026), shorting with {short_sym} during a Golden Cross has a 46.4% win rate (negative expectancy), so {short_sym} is strictly locked at 0%."
+                            if is_golden_cross
+                            else "50D SMA is below 250D SMA (Death Cross), enabling defensive shield or confirmed downtrend rules."
+                        )
                     )
                 ),
                 "why_zh": (
@@ -1323,10 +1348,15 @@ def build_proposal_rationale(
                     f"多头已切换至 {cash_sym} 现金避险；做空 {short_sym} 需等待 50日线正式下穿 250日线确认死叉后解锁（防 46.4% 低胜率轧空）。"
                     if cross_state == "LATE_BULL_BREAKDOWN"
                     else (
-                        f"50日线高于250日线 +${sma_50 - sma_250:,.0f}（宏观牛市金叉完好）。"
-                        f"40年回测 (1986–2026) 证明在金叉结构下做空 {short_sym} 胜率仅 46.4%（负期望值），因此系统严禁做空 ({short_sym} = 0%)。"
-                        if is_golden_cross
-                        else "50日线已跌破250日线（死叉确认），自动切换至熊市防御或顺势规则。"
+                        f"收口警示：50日线 (${sma_50:,.0f}) 仅高出 250日年线 (${sma_250:,.0f}) +${sma_50 - sma_250:,.0f}（<1.5%）且持续下行，警惕死叉确认。"
+                        f"50日斜率保护已暂缓激进加速仓位；{short_sym} 在确认死叉前维持 0%。"
+                        if cross_state == "GOLDEN_CONVERGING"
+                        else (
+                            f"50日线高于250日线 +${sma_50 - sma_250:,.0f}（宏观牛市金叉完好）。"
+                            f"40年回测 (1986–2026) 证明在金叉结构下做空 {short_sym} 胜率仅 46.4%（负期望值），因此系统严禁做空 ({short_sym} = 0%)。"
+                            if is_golden_cross
+                            else "50日线已跌破250日线（死叉确认），自动切换至熊市防御或顺势规则。"
+                        )
                     )
                 ),
             },

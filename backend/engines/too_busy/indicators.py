@@ -329,8 +329,12 @@ def compute_index_features(
         w250_prev = min(250, len(prev_series))
         prev_sma_250 = sum(prev_series[-w250_prev:]) / float(w250_prev)
         prev_above_250 = bool(prev_series[-1] > prev_sma_250)
+        w50_prev = min(50, len(prev_series))
+        prev_sma_50 = sum(prev_series[-w50_prev:]) / float(w50_prev)
+        prev_above_50 = bool(prev_series[-1] > prev_sma_50)
     else:
         prev_above_250 = True
+        prev_above_50 = True
 
     prev_close = float(series[-2]) if n >= 2 else curr
     day_change_pts = curr - prev_close
@@ -380,6 +384,7 @@ def compute_index_features(
         "rsi_10": cls._compute_wilder_rsi(series, 10),
         "rvol_10_pct": round(rvol_10, 2),
         "prev_above_250": prev_above_250,
+        "prev_above_50": prev_above_50,
         "is_above_250d": bool(curr > sma_250),
         "is_above_50d": bool(curr > sma_50),
         "is_above_20d": bool(curr > sma_20),
