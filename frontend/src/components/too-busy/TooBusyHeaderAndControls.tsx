@@ -2,7 +2,6 @@ import React from 'react';
 import { BookOpen, Clock, RefreshCw } from 'lucide-react';
 import { BilingualHoverCard } from '../BilingualHoverCard';
 import { QuantStrategySwitcher, getQuantProfileTickers } from '../QuantStrategySwitcher';
-import { TooBusyTrackSelector } from './TooBusyBeginnerSections';
 import {
   QuantStrategyProfile,
   TooBusyProfitLockMode,
@@ -52,7 +51,7 @@ export const TooBusyHeaderAndControls: React.FC<TooBusyHeaderAndControlsProps> =
   onRefreshLive,
   isZh,
 }) => {
-  const { vehicles, data_freshness, beginner_decision_guide } = regimeData;
+  const { vehicles, data_freshness } = regimeData;
   const loadAll = (_force?: boolean) => onRefreshLive();
   return (
       <div className="prism-card p-6">
@@ -202,6 +201,39 @@ export const TooBusyHeaderAndControls: React.FC<TooBusyHeaderAndControlsProps> =
                 </button>
               ))}
             </div>
+
+            {activeStrategy === 'TOO_BUSY_3X_GROWTH' && (
+              <div className="flex flex-wrap items-center gap-1.5 bg-surface-subtle p-1 rounded-[4px] border border-border-subtle text-xs font-mono max-w-full">
+                <BilingualHoverCard termKey="SQQQ_ETF">
+                  <span className="px-1.5 text-content-muted font-sans cursor-help">
+                    {isZh ? `熊市做空 (${vehicles.short_etf}):` : `Bear Shorts (${vehicles.short_etf}):`}
+                  </span>
+                </BilingualHoverCard>
+                {([
+                  { id: 'TOO_BUSY_LONG_ONLY' as const, label: 'OFF' },
+                  { id: 'TOO_BUSY_DUAL' as const, label: 'ON' },
+                ]).map((opt) => {
+                  const active =
+                    opt.id === 'TOO_BUSY_DUAL'
+                      ? strategyMode === 'TOO_BUSY_DUAL'
+                      : strategyMode !== 'TOO_BUSY_DUAL';
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setStrategyMode(opt.id)}
+                      className={`px-2.5 py-1 rounded-[4px] font-medium cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-brand text-white'
+                          : 'text-content-secondary hover:text-content-primary'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Full-Width Daily 15:50 EST Index Navigator Headline, Signal Basis & Live NQ=F Strip */}
@@ -312,6 +344,14 @@ export const TooBusyHeaderAndControls: React.FC<TooBusyHeaderAndControlsProps> =
                       ? (isZh ? '250日确认缓冲 + 高波降仓' : '250D CONFIRM BUFFER + RVol_10 INVERSE-VOL CAP')
                       : regimeData.risk_hardening.buffer_250d_triggered
                       ? (isZh ? '250日突破两日确认缓冲' : '250D CONFIRM BUFFER')
+                      : regimeData.risk_hardening.buffer_50d_triggered && regimeData.risk_hardening.high_vol_near_50d_triggered
+                      ? (isZh ? '50日突破确认 + 高波过渡限仓' : '50D CONFIRM BUFFER + HIGH-VOL GUARD')
+                      : regimeData.risk_hardening.buffer_50d_triggered
+                      ? (isZh ? '50日线首日确认缓冲' : '50D RECLAIM CONFIRM BUFFER')
+                      : regimeData.risk_hardening.high_vol_near_50d_triggered
+                      ? (isZh ? '50日线附近高波限仓' : 'HIGH-VOL NEAR-50D CAP')
+                      : regimeData.risk_hardening.declining_50d_slope_triggered
+                      ? (isZh ? '50日线下行斜率限仓' : 'DECLINING 50D SLOPE CAP')
                       : (isZh ? '50日线下实际波动率限仓' : 'RVol_10 INVERSE-VOL CAP')}
                   </span>
                 </BilingualHoverCard>
@@ -319,6 +359,35 @@ export const TooBusyHeaderAndControls: React.FC<TooBusyHeaderAndControlsProps> =
                   {regimeData.risk_hardening.pre_hardening_long_pct}% → {regimeData.risk_hardening.post_hardening_long_pct}%
                 </span>
                 <span>{isZh ? regimeData.risk_hardening.note_zh : regimeData.risk_hardening.note_en}</span>
+              </div>
+            )}
+            {(regimeData.macro_advisory?.has_warnings || regimeData.features.trend_cross_state === 'GOLDEN_CONVERGING') && (
+              <div className="w-full px-3.5 py-2.5 rounded-[4px] border border-warning-border bg-warning-bg/35 text-xs flex flex-col gap-1.5 text-content-primary">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="prism-badge-warning font-mono">
+                    {isZh ? '宏观与急弹提示 (仅警示 · 不自动改仓)' : 'MACRO & EXHAUSTION WATCH (Display Only)'}
+                  </span>
+                  {regimeData.features.trend_cross_state === 'GOLDEN_CONVERGING' && (
+                    <span className="prism-badge-warning font-mono">
+                      {isZh ? '金叉收口警戒 (50日逼近250日)' : 'GOLDEN CROSS CONVERGING'}
+                    </span>
+                  )}
+                  {(regimeData.macro_advisory?.warnings || []).map((w) => (
+                    <span
+                      key={w.code}
+                      className={`${w.severity === 'HIGH' ? 'prism-badge-brand' : 'prism-badge-neutral'} font-mono`}
+                    >
+                      {isZh ? w.badge_zh : w.badge_en}
+                    </span>
+                  ))}
+                </div>
+                <p className="leading-relaxed text-content-secondary">
+                  {regimeData.macro_advisory?.has_warnings
+                    ? (isZh ? regimeData.macro_advisory.summary_zh : regimeData.macro_advisory.summary_en)
+                    : (isZh
+                        ? '金叉收口提示：50日均线距250日年线不足 1.5% 且仍在下行，警惕死叉确认（仅警示，已由50日斜率风控配合）。'
+                        : 'Golden Cross Converging: 50D SMA is within 1.5% of 250D SMA and declining — monitor for potential Death Cross confirmation.')}
+                </p>
               </div>
             )}
             {regimeData.event_guardrail && (regimeData.event_guardrail.calendar_verified === false || regimeData.event_guardrail.status === 'UNVERIFIED_CALENDAR') && !regimeData.event_guardrail.is_triggered && (
@@ -443,13 +512,6 @@ export const TooBusyHeaderAndControls: React.FC<TooBusyHeaderAndControlsProps> =
               })()}
           </div>
         </div>
-
-        <TooBusyTrackSelector
-          strategyMode={strategyMode}
-          onSelectMode={setStrategyMode}
-          guide={beginner_decision_guide}
-          isZh={isZh}
-        />
       </div>
   );
 };

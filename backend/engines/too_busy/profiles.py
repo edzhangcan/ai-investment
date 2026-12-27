@@ -450,6 +450,9 @@ def _compute_synthetic_swing_state(
         w20 = closes[idx - 19 : idx + 1]
         sma_20 = sum(w20) / 20.0
         sma_50 = sum(closes[idx - 49 : idx + 1]) / 50.0
+        prev_sma_50 = sum(closes[idx - 50 : idx]) / 50.0
+        sma_50_prev5 = sum(closes[idx - 54 : idx - 4]) / 50.0
+        sma_50_slope_5d = ((sma_50 / sma_50_prev5) - 1.0) * 100.0 if sma_50_prev5 > 0 else 0.0
         sma_250 = sum(closes[idx - 249 : idx + 1]) / 250.0
         prev_sma_250 = sum(closes[idx - 250 : idx]) / 250.0
         std_20 = math.sqrt(max(1e-9, sum((x - sma_20) ** 2 for x in w20) / 20.0))
@@ -458,6 +461,8 @@ def _compute_synthetic_swing_state(
         feat = {
             "current_close": c,
             "prev_above_250": bool(closes[idx - 1] > prev_sma_250),
+            "prev_above_50": bool(closes[idx - 1] > prev_sma_50),
+            "sma_50_slope_5d_pct": round(sma_50_slope_5d, 3),
             "ema_10": ema10_s[idx],
             "sma_20": sma_20, "sma_50": sma_50, "sma_250": sma_250,
             "ext_50_pct": ((c / sma_50) - 1.0) * 100.0,
@@ -637,11 +642,13 @@ def compute_multi_asset_allocation(
     if top:
         inv_vols = [1.0 / float(r["rvol_20_pct"]) for r in top]
         sum_inv = sum(inv_vols)
+        base_weights = [iv / max(1e-9, sum_inv) for iv in inv_vols]
+        # Portfolio-level Vol16 scaling (assumes conservative rho=1.0 upper bound across top 1-2 sleeves)
+        port_vol = sum(bw * float(r["rvol_20_pct"]) for bw, r in zip(base_weights, top))
+        port_scale = min(1.0, float(target_vol_pct) / max(8.0, port_vol))
         raw_total = 0.0
-        for row, iv in zip(top, inv_vols):
-            base_w = iv / max(1e-9, sum_inv)
-            vol_mult = min(1.0, float(target_vol_pct) / float(row["rvol_20_pct"]))
-            wt = min(float(row["max_cap_pct"]), base_w * vol_mult * 100.0)
+        for row, bw in zip(top, base_weights):
+            wt = min(float(row["max_cap_pct"]), bw * port_scale * 100.0)
             row["weight_pct"] = round(wt / 5.0) * 5.0
             raw_total += row["weight_pct"]
         if raw_total > 100.0:
@@ -678,11 +685,13 @@ def get_vol_daily_map(
     symbol: str,
     use_live: bool = True,
     force_refresh: bool = False,
+    use_adjclose: bool = False,
 ) -> Dict[str, float]:
-    """Loads full daily closing volatility series (^VXN / ^VIX) via period1/period2 (never range=max)."""
+    """Loads full daily closing series (^VXN / ^VIX / ETFs) via period1/period2 (optionally adjclose total-return)."""
     if not use_live:
         return {}
     sym = symbol.upper().strip()
+    cache_key = f"{sym}|ADJ" if use_adjclose else sym
 
     def _load() -> Optional[Dict[str, float]]:
         chart = cls._fetch_yahoo_chart_json(
@@ -694,13 +703,16 @@ def get_vol_daily_map(
         if not chart:
             return None
         ts_list = chart.get("timestamp", [])
-        closes = chart.get("indicators", {}).get("quote", [{}])[0].get("close", [])
+        ind = chart.get("indicators", {})
+        adj_list = (ind.get("adjclose") or [{}])[0].get("adjclose", []) if use_adjclose else []
+        raw_list = (ind.get("quote") or [{}])[0].get("close", [])
+        closes = adj_list if (use_adjclose and len(adj_list) == len(ts_list) and any(x is not None for x in adj_list)) else raw_list
         vol_map: Dict[str, float] = {}
         for t, c in zip(ts_list, closes):
             if c is not None and float(c) > 0:
                 d_str = _facade().datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%d")
-                vol_map[d_str] = round(float(c), 2)
+                vol_map[d_str] = round(float(c), 4 if use_adjclose else 2)
         return vol_map or None
 
-    loaded = _facade()._VOL_HISTORY_CACHE.get_or_load(sym, _load, ttl=3600.0, force_refresh=force_refresh)
+    loaded = _facade()._VOL_HISTORY_CACHE.get_or_load(cache_key, _load, ttl=3600.0, force_refresh=force_refresh)
     return dict(loaded) if loaded else {}

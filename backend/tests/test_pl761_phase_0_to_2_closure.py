@@ -354,6 +354,7 @@ def test_tc_761_07_router_hydrates_days_since_last_entry_from_ledger():
         r_ticket = client.post("/api/too-busy/rebalance-ticket", json=payload)
         assert r_ticket.status_code == 200
         assert r_ticket.json()["days_since_last_entry"] == 3
+        assert r_ticket.json()["entry_hold_blocked"] is True
 
         r_advice = client.post("/api/too-busy/daily-advice", json=payload)
         assert r_advice.status_code == 200

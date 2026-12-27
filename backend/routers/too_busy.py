@@ -37,7 +37,7 @@ class TooBusyRebalanceRequest(BaseModel):
     current_gold_shares: int = Field(default=0, ge=0)
     current_bond_shares: int = Field(default=0, ge=0)
     current_cash_etf_shares: int = Field(default=20, ge=0)
-    hysteresis_pct: float = Field(default=10.0, ge=0.0, le=30.0)
+    hysteresis_pct: float = Field(default=10.0, ge=0.0, le=50.0)
     opened_intraday_today: bool = Field(default=False)
     custom_long_price: Optional[float] = Field(default=None)
     custom_secondary_price: Optional[float] = Field(default=None)

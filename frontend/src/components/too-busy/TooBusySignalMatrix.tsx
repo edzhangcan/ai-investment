@@ -1,7 +1,7 @@
 import React from 'react';
-import { CheckCircle2, Layers, PauseCircle, ShieldCheck, XCircle } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Layers, PauseCircle, ShieldCheck, XCircle } from 'lucide-react';
 import { BilingualHoverCard } from '../BilingualHoverCard';
-import { TooBusyRegimeResponse, TooBusyStrategyMode } from '../../types';
+import { TooBusyDecisionWaterfallStep, TooBusyRegimeResponse, TooBusyStrategyMode } from '../../types';
 
 export interface TooBusySignalMatrixProps {
   regimeData: TooBusyRegimeResponse;
@@ -57,66 +57,120 @@ export const TooBusySignalMatrix: React.FC<TooBusySignalMatrixProps> = ({
             </p>
           </div>
 
-          {/* Live Attribution Formula Pill linking S1-S7 directly to the Top Strategy Target */}
+          {/* Live Attribution Formula Pill linking S1-S7 through Vol/Risk overlays to Final Action Verdict */}
           <div className="p-3 rounded bg-surface-subtle border border-border-subtle text-xs font-mono flex flex-wrap items-center gap-2">
             <span className="font-semibold text-content-secondary">
-              {isZh ? '实时归因公式:' : 'Live Attribution:'}
+              {isZh ? '实时归因链路:' : 'Live Attribution:'}
             </span>
-            <span className="prism-badge-positive text-xs">
-              Long (S1–S4) = {regimeData.target_long_pct}% {vehicles.long_etf}
-            </span>
-            {(regimeData.strategy_mode || strategyMode) === 'TOO_BUSY_DUAL' ? (
-              <>
-                <span>+</span>
-                <span className="prism-badge-brand text-xs">
-                  Short (S6–S7) = {regimeData.target_short_pct}% {vehicles.short_etf}
-                </span>
-              </>
-            ) : (
-              <span className="prism-badge-warning text-xs">
-                {isZh ? '做空已关闭 (S6–S7 Off)' : 'Shorts Disabled (S6–S7 Off)'}
-              </span>
-            )}
-            <span>→</span>
-            <span className="prism-badge-neutral text-xs font-semibold text-content-primary">
-              Shield = {regimeData.target_cash_pct}% {vehicles.cash_etf}
-            </span>
+            {(() => {
+              const wf = regimeData.decision_waterfall || [];
+              const stage1 = wf.find((s) => s.id === 's1_s4_stack');
+              const rawLong = stage1 ? stage1.after_pct : regimeData.target_long_pct;
+              const vs = regimeData.vol_scale;
+              const goldPct = regimeData.target_gold_pct ?? 0;
+              return (
+                <>
+                  <span className="prism-badge-positive text-xs">
+                    {regimeData.strategy_profile === 'MULTI_ASSET_1X_CONSERVATIVE'
+                      ? `Dual Mom = ${regimeData.target_long_pct}% ${vehicles.long_etf}`
+                      : `S1–S4 Raw = ${rawLong}% ${vehicles.long_etf}`}
+                  </span>
+                  {vs?.is_triggered && (
+                    <>
+                      <span>→</span>
+                      <span className="prism-badge-brand text-xs">
+                        Vol{vs.target_vol_pct ?? 20} ×{vs.scale_factor.toFixed(2)} = {vs.post_scale_long_pct}%
+                      </span>
+                    </>
+                  )}
+                  {(regimeData.strategy_mode || strategyMode) === 'TOO_BUSY_DUAL' && (
+                    <>
+                      <span>+</span>
+                      <span className="prism-badge-brand text-xs">
+                        Short (S6–S7) = {regimeData.target_short_pct}% {vehicles.short_etf}
+                      </span>
+                    </>
+                  )}
+                  <span>→</span>
+                  <span className="prism-badge-neutral text-xs font-semibold text-content-primary">
+                    {isZh ? '最终方案:' : 'Verdict:'} {regimeData.target_long_pct}% {vehicles.long_etf}
+                    {goldPct > 0 ? ` + ${goldPct}% ${vehicles.gold_etf || 'GLD'}` : ''} + {regimeData.target_cash_pct}% {vehicles.cash_etf}
+                  </span>
+                </>
+              );
+            })()}
           </div>
         </div>
 
-        {/* Sequential Execution Order & Priority Pipeline */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-          <div className="p-3 rounded bg-surface-subtle border border-border-subtle">
-            <div className="font-semibold text-content-primary mb-1">
-              {isZh ? '第 1 阶段：多头叠加引擎 (S1 → S2 → S3 → S4)' : 'Stage 1: Additive Long Stack (S1 → S2 → S3 → S4)'}
+        {/* Live Visual Decision Waterfall Pipeline (S1-S7 -> Hardening -> Vol20 -> Overlays -> Action Verdict) */}
+        {(() => {
+          const steps: TooBusyDecisionWaterfallStep[] = regimeData.decision_waterfall || [];
+          if (steps.length === 0) return null;
+          const toneBox: Record<string, string> = {
+            POSITIVE: 'border-positive-border bg-positive-bg/35',
+            WARNING: 'border-warning-border bg-warning-bg/35',
+            BRAND: 'border-brand-border bg-brand-bg/35',
+            NEUTRAL: 'border-border-subtle bg-surface-subtle opacity-80',
+          };
+          const toneBadge: Record<string, string> = {
+            POSITIVE: 'prism-badge-positive',
+            WARNING: 'prism-badge-warning',
+            BRAND: 'prism-badge-brand',
+            NEUTRAL: 'prism-badge-neutral',
+          };
+          return (
+            <div className="space-y-2">
+              <div className="text-xs font-semibold text-content-secondary">
+                {isZh
+                  ? '决策传导瀑布流：每一步如何将 S1–S7 信号缩放为今日最终仓位'
+                  : 'Decision Waterfall Pipeline: How S1–S7 Signals Flow Into Today’s Action Verdict'}
+              </div>
+              <div className="flex flex-col lg:flex-row lg:items-stretch gap-2">
+                {steps.map((step, idx) => (
+                  <React.Fragment key={step.id}>
+                    <div
+                      className={`flex-1 p-3 rounded-[4px] border text-xs flex flex-col justify-between gap-2 ${
+                        toneBox[step.tone] || toneBox.NEUTRAL
+                      }`}
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="font-mono font-semibold text-content-muted">
+                            {isZh ? `步骤 ${step.stage_number}` : `Step ${step.stage_number}`}
+                          </span>
+                          <span className={`${toneBadge[step.tone] || 'prism-badge-neutral'} font-mono`}>
+                            {isZh ? step.badge_zh : step.badge_en}
+                          </span>
+                        </div>
+                        <div className="font-semibold text-content-primary">
+                          {isZh ? step.title_zh : step.title_en}
+                        </div>
+                        <p className="text-content-secondary leading-relaxed">
+                          {isZh ? step.detail_zh : step.detail_en}
+                        </p>
+                      </div>
+                      <div className="pt-1.5 border-t border-border-subtle/70 font-mono text-content-primary flex items-center justify-between">
+                        <span>{step.id === 'reserve_waterfall' ? (isZh ? '多头权重' : 'Long Target') : (isZh ? '传导变化' : 'Equity Flow')}</span>
+                        <span className="font-semibold">
+                          {step.id === 's1_s4_stack'
+                            ? `0% → ${step.after_pct}%`
+                            : step.id === 'reserve_waterfall'
+                              ? `${step.after_pct}% ${vehicles.long_etf}`
+                              : `${step.before_pct}% → ${step.after_pct}%`}
+                        </span>
+                      </div>
+                    </div>
+                    {idx < steps.length - 1 && (
+                      <div className="hidden lg:flex items-center justify-center text-content-muted shrink-0">
+                        <ArrowRight className="w-4 h-4" />
+                      </div>
+                    )}
+                  </React.Fragment>
+                ))}
+              </div>
             </div>
-            <p className="text-content-secondary leading-relaxed">
-              {isZh
-                ? '顺位叠加至 100% 上限。关键优先级：S3 (金叉回调低吸) 激活时优先阻止 S4 过渡桥重复加仓；S4 恐慌极值日强制锁死做空。'
-                : 'Sums up to a 100% cap. Strict priority: Active S3 blocks S4 Bridge double-stacking; S4 Flush panic day overrides shorts.'}
-            </p>
-          </div>
-          <div className="p-3 rounded bg-surface-subtle border border-border-subtle">
-            <div className="font-semibold text-content-primary mb-1">
-              {isZh ? '第 2 阶段：超涨减速上限阀 (S5)' : 'Stage 2: Overheat Ceiling Guard (S5)'}
-            </div>
-            <p className="text-content-secondary leading-relaxed">
-              {isZh
-                ? '在 S1–S4 汇总后运行：当偏离 50日线 > +10% 且 5日动量减速转负时，强制将多头仓位修剪至 30%（其余转国债）。'
-                : 'Runs after S1–S4: when stretched >+10% above 50D SMA and decelerating (dROC_5 < 0), caps long target down to 30%.'}
-            </p>
-          </div>
-          <div className="p-3 rounded bg-surface-subtle border border-border-subtle">
-            <div className="font-semibold text-content-primary mb-1">
-              {isZh ? '第 3 阶段：熊市做空与现金兜底 (S6/S7 + 国债)' : 'Stage 3: Dual Bear Shorts & Cash Remainder'}
-            </div>
-            <p className="text-content-secondary leading-relaxed">
-              {isZh
-                ? '仅当死叉破位 (50D <= 250D) 且多头 = 0% 时，Dual 模式才会启动 S6/S7（上限 50%）；其余未分配资金全额自动流入现金护盾。'
-                : 'Runs only on Death Cross (50D <= 250D) with 0% Long in Dual mode (capped 50%). All unallocated weight flows into T-Bills.'}
-            </p>
-          </div>
-        </div>
+          );
+        })()}
 
         {/* Interactive Selected Rule Inspector & Applicable Strategy Summary Bar */}
         {(() => {

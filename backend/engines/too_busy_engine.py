@@ -83,8 +83,8 @@ class TooBusyEngine:
     STRATEGY_PROFILES: Dict[str, Dict[str, Any]] = {
         "PRISM_SHIELD_2X": {
             "id": "PRISM_SHIELD_2X",
-            "label_en": "Prism Shield 2x v2.0 (Option A · TFSA)",
-            "label_zh": "棱镜护盾 2x v2.0 (选项A · TFSA 低撤高夏普)",
+            "label_en": "Prism Shield 2x v2.0 (TFSA)",
+            "label_zh": "棱镜护盾 2x v2.0 (TFSA 低撤高夏普)",
             "leverage": 2.0,
             "default_strategy_mode": "TOO_BUSY_LONG_ONLY",
             "allow_dual_override": False,
@@ -99,9 +99,9 @@ class TooBusyEngine:
             "vol_scale_target": 20.0,
             "gold_idle_cap_pct": 40.0,
             "default_profit_lock_mode": "OFF",
-            "default_hysteresis_pct": 30.0,
+            "default_hysteresis_pct": 40.0,
             "defensive_exit_step_pct": 20.0,
-            "min_hold_days": 10,
+            "min_hold_days": 0,
             "block_s3_breakdown": True,
             "s4_panic_cap_pct": 30.0,
             "gold_monthly_only": True,
@@ -193,6 +193,13 @@ class TooBusyEngine:
     VOL_THROTTLE_VXN_THRESHOLD = 28.0
     VOL_THROTTLE_VIX_THRESHOLD = 23.0
     RECLAIM_250D_BUFFER_PCT = 0.75
+    RECLAIM_50D_BUFFER_PCT = 0.75
+    RECLAIM_50D_CAP_PCT = 60.0
+    NEAR_50D_HIGH_VOL_EXT_PCT = 1.5
+    NEAR_50D_HIGH_VOL_CAP_PCT = 60.0
+    DECLINING_50D_SLOPE_THRESHOLD_PCT = -0.5
+    DECLINING_50D_MAX_EXT_PCT = 2.5
+    DECLINING_50D_SLOPE_CAP_PCT = 70.0
     BELOW_50D_RVOL_TRIGGER_PCT = 30.0
     BELOW_50D_VOL_TARGET_NUMERATOR = 15.0
     BELOW_50D_EXTREME_VXN_CAP_THRESHOLD = 32.0

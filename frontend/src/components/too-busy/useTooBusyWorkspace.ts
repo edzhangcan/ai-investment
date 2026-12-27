@@ -81,7 +81,7 @@ export function useTooBusyWorkspace(
   const applyStrategyDefaults = useCallback((next: QuantStrategyProfile) => {
     if (next === 'PRISM_SHIELD_2X') {
       setStrategyMode('TOO_BUSY_LONG_ONLY');
-      setHysteresisPct('30');
+      setHysteresisPct('40');
       setProfitLockMode('OFF');
     } else if (next === 'TOO_BUSY_3X_GROWTH') {
       setStrategyMode('TOO_BUSY_LONG_ONLY');
