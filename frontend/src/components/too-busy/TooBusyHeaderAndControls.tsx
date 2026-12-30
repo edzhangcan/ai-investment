@@ -252,17 +252,21 @@ export const TooBusyHeaderAndControls: React.FC<TooBusyHeaderAndControlsProps> =
             </p>
             {regimeData.event_guardrail && (
               regimeData.event_guardrail.is_triggered
+              || regimeData.event_guardrail.status === 'INTRADAY_EVENT_PENDING'
               || regimeData.event_guardrail.status === 'EVENT_WATCH_ADVISORY'
+              || (regimeData.event_guardrail.intraday_pending_events?.length ?? 0) > 0
               || (regimeData.event_guardrail.advisory_events?.length ?? 0) > 0
             ) && (() => {
               const eg = regimeData.event_guardrail!;
               const cats = eg.catalyst_categories || [];
               const events = eg.events || [];
+              const intradayEvents = eg.intraday_pending_events || [];
               const advisoryEvents = eg.advisory_events || [];
               const hasStruct = cats.includes('MARKET_STRUCTURE');
               const hasG7 = cats.includes('CENTRAL_BANK_G7');
               const isDeferred = eg.status === 'EVENT_BRIDGE_DEFERRED';
-              const displayEvents = events.length > 0 ? events : advisoryEvents;
+              const isIntradayPending = !eg.is_triggered && (eg.status === 'INTRADAY_EVENT_PENDING' || intradayEvents.length > 0);
+              const displayEvents = events.length > 0 ? events : (intradayEvents.length > 0 ? intradayEvents : advisoryEvents);
               const badgeLabel = isDeferred
                 ? (hasStruct
                     ? (isZh ? '指数调仓 / 四巫日 · 暂停弱势建仓 (0%)' : 'MARKET STRUCTURE / REBALANCE · BRIDGE DEFERRED (0%)')
@@ -275,6 +279,8 @@ export const TooBusyHeaderAndControls: React.FC<TooBusyHeaderAndControlsProps> =
                     : hasG7
                     ? (isZh ? 'G7央行决议 · 过夜限仓生效' : 'G7 CENTRAL BANK EVENT · OVERNIGHT CAP')
                     : (isZh ? '明日一级重磅数据 · 过夜限仓生效' : 'BINARY MACRO EVENT TOMORROW · OVERNIGHT CAP'))
+                : isIntradayPending
+                ? (isZh ? '今日盘中待落地事件 · 暂缓加仓' : 'SAME-DAY CATALYST PENDING · WAIT FOR RELEASE')
                 : events.length > 0
                 ? (isZh ? '高风险事件观察' : 'HIGH-RISK CATALYST WATCH')
                 : (isZh ? '纳指权重财报观察' : 'NDX BELLWETHER EARNINGS WATCH');
@@ -284,6 +290,8 @@ export const TooBusyHeaderAndControls: React.FC<TooBusyHeaderAndControlsProps> =
                     : `Bridge Deferred: ${eg.pre_event_long_pct}% → 0% SGOV (Re-eval Post-Event)`)
                 : eg.is_triggered
                 ? (isZh ? '双窗口指令: 15:50 轻仓 → 09:45 ET 数据后重估' : 'Two-Window: 15:50 ET Cap → Re-eval 09:45 ET Post-Print')
+                : isIntradayPending
+                ? (isZh ? '等待盘中发布落地 · 15:50 ET 再确认' : 'Wait for Release · Confirm at 15:50 ET')
                 : (isZh ? '提示观察 · 不强制降仓' : 'Advisory Only · No Automatic Cap');
               return (
                 <div
@@ -359,6 +367,56 @@ export const TooBusyHeaderAndControls: React.FC<TooBusyHeaderAndControlsProps> =
                   {regimeData.risk_hardening.pre_hardening_long_pct}% → {regimeData.risk_hardening.post_hardening_long_pct}%
                 </span>
                 <span>{isZh ? regimeData.risk_hardening.note_zh : regimeData.risk_hardening.note_en}</span>
+              </div>
+            )}
+            {regimeData.regime_consensus && (() => {
+              const rc = regimeData.regime_consensus!;
+              const isSplit = rc.state === 'SPLIT_CAUTION';
+              const isBull = rc.state === 'ALIGNED_BULL';
+              const boxCls = isSplit
+                ? 'border-brand-border bg-brand-bg/35 text-content-primary'
+                : isBull
+                ? 'border-positive-border bg-positive-bg/30 text-content-primary'
+                : 'border-border-subtle bg-surface-subtle text-content-primary';
+              const badgeCls = isSplit
+                ? 'prism-badge-brand'
+                : isBull
+                ? 'prism-badge-positive'
+                : 'prism-badge-neutral';
+              return (
+                <div className={`w-full px-3.5 py-2.5 rounded-[4px] border text-xs flex flex-col gap-1 ${boxCls}`}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`${badgeCls} font-mono`}>
+                      {isZh ? rc.label_zh : rc.label_en}
+                    </span>
+                    <span className="font-mono text-content-primary font-semibold">
+                      {isZh
+                        ? `战术目标 ${rc.active_equity_pct}% vs 多资产1x ${rc.multi_asset_equity_pct}% (现金 ${rc.multi_asset_cash_pct}%)`
+                        : `Tactical ${rc.active_equity_pct}% vs Multi-Asset 1x ${rc.multi_asset_equity_pct}% (Cash ${rc.multi_asset_cash_pct}%)`}
+                    </span>
+                    <span className={`${rc.is_above_200d ? 'prism-badge-positive' : 'prism-badge-warning'} font-mono`}>
+                      {rc.is_above_200d ? 'NDX > 200D' : 'NDX < 200D'}
+                    </span>
+                  </div>
+                  <p className="leading-relaxed text-content-secondary font-editorial">
+                    {isZh ? rc.note_zh : rc.note_en}
+                  </p>
+                </div>
+              );
+            })()}
+            {regimeData.risk_hardening?.snapback_cap_triggered && (
+              <div className="w-full px-3.5 py-2.5 rounded-[4px] border border-brand-border bg-brand-bg/40 text-xs flex flex-wrap items-center gap-2 text-content-primary">
+                <span className="prism-badge-brand font-mono">
+                  {isZh ? '5日急弹衰竭封顶 (<=30%)' : '5D SNAPBACK EXHAUSTION CAP (<=30%)'}
+                </span>
+                <span className="font-mono font-semibold text-brand-text">
+                  {regimeData.risk_hardening.pre_snapback_long_pct}% → {regimeData.risk_hardening.post_snapback_long_pct}%
+                </span>
+                <span>
+                  {isZh
+                    ? '5日急涨 >= +6% 且 RSI_5 >= 75 处于统计负期望区，自动限制杠杆仓位 <= 30% 防止高位追涨。'
+                    : '5D surge >= +6% & RSI_5 >= 75 sits in negative 1D expectancy zone — capped leveraged exposure <= 30% to prevent peak chasing.'}
+                </span>
               </div>
             )}
             {(regimeData.macro_advisory?.has_warnings || regimeData.features.trend_cross_state === 'GOLDEN_CONVERGING') && (

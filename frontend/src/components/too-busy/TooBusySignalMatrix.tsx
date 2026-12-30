@@ -102,6 +102,38 @@ export const TooBusySignalMatrix: React.FC<TooBusySignalMatrixProps> = ({
           </div>
         </div>
 
+        {/* Continuous Model State vs Fresh Raw Target Tracker (prevents cold-start lump-sum confusion) */}
+        {regimeData.continuous_model_state && (
+          <div
+            className={`p-3 rounded-[4px] border text-xs flex flex-wrap items-center justify-between gap-2 ${
+              regimeData.continuous_model_state.is_divergent
+                ? 'border-warning-border bg-warning-bg/35 text-content-primary'
+                : 'border-border-subtle bg-surface-subtle text-content-secondary'
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={`${regimeData.continuous_model_state.is_divergent ? 'prism-badge-warning' : 'prism-badge-neutral'} font-mono`}>
+                {isZh ? '连续模型实盘锚位' : 'CONTINUOUS MODEL STATE'}
+              </span>
+              <span className="font-mono font-semibold text-content-primary">
+                {isZh
+                  ? `连续持仓: ${regimeData.continuous_model_state.continuous_long_pct}% ${vehicles.long_etf} | 原始读数: ${regimeData.continuous_model_state.raw_target_long_pct}%`
+                  : `Continuous Follower: ${regimeData.continuous_model_state.continuous_long_pct}% ${vehicles.long_etf} | Fresh Target: ${regimeData.continuous_model_state.raw_target_long_pct}%`}
+              </span>
+              <span className="font-editorial text-content-secondary">
+                {isZh ? regimeData.continuous_model_state.note_zh : regimeData.continuous_model_state.note_en}
+              </span>
+            </div>
+            {regimeData.continuous_model_state.last_trade_date && (
+              <span className="font-mono text-content-muted shrink-0">
+                {isZh
+                  ? `上次换仓: ${regimeData.continuous_model_state.last_trade_date}`
+                  : `Last Shift: ${regimeData.continuous_model_state.last_trade_date}`}
+              </span>
+            )}
+          </div>
+        )}
+
         {/* Live Visual Decision Waterfall Pipeline (S1-S7 -> Hardening -> Vol20 -> Overlays -> Action Verdict) */}
         {(() => {
           const steps: TooBusyDecisionWaterfallStep[] = regimeData.decision_waterfall || [];

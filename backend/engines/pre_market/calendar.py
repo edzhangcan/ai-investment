@@ -405,6 +405,7 @@ def get_next_session_macro_events(
         use_live=use_live, force_refresh=force_refresh, now_override=ref_et
     )
     matching: List[Dict[str, Any]] = []
+    intraday_pending: List[Dict[str, Any]] = []
     for e in events:
         if not bool(e.get("is_high_risk_event")):
             continue
@@ -417,6 +418,15 @@ def get_next_session_macro_events(
             # Capture next-session G7 CB decisions AND overnight Tokyo/BoJ decisions stamped >=16:00 ET today
             if d_et == target_date_str or (d_et == today_str and t_et >= "16:00"):
                 matching.append(e)
+        # Same-day upcoming Tier-1 USD/G7 events (e.g., 14:00 ET FOMC Minutes viewed at 11:20 ET)
+        if is_trading_today and 930 <= hhmm < 1600 and d_et == today_str and ctry in ("USD", "JPY", "EUR", "GBP"):
+            try:
+                ev_h, ev_m = (int(x) for x in t_et.split(":")[:2])
+                ev_hhmm = ev_h * 100 + ev_m
+            except Exception:
+                ev_hhmm = 0
+            if ev_hhmm > hhmm:
+                intraday_pending.append(e)
 
     # Algorithmic Market Structure events (Quad Witching + S&P 500 / ^NDX Rebalances & Annual Reconstitution)
     # Checked on BOTH today (if <= 16:00 ET, active closing-bell MOC risk) AND target_date (eve preview)
@@ -457,12 +467,14 @@ def get_next_session_macro_events(
         deduped.append(e)
     deduped.sort(key=lambda e: (str(e.get("date_et") or ""), str(e.get("time_et") or "00:00"), str(e.get("title") or "")))
 
+    intraday_pending.sort(key=lambda e: (str(e.get("date_et") or ""), str(e.get("time_et") or "00:00"), str(e.get("title") or "")))
     catalyst_categories = sorted({str(e.get("category") or "MACRO_USD") for e in deduped})
     return {
         "target_date_et": target_date_str,
         "calendar_source": cal_src,
         "calendar_verified": cal_src == "FOREXFACTORY_LIVE",
         "high_risk_events": deduped,
+        "intraday_pending_events": intraday_pending,
         "advisory_events": advisory_events,
         "catalyst_categories": catalyst_categories,
     }

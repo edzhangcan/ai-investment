@@ -11,17 +11,10 @@ Why this architecture is separate:
   3. CORE_1X: Unleveraged QQQ / HXQ.TO control baseline using the same core rules.
 """
 
-import json
-import math
-import re
-import time
-import logging
 import datetime
+import logging
 import threading
-import urllib.parse
-from concurrent.futures import ThreadPoolExecutor
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-from typing import Dict, Any, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from backend.engines.too_busy_guide import (
     build_equivalent_etf_matrix,
@@ -36,9 +29,8 @@ logger = logging.getLogger(__name__)
 _ENGINE_LOCK = threading.Lock()
 _NDX_LIVE_CACHE: Dict[str, Any] = {"timestamp": 0.0, "bars": [], "is_live_source": False}
 _NDX_OFFLINE_CACHE: List[Tuple[str, float]] = []
-from backend.core.market_time import get_ny_tz, is_us_early_close_day
-from backend.core.resilience import BoundedTTLCache, create_ttl_cache, fetch_json_resilient, register_diagnostics_provider
-from backend.data_sources.market_gateway import MarketDataGateway
+from backend.core.market_time import get_ny_tz
+from backend.core.resilience import BoundedTTLCache, create_ttl_cache, register_diagnostics_provider
 
 _ETF_PRICE_CACHE: BoundedTTLCache[str, float] = create_ttl_cache("toobusy_etf_prices", max_size=64, default_ttl=30.0)
 _FUTURES_GAP_CACHE: BoundedTTLCache[str, Dict[str, Any]] = create_ttl_cache("toobusy_futures_gap", max_size=16, default_ttl=30.0)
@@ -67,13 +59,7 @@ def _too_busy_aux_diagnostics() -> Dict[str, Any]:
 register_diagnostics_provider("too_busy_auxiliary_caches", _too_busy_aux_diagnostics)
 
 
-from backend.engines.too_busy import (
-    backtest as _backtest,
-    indicators as _indicators,
-    profiles as _profiles,
-    rebalance as _rebalance,
-    regime as _regime,
-)
+from backend.engines.too_busy import backtest as _backtest, indicators as _indicators, profiles as _profiles, rebalance as _rebalance, regime as _regime
 
 
 class TooBusyEngine:
@@ -207,6 +193,9 @@ class TooBusyEngine:
     BELOW_50D_EXTREME_VOL_CAP_PCT = 20.0
     EVENT_GUARDRAIL_FRAGILE_CAP_PCT = 20.0
     EVENT_GUARDRAIL_BELOW_250D_BRIDGE_CAP_PCT = 0.0
+    SNAPBACK_EXHAUSTION_ROC5_PCT = 6.0
+    SNAPBACK_EXHAUSTION_RSI5 = 75.0
+    SNAPBACK_EXHAUSTION_CAP_PCT = 30.0
     _YAHOO_TICKER_ALIASES: Dict[str, str] = {
         "HQU.TO": "QQU.TO",
         "HQD.TO": "QQD.TO",
@@ -282,6 +271,8 @@ class TooBusyEngine:
     classify_trend_cross = staticmethod(_regime.classify_trend_cross)
     _score_sub_strategies = staticmethod(_regime._score_sub_strategies)
     _classify_market_regime = staticmethod(_regime._classify_market_regime)
+    _compute_continuous_model_state = classmethod(_regime._compute_continuous_model_state)
+    _compute_regime_consensus = classmethod(_regime._compute_regime_consensus)
     evaluate_from_features = classmethod(_regime.evaluate_from_features)
     get_equivalent_etf_matrix = classmethod(_regime.get_equivalent_etf_matrix)
     build_beginner_decision_guide = classmethod(_regime.build_beginner_decision_guide)
@@ -291,6 +282,7 @@ class TooBusyEngine:
     evaluate_live_regime = classmethod(_regime.evaluate_live_regime)
     compute_cross_border_duet = classmethod(_regime.compute_cross_border_duet)
     _audit_small_account_frictions = staticmethod(_rebalance._audit_small_account_frictions)
+    compute_portfolio_beta_telemetry = classmethod(_rebalance.compute_portfolio_beta_telemetry)
     compute_rebalance_ticket = classmethod(_rebalance.compute_rebalance_ticket)
     get_daily_launch_advice = classmethod(_rebalance.get_daily_launch_advice)
     _simulate_backtest_series = classmethod(_backtest._simulate_backtest_series)

@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, Query, Response
 from sqlmodel import Session, select
 from backend.database import get_session
 from backend.engines.too_busy_engine import TooBusyEngine
-from backend.models.db_models import TradeExecutionLogDB
+from backend.models.db_models import TradeExecutionLogDB, UserWatchlistDB
 
 router = APIRouter(prefix="/api/too-busy", tags=["Too Busy 10-Min EOD Strategy"])
 
@@ -38,6 +38,7 @@ class TooBusyRebalanceRequest(BaseModel):
     current_bond_shares: int = Field(default=0, ge=0)
     current_cash_etf_shares: int = Field(default=20, ge=0)
     hysteresis_pct: float = Field(default=10.0, ge=0.0, le=50.0)
+    cold_start_pilot_enabled: bool = Field(default=True)
     opened_intraday_today: bool = Field(default=False)
     custom_long_price: Optional[float] = Field(default=None)
     custom_secondary_price: Optional[float] = Field(default=None)
@@ -117,6 +118,7 @@ def _extract_shared_ticket_kwargs(payload: TooBusyRebalanceRequest) -> Dict[str,
         "current_bond_shares": payload.current_bond_shares,
         "current_cash_etf_shares": payload.current_cash_etf_shares,
         "hysteresis_pct": payload.hysteresis_pct,
+        "cold_start_pilot_enabled": payload.cold_start_pilot_enabled,
         "opened_intraday_today": payload.opened_intraday_today,
         "override_target_long_pct": payload.override_target_long_pct,
         "lang": payload.lang,
@@ -214,6 +216,25 @@ def post_too_busy_daily_advice(
     return TooBusyEngine.get_daily_launch_advice(**kwargs)
 
 
+def _load_display_only_holdings(session: Session) -> list[Dict[str, Any]]:
+    """Loads bucket=='HOLDING' rows strictly for display-only Nasdaq beta overlap telemetry (never mutates QQU sizing)."""
+    try:
+        rows = session.exec(
+            select(UserWatchlistDB).where(UserWatchlistDB.bucket == "HOLDING")
+        ).all()
+        return [
+            {
+                "symbol": str(r.symbol or "").upper().strip(),
+                "shares_held": float(r.shares_held or 0.0),
+                "buy_in_price": float(r.buy_in_price or 0.0),
+            }
+            for r in rows
+            if r.symbol
+        ]
+    except Exception:
+        return []
+
+
 @router.post("/rebalance-ticket")
 def calculate_too_busy_rebalance_ticket(
     payload: TooBusyRebalanceRequest,
@@ -233,6 +254,7 @@ def calculate_too_busy_rebalance_ticket(
         custom_bond_price=payload.custom_bond_price,
         custom_cash_etf_price=payload.custom_cash_etf_price,
         override_target_short_pct=payload.override_target_short_pct,
+        stock_holdings=_load_display_only_holdings(session),
     )
     res.pop("_regime", None)
     return res

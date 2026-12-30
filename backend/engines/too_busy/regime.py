@@ -324,6 +324,23 @@ def _score_sub_strategies(
                 vol_scale_triggered = True
     vol_scale_post_long_pct = float(target_long_pct)
 
+    # Active 5D Vertical Snapback Exhaustion Cap (empirically proven -0.323%/d 40Y mean; improves 16Y CAGR/Sharpe/Calmar)
+    # Exempts CORE_1X and panic flushes; caps leveraged long exposure <= 30% to prevent peak chasing.
+    eng_cls = _facade().TooBusyEngine
+    pre_snapback_long_pct = float(target_long_pct)
+    snapback_cap_triggered = False
+    if (
+        mode != "CORE_1X"
+        and not is_panic_flush
+        and roc_5 >= eng_cls.SNAPBACK_EXHAUSTION_ROC5_PCT
+        and rsi_5 >= eng_cls.SNAPBACK_EXHAUSTION_RSI5
+        and target_long_pct > eng_cls.SNAPBACK_EXHAUSTION_CAP_PCT
+    ):
+        target_long_pct = float(eng_cls.SNAPBACK_EXHAUSTION_CAP_PCT)
+        target_cash_pct = max(0.0, round(100.0 - target_long_pct - target_short_pct, 1))
+        snapback_cap_triggered = True
+    post_snapback_long_pct = float(target_long_pct)
+
     # Opt-in ^VXN / ^VIX Volatility-Regime Sizing Throttle (strictly OFF by default; leveraged tracks only)
     vol_mode = _facade().TooBusyEngine._normalize_vol_throttle_mode(vol_throttle_mode)
     cap_pct: Optional[float] = 60.0 if vol_mode == "CAP_60" else (50.0 if vol_mode == "CAP_50" else None)
@@ -341,6 +358,7 @@ def _score_sub_strategies(
     # Rule H3: Enhanced High-Risk Catalyst Guardrail (Tier-1 USD Macro + G7 Central Banks +
     # Algorithmic Market Structure [NDX Annual Reconstitution / Quad Witching] + Escalated Earnings)
     next_events = list(features.get("next_session_high_risk_events") or [])
+    intraday_pending_events = list(features.get("intraday_pending_events") or [])
     advisory_events = list(features.get("next_session_advisory_events") or [])
     catalyst_categories = sorted({
         str(e.get("category") or "MACRO_USD")
@@ -417,6 +435,9 @@ def _score_sub_strategies(
         "vol_scale_post_long_pct": vol_scale_post_long_pct,
         "vol_scale_factor": round(vol_scale_factor, 4),
         "vol_scale_triggered": vol_scale_triggered,
+        "snapback_cap_triggered": snapback_cap_triggered,
+        "pre_snapback_long_pct": pre_snapback_long_pct,
+        "post_snapback_long_pct": post_snapback_long_pct,
         "event_guardrail_enabled": bool(event_guardrail_enabled),
         "event_status": event_status,
         "event_triggered": event_triggered,
@@ -425,6 +446,7 @@ def _score_sub_strategies(
         "post_event_long_pct": target_long_pct,
         "recommended_entry_window": recommended_entry_window,
         "next_session_events": next_events,
+        "intraday_pending_events": intraday_pending_events,
         "advisory_events": advisory_events,
         "catalyst_categories": catalyst_categories,
     }
@@ -564,9 +586,13 @@ def _build_decision_waterfall(
     ev_active = bool(event_guardrail_info.get("is_triggered"))
     vt_active = bool(vol_throttle_info.get("is_triggered"))
     pl_active = bool(profit_lock_info.get("is_triggered"))
-    guard_active = bool(ev_active or vt_active or pl_active)
+    sb_active = bool(scores.get("snapback_cap_triggered"))
+    guard_active = bool(ev_active or vt_active or pl_active or sb_active)
     guard_tags_en: List[str] = []
     guard_tags_zh: List[str] = []
+    if sb_active:
+        guard_tags_en.append("5D Snapback Cap (<=30%)")
+        guard_tags_zh.append("5日急弹封顶 (<=30%)")
     if vt_active:
         guard_tags_en.append(f"Vol Throttle ({vol_throttle_info.get('mode')})")
         guard_tags_zh.append(f"高波限仓 ({vol_throttle_info.get('mode')})")
@@ -799,6 +825,223 @@ def _build_eod_advisory_context(
     }
 
 
+def _compute_continuous_model_state(
+    cls,
+    bars: List[Tuple[str, float]],
+    strategy_mode: str = "TOO_BUSY_LONG_ONLY",
+    vol_throttle_mode: str = "OFF",
+    strategy_profile: Optional[str] = None,
+    vxn_map: Optional[Dict[str, float]] = None,
+    vix_map: Optional[Dict[str, float]] = None,
+    live_target_long_pct: Optional[float] = None,
+    long_etf: str = "QQU.TO",
+) -> Optional[Dict[str, Any]]:
+    """
+    Replays trailing ~60 daily bars through _score_sub_strategies + profile hysteresis/defensive-exit
+    rules to expose what a continuous systematic follower holds today vs the fresh raw target.
+    Prevents cold-start lump-sum chasing when continuous exposure is materially lower (e.g. 20% vs 50%).
+    """
+    if len(bars) < 260:
+        return None
+    profile_cfg = cls.resolve_strategy_profile(strategy_profile)
+    if profile_cfg is not None and profile_cfg.get("is_multi_asset"):
+        return None
+    mode = cls._normalize_mode(strategy_mode)
+    if profile_cfg is not None:
+        mode = mode if (profile_cfg.get("allow_dual_override") and mode == "TOO_BUSY_DUAL") else profile_cfg["default_strategy_mode"]
+    vol_mode = cls._normalize_vol_throttle_mode(vol_throttle_mode)
+    hyst_pct = float(profile_cfg.get("default_hysteresis_pct", 15.0)) if profile_cfg else 15.0
+    hyst = hyst_pct / 100.0
+    def_step = float(profile_cfg.get("defensive_exit_step_pct", 20.0)) / 100.0 if profile_cfg else 0.20
+    vol_scale_target = profile_cfg.get("vol_scale_target") if profile_cfg else None
+    block_s3 = bool(profile_cfg.get("block_s3_breakdown", False)) if profile_cfg else False
+    s4_cap = profile_cfg.get("s4_panic_cap_pct") if profile_cfg else None
+
+    tail = bars[-320:]
+    dates = [b[0] for b in tail]
+    closes = [b[1] for b in tail]
+    if len(closes) < 256:
+        return None
+    rsi5_s = cls._compute_wilder_rsi_series(closes, 5)
+    rsi10_s = cls._compute_wilder_rsi_series(closes, 10)
+    ema10_s = cls._compute_ema_series(closes, 10)
+    rvol10_s = cls._compute_rvol_series(closes, 10)
+    vxn_m = vxn_map or {}
+    vix_m = vix_map or {}
+
+    prev_w = 0.0
+    last_trade_date: Optional[str] = None
+    last_raw_pct = 0.0
+    start_idx = max(255, len(closes) - 60)
+    for idx in range(start_idx, len(closes)):
+        c = closes[idx]
+        d_str = dates[idx]
+        w20 = closes[idx - 19 : idx + 1]
+        sma_20 = sum(w20) / 20.0
+        sma_50 = sum(closes[idx - 49 : idx + 1]) / 50.0
+        prev_sma_50 = sum(closes[idx - 50 : idx]) / 50.0
+        sma_50_p5 = sum(closes[idx - 54 : idx - 4]) / 50.0
+        sma_50_slp = ((sma_50 / sma_50_p5) - 1.0) * 100.0 if sma_50_p5 > 0 else 0.0
+        sma_250 = sum(closes[idx - 249 : idx + 1]) / 250.0
+        prev_sma_250 = sum(closes[idx - 250 : idx]) / 250.0
+        std_20 = math.sqrt(max(1e-9, sum((x - sma_20) ** 2 for x in w20) / 20.0))
+        roc_5 = ((c / closes[idx - 5]) - 1.0) * 100.0
+        roc_5_p = ((closes[idx - 5] / closes[idx - 10]) - 1.0) * 100.0
+        feat = {
+            "current_close": c,
+            "prev_above_250": bool(closes[idx - 1] > prev_sma_250),
+            "prev_above_50": bool(closes[idx - 1] > prev_sma_50),
+            "sma_50_slope_5d_pct": round(sma_50_slp, 3),
+            "ema_10": ema10_s[idx],
+            "sma_20": sma_20,
+            "sma_50": sma_50,
+            "sma_250": sma_250,
+            "ext_50_pct": ((c / sma_50) - 1.0) * 100.0,
+            "ext_250_pct": ((c / sma_250) - 1.0) * 100.0,
+            "roc_1_pct": ((c / closes[idx - 1]) - 1.0) * 100.0,
+            "roc_5_pct": roc_5,
+            "roc_10_pct": ((c / closes[idx - 10]) - 1.0) * 100.0,
+            "roc_20_pct": ((c / closes[idx - 20]) - 1.0) * 100.0,
+            "d_roc_5_pct": roc_5 - roc_5_p,
+            "z_bb_20": (c - sma_20) / std_20,
+            "rsi_5": rsi5_s[idx],
+            "rsi_10": rsi10_s[idx],
+            "rvol_10_pct": rvol10_s[idx],
+            "vxn_level": vxn_m.get(d_str),
+            "vix_level": vix_m.get(d_str),
+        }
+        sc = cls._score_sub_strategies(
+            feat,
+            mode=mode,
+            vol_throttle_mode=vol_mode,
+            event_guardrail_enabled=False,
+            vol_scale_target=vol_scale_target,
+            block_s3_breakdown=block_s3,
+            s4_panic_cap_pct=s4_cap,
+        )
+        raw_w = float(sc["target_long_pct"]) / 100.0
+        last_raw_pct = float(sc["target_long_pct"])
+        is_safety_zero = (raw_w == 0.0 and prev_w > 0.0)
+        is_def_cut = ((prev_w - raw_w) >= def_step - 1e-9) and (prev_w > 0.0)
+        eff_w = raw_w
+        if not (is_safety_zero or is_def_cut):
+            if abs(raw_w - prev_w) < hyst:
+                eff_w = prev_w
+        if abs(eff_w - prev_w) >= 0.05:
+            last_trade_date = d_str
+        prev_w = eff_w
+
+    cont_pct = round(prev_w * 100.0, 1)
+    raw_ref = round(float(live_target_long_pct), 1) if live_target_long_pct is not None else round(last_raw_pct, 1)
+    div_pct = round(raw_ref - cont_pct, 1)
+    is_div = abs(div_pct) >= 10.0
+
+    if is_div and raw_ref > cont_pct:
+        note_en = (
+            f"Continuous follower holds {int(cont_pct)}% {long_etf} (within {int(hyst_pct)}% hysteresis band since {last_trade_date or 'recent rebalance'}), "
+            f"whereas fresh raw target reads {int(raw_ref)}%. Avoid lump-sum chasing above the continuous anchor."
+        )
+        note_zh = (
+            f"连续实盘跟随模型当前仅持有 {int(cont_pct)}% {long_etf}（自 {last_trade_date or '上次调仓'} 以来处于 {int(hyst_pct)}% 迟滞过滤带内），"
+            f"而空仓原始目标读数为 {int(raw_ref)}%。新开仓建议参考连续锚位分批试探，避免高位一步重仓。"
+        )
+    else:
+        note_en = f"Continuous follower ({int(cont_pct)}% {long_etf}) is aligned with today's live target ({int(raw_ref)}%)."
+        note_zh = f"连续实盘跟随模型 ({int(cont_pct)}% {long_etf}) 与今日实时目标 ({int(raw_ref)}%) 保持一致。"
+
+    return {
+        "continuous_long_pct": cont_pct,
+        "raw_target_long_pct": raw_ref,
+        "hysteresis_pct": round(hyst_pct, 1),
+        "divergence_pct": div_pct,
+        "is_divergent": is_div,
+        "last_trade_date": last_trade_date,
+        "note_en": note_en,
+        "note_zh": note_zh,
+    }
+
+
+def _compute_regime_consensus(
+    cls,
+    features: Dict[str, Any],
+    active_long_pct: float,
+    multi_asset_state: Optional[Dict[str, Any]] = None,
+    macro_advisory: Optional[Dict[str, Any]] = None,
+    long_etf: str = "QQU.TO",
+    cash_etf: str = "CBIL.TO",
+) -> Dict[str, Any]:
+    """
+    Cross-Profile Regime Consensus comparing active tactical sleeve vs Multi-Asset 1x Dual Momentum,
+    200D SMA structural trend, and 3M/6M momentum so users never miss hidden model divergence.
+    """
+    c = float(features.get("current_close") or 0.0)
+    sma_200 = features.get("sma_200")
+    is_above_200d = bool(c > float(sma_200)) if (sma_200 is not None and float(sma_200) > 0) else bool(features.get("is_above_250d", True))
+    roc_63 = features.get("roc_63_pct")
+    roc_126 = features.get("roc_126_pct")
+    neg_med_mom = bool(roc_63 is not None and roc_126 is not None and float(roc_63) < 0.0 and float(roc_126) < 0.0)
+    macro_hw = bool((macro_advisory or {}).get("macro_headwind_triggered"))
+
+    if multi_asset_state is not None:
+        ma_eq = round(float(multi_asset_state.get("target_equity_pct") or 0.0), 1)
+        ma_cash = round(float(multi_asset_state.get("target_cash_pct") or 0.0), 1)
+        ma_source = "MULTI_ASSET_LIVE"
+    else:
+        # Lightweight deterministic proxy when evaluate_from_features is called without live Multi-Asset state
+        ma_eq = 75.0 if (is_above_200d and not neg_med_mom) else 0.0
+        ma_cash = round(100.0 - ma_eq, 1)
+        ma_source = "FEATURE_PROXY"
+
+    act_eq = round(float(active_long_pct), 1)
+    if act_eq >= 30.0 and (ma_eq == 0.0 or (not is_above_200d and neg_med_mom)):
+        state = "SPLIT_CAUTION"
+        label_en = "SPLIT REGIME — CAUTION"
+        label_zh = "跨模型分歧 · 谨慎控仓"
+        note_en = (
+            f"Tactical sleeve reads {int(act_eq)}% {long_etf}, while Multi-Asset 1x Dual Momentum sits at {int(ma_eq)}% Equity / {int(ma_cash)}% {cash_etf}"
+            f"{' (NDX below 200D SMA)' if not is_above_200d else ''}"
+            f"{' & Macro yield/vol headwind active' if macro_hw else ''}. Respect pilot sizing & 50D support."
+        )
+        note_zh = (
+            f"战术引擎读数为 {int(act_eq)}% {long_etf}，但多资产 1x 双动量模型处于 {int(ma_eq)}% 股指 / {int(ma_cash)}% {cash_etf} 避险状态"
+            f"{'（纳指仍在200日均线下方）' if not is_above_200d else ''}"
+            f"{'且宏观利率/波动压力激活' if macro_hw else ''}。建议以试探轻仓为主，严守50日线底线。"
+        )
+    elif act_eq >= 40.0 and ma_eq > 0.0 and is_above_200d:
+        state = "ALIGNED_BULL"
+        label_en = "ALIGNED RISK-ON"
+        label_zh = "跨模型共振 · 多头一致"
+        note_en = f"Both tactical ({int(act_eq)}% {long_etf}) and Multi-Asset 1x ({int(ma_eq)}% Equity) agree above 200D SMA."
+        note_zh = f"战术引擎 ({int(act_eq)}% {long_etf}) 与多资产 1x 双动量 ({int(ma_eq)}% 股指) 在 200日均线上方形成多头共振。"
+    elif act_eq <= 20.0 and ma_eq == 0.0:
+        state = "ALIGNED_DEFENSIVE"
+        label_en = "ALIGNED DEFENSIVE SHIELD"
+        label_zh = "跨模型共振 · 防守避险"
+        note_en = f"Both tactical ({int(act_eq)}% {long_etf}) and Multi-Asset 1x (0% Equity / {int(ma_cash)}% {cash_etf}) prioritize capital preservation."
+        note_zh = f"战术引擎 ({int(act_eq)}% {long_etf}) 与多资产 1x (0% 股指 / {int(ma_cash)}% {cash_etf}) 一致以资本保全为主。"
+    else:
+        state = "TRANSITION_MIXED"
+        label_en = "TRANSITION / MIXED"
+        label_zh = "过渡震荡 · 信号分化"
+        note_en = f"Tactical {int(act_eq)}% {long_etf} vs Multi-Asset 1x {int(ma_eq)}% Equity — intermediate trend transitioning."
+        note_zh = f"战术仓位 {int(act_eq)}% {long_etf} 对照多资产 1x {int(ma_eq)}% 股指 — 中期趋势处于过渡观察区。"
+
+    return {
+        "state": state,
+        "label_en": label_en,
+        "label_zh": label_zh,
+        "active_equity_pct": act_eq,
+        "multi_asset_equity_pct": ma_eq,
+        "multi_asset_cash_pct": ma_cash,
+        "is_above_200d": is_above_200d,
+        "negative_medium_momentum": neg_med_mom,
+        "macro_headwind_active": macro_hw,
+        "source": ma_source,
+        "note_en": note_en,
+        "note_zh": note_zh,
+    }
+
+
 def _classify_market_regime(features: Dict[str, Any], scores: Dict[str, Any]) -> Tuple[str, str, str]:
     """Returns (regime_code, regime_label_en, regime_label_zh) from trend averages & S4/S5 states."""
     c, sma_50, sma_250 = float(features["current_close"]), float(features["sma_50"]), float(features["sma_250"])
@@ -810,6 +1053,15 @@ def _classify_market_regime(features: Dict[str, Any], scores: Dict[str, Any]) ->
     if c > sma_250 and c <= sma_50:
         return ("BULL_PULLBACK_ACCUMULATION", "Bull Pullback Zone (Above 250D SMA, Dip Below 50D)", "牛市回调蓄势区（250日均线上方，回踩50日均线低吸）")
     if c <= sma_250 and c > sma_50:
+        prev_above_250 = bool(features.get("prev_above_250", False))
+        roc_5 = float(features.get("roc_5_pct") or 0.0)
+        d_roc_5 = float(features.get("d_roc_5_pct") or 0.0)
+        if prev_above_250 or roc_5 <= 0.0 or d_roc_5 < -2.0:
+            return (
+                "POST_250D_ROLLOVER_WATCH",
+                "250D Breakdown Watch (Holding Above 50D Support — Momentum Cooling)",
+                "250日年线破位警戒（回踩50日线支撑 · 动量转弱）",
+            )
         return ("RECOVERY_PIVOT", "Early Recovery Pivot (Reclaimed 50D Below 250D SMA)", "底部右侧复苏拐点（250日下方率先收复50日均线）")
     if scores.get("s4_bridge_tier") is not None:
         w_int = int(scores["s4_weight"])
@@ -1065,6 +1317,7 @@ def evaluate_from_features(
     }
 
     ev_list = scores["next_session_events"]
+    intraday_pending = scores.get("intraday_pending_events") or []
     adv_list = scores.get("advisory_events") or []
     cat_list = scores.get("catalyst_categories") or []
     # Pick category-diverse headline events (e.g. BoJ + NDX Reconstitution) before filling up to 3 items
@@ -1081,6 +1334,7 @@ def evaluate_from_features(
         if e not in picked_evs:
             picked_evs.append(e)
     ev_names = ", ".join(f"{e.get('title')} ({e.get('time_et', '08:30')} ET)" for e in picked_evs[:3])
+    intraday_names = ", ".join(f"{e.get('title')} ({e.get('time_et', '14:00')} ET)" for e in intraday_pending[:3])
     adv_names = ", ".join(f"{e.get('title')} ({e.get('time_et', '16:30')} ET)" for e in adv_list[:3])
     ev_date = features.get("next_session_date_et") or (ev_list[0].get("date_et") if ev_list else None)
     cal_source = str(features.get("calendar_source") or "DETERMINISTIC_OFFLINE")
@@ -1143,6 +1397,15 @@ def evaluate_from_features(
     elif not event_guardrail_enabled:
         ev_note_en = "Macro Binary-Event Guardrail is manually disabled."
         ev_note_zh = "宏观事件过夜保护已手动关闭。"
+    elif intraday_pending and ev_status_out == "CLEAR":
+        ev_status_out = "INTRADAY_EVENT_PENDING"
+        ev_note_en = (
+            f"Upcoming Same-Day Catalyst ({intraday_names}): Do NOT add intraday ahead of release — "
+            f"let the print settle and evaluate final exposure at 15:50 ET."
+        )
+        ev_note_zh = (
+            f"今日盘中待落地重磅事件 ({intraday_names})：数据/纪要公布前切勿盘中加仓，待冲击消化后于 15:50 ET 尾盘再确认最终仓位。"
+        )
     elif (not cal_verified) or cal_source == "UNAVAILABLE":
         ev_status_out = "UNVERIFIED_CALENDAR"
         ev_note_en = (
@@ -1163,6 +1426,7 @@ def evaluate_from_features(
         "calendar_verified": bool(cal_verified),
         "target_date_et": ev_date,
         "events": ev_list,
+        "intraday_pending_events": intraday_pending,
         "advisory_events": adv_list,
         "catalyst_categories": cat_list,
         "overnight_reversal_watch": None,
@@ -1245,6 +1509,19 @@ def evaluate_from_features(
         target_bond_pct=target_bond_pct,
     )
 
+    risk_hardening_info["snapback_cap_triggered"] = bool(scores.get("snapback_cap_triggered"))
+    risk_hardening_info["pre_snapback_long_pct"] = float(scores.get("pre_snapback_long_pct", scores["target_long_pct"]))
+    risk_hardening_info["post_snapback_long_pct"] = float(scores.get("post_snapback_long_pct", scores["target_long_pct"]))
+
+    regime_consensus_info = cls._compute_regime_consensus(
+        features=features,
+        active_long_pct=float(scores["target_long_pct"]),
+        multi_asset_state=multi_asset_info,
+        macro_advisory=macro_advisory_info,
+        long_etf=vehicles["long_etf"],
+        cash_etf=vehicles["cash_etf"],
+    )
+
     return {
         "strategy_profile": profile_cfg["id"] if profile_cfg is not None else None,
         "strategy_profile_label_en": profile_cfg["label_en"] if profile_cfg is not None else None,
@@ -1274,6 +1551,8 @@ def evaluate_from_features(
         "daily_risk_warning": daily_risk_warning_info,
         "mental_reset": mental_reset_info,
         "macro_advisory": macro_advisory_info,
+        "regime_consensus": regime_consensus_info,
+        "continuous_model_state": None,
         "vehicles": vehicles,
         "features": features,
         "sub_strategies": build_sub_strategy_cards(features, scores, vehicles, mode),
@@ -1751,6 +2030,7 @@ def evaluate_live_regime(
                 now_et=ny_now, use_live=True, force_refresh=False
             )
             features["next_session_high_risk_events"] = ev_info.get("high_risk_events") or []
+            features["intraday_pending_events"] = ev_info.get("intraday_pending_events") or []
             features["next_session_advisory_events"] = ev_info.get("advisory_events") or []
             features["catalyst_categories"] = ev_info.get("catalyst_categories") or []
             features["next_session_date_et"] = ev_info.get("target_date_et")
@@ -1758,12 +2038,14 @@ def evaluate_live_regime(
             features["calendar_verified"] = bool(ev_info.get("calendar_verified", False))
         except Exception:
             features["next_session_high_risk_events"] = []
+            features["intraday_pending_events"] = []
             features["next_session_advisory_events"] = []
             features["catalyst_categories"] = []
             features["calendar_source"] = "UNAVAILABLE"
             features["calendar_verified"] = False
     else:
         features.setdefault("next_session_high_risk_events", [])
+        features.setdefault("intraday_pending_events", [])
         features.setdefault("next_session_advisory_events", [])
         features.setdefault("catalyst_categories", [])
         features.setdefault("calendar_source", "DETERMINISTIC_OFFLINE")
@@ -1795,6 +2077,17 @@ def evaluate_live_regime(
             target_vol_pct=float(profile_cfg.get("vol_scale_target") or 16.0),
             vix_term_ratio=vr_arg,
         )
+    elif use_live and not fail_closed_outage:
+        try:
+            multi_asset_state = cls.compute_multi_asset_allocation(
+                market=market,
+                use_live=True,
+                force_refresh=False,
+                target_vol_pct=16.0,
+                vix_term_ratio=features.get("vix_term_ratio"),
+            )
+        except Exception:
+            multi_asset_state = None
     v_map = cls.get_vehicle_map(strategy_mode, market, strategy_profile=strategy_profile)
     eff_mode = str(v_map.get("effective_strategy_mode") or strategy_mode)
     pl_mode = cls._normalize_profit_lock_mode(profit_lock_mode)
@@ -1826,6 +2119,37 @@ def evaluate_live_regime(
         gold_trend_state=gold_trend_state,
         multi_asset_state=multi_asset_state,
     )
+    if not is_multi_asset and not fail_closed_outage:
+        # Refresh consensus with live multi_asset_state when available
+        if multi_asset_state is not None:
+            res["regime_consensus"] = cls._compute_regime_consensus(
+                features=features,
+                active_long_pct=float(res["target_long_pct"]),
+                multi_asset_state=multi_asset_state,
+                macro_advisory=res.get("macro_advisory"),
+                long_etf=res["vehicles"]["long_etf"],
+                cash_etf=res["vehicles"]["cash_etf"],
+            )
+        try:
+            vxn_hist = cls.get_vol_daily_map("^VXN", use_live=use_live, force_refresh=False) if use_live else {}
+            vix_hist = cls.get_vol_daily_map("^VIX", use_live=use_live, force_refresh=False) if use_live else {}
+            cont_bars = list(bars)
+            if len(closes) > len(bars) and latest_bar_date:
+                cont_bars.append((latest_bar_date, float(live_ndx)))
+            elif cont_bars and is_live_source:
+                cont_bars[-1] = (cont_bars[-1][0], float(live_ndx))
+            res["continuous_model_state"] = cls._compute_continuous_model_state(
+                cont_bars,
+                strategy_mode=eff_mode,
+                vol_throttle_mode=vol_throttle_mode,
+                strategy_profile=strategy_profile,
+                vxn_map=vxn_hist,
+                vix_map=vix_hist,
+                live_target_long_pct=float(res["target_long_pct"]),
+                long_etf=res["vehicles"]["long_etf"],
+            )
+        except Exception:
+            res["continuous_model_state"] = None
 
     v = res["vehicles"]
     lp_l, prov_l = cls.fetch_live_price_with_provenance(v["long_etf"], use_live=use_live, force_refresh=force_refresh)

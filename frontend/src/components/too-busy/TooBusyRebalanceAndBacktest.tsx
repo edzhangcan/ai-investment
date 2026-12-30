@@ -309,6 +309,62 @@ export const TooBusyRebalanceTicketCard: React.FC<RebalanceTicketCardProps> = ({
             </div>
           )}
 
+          {ticketData.cold_start_pilot?.is_triggered && (
+            <div className="p-3 rounded-[4px] bg-warning-bg/35 border border-warning-border text-xs text-content-primary space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="prism-badge-warning font-mono">
+                  {isZh ? '冷启动试探分批生效' : 'COLD-START PILOT TRANCHE'}
+                </span>
+                <span className="font-mono font-semibold">
+                  0% → {ticketData.cold_start_pilot.post_pilot_long_pct}% {vehicles.long_etf}{' '}
+                  <span className="text-content-muted">
+                    ({isZh ? `原目标 ${ticketData.cold_start_pilot.pre_pilot_long_pct}%` : `vs ${ticketData.cold_start_pilot.pre_pilot_long_pct}% raw`})
+                  </span>
+                </span>
+              </div>
+              <p className="text-content-secondary font-editorial leading-relaxed">
+                {isZh ? ticketData.cold_start_pilot.note_zh : ticketData.cold_start_pilot.note_en}
+              </p>
+            </div>
+          )}
+
+          {ticketData.portfolio_beta_telemetry && (
+            <div
+              className={`p-3 rounded-[4px] border text-xs space-y-1.5 ${
+                ticketData.portfolio_beta_telemetry.level === 'ELEVATED_STACKING'
+                  ? 'bg-brand-bg/35 border-brand-border text-content-primary'
+                  : 'bg-surface-subtle border-border-subtle text-content-secondary'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={`${ticketData.portfolio_beta_telemetry.level === 'ELEVATED_STACKING' ? 'prism-badge-brand' : 'prism-badge-neutral'} font-mono`}>
+                    {isZh ? '正股+ETF 纳指 Beta 叠加透视' : 'HOLDINGS + ETF ^NDX BETA MONITOR'}
+                  </span>
+                  <span className="font-mono font-semibold text-content-primary">
+                    {isZh
+                      ? `合并 Beta ~${ticketData.portfolio_beta_telemetry.combined_effective_beta_ndx.toFixed(2)}x`
+                      : `Combined ~${ticketData.portfolio_beta_telemetry.combined_effective_beta_ndx.toFixed(2)}x ^NDX Beta`}
+                  </span>
+                </div>
+                <span className="font-mono text-content-muted">
+                  {isZh ? '仅展示 · 不调整 ETF 仓位' : 'Display Only · Does Not Adjust Sizing'}
+                </span>
+              </div>
+              <p className="font-editorial text-content-secondary leading-relaxed">
+                {isZh ? ticketData.portfolio_beta_telemetry.note_zh : ticketData.portfolio_beta_telemetry.note_en}
+              </p>
+              <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-border-subtle/70 font-mono text-content-muted">
+                {ticketData.portfolio_beta_telemetry.holdings.slice(0, 6).map((h) => (
+                  <span key={h.symbol} className="px-2 py-0.5 rounded bg-surface border border-border-subtle text-content-primary">
+                    {h.symbol}: β {h.beta_60d_ndx != null ? h.beta_60d_ndx.toFixed(2) : '—'}
+                    {h.corr_60d_ndx != null ? ` (r=${h.corr_60d_ndx.toFixed(2)})` : ''}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           {ticketData.daily_risk_warning && (
             <div className={`p-3 rounded-[4px] border text-xs flex flex-wrap items-center justify-between gap-2 ${
               ticketData.daily_risk_warning.level === 'HIGH_RISK'
@@ -343,7 +399,7 @@ export const TooBusyRebalanceTicketCard: React.FC<RebalanceTicketCardProps> = ({
               <span>{isZh ? ticketData.mental_reset.note_zh : ticketData.mental_reset.note_en}</span>
             </div>
           )}
-          {ticketData.friction_warnings.filter((w) => w.code !== 'DAILY_RISK_WARNING_1_5SIGMA').map((w, i) => (
+          {ticketData.friction_warnings.filter((w) => w.code !== 'DAILY_RISK_WARNING_1_5SIGMA' && w.code !== 'COLD_START_PILOT_TRANCHE').map((w, i) => (
             <div
               key={i}
               className="p-3 rounded bg-warning-bg border border-warning-border text-xs text-warning-text flex items-start gap-2"
@@ -646,6 +702,26 @@ export const TooBusyBacktestAuditorCard: React.FC<BacktestAuditorCardProps> = ({
                   {backtestData.worst_5d_return_pct ?? 0}%
                 </div>
               </div>
+            </div>
+          )}
+
+          {backtestData.daily_hit_rate_pct != null && (
+            <div className="p-3 rounded-[4px] bg-surface-subtle border border-border-subtle text-xs flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="prism-badge-neutral font-mono">
+                  {isZh ? '策略数学基因 · 非单日猜涨跌' : 'STRATEGY EXPECTANCY DNA'}
+                </span>
+                <span className="font-mono font-semibold text-content-primary">
+                  {isZh
+                    ? `单日方向胜率 ${backtestData.daily_hit_rate_pct}% · 月度低于50%占比 ${backtestData.sub_50_month_pct ?? 0}%`
+                    : `Daily Directional Hit Rate: ${backtestData.daily_hit_rate_pct}% · Months <50% Hit Rate: ${backtestData.sub_50_month_pct ?? 0}%`}
+                </span>
+              </div>
+              <span className="font-editorial text-content-secondary">
+                {isZh
+                  ? `复利来源并非每天猜对涨跌，而是 ${backtestData.payoff_ratio ?? 0}x 盈亏赔率与熊市截断回撤。`
+                  : `Edge comes from ${backtestData.payoff_ratio ?? 0}x payoff asymmetry & crash avoidance — not daily coin flips.`}
+              </span>
             </div>
           )}
 

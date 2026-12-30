@@ -928,6 +928,24 @@ def _build_action_verdict(regime: Dict[str, Any]) -> Dict[str, str]:
             "analogy_zh": "风浪平息后的右侧匝道：当 10日波动率回落至 52% 安全线下且短均线转强，先按 30%–40% 分步登车接力反弹。",
         }
 
+    if regime["regime_code"] == "POST_250D_ROLLOVER_WATCH":
+        return {
+            "verdict_color": "AMBER",
+            "headline_en": f"250D BREAKDOWN WATCH: Caution Above 50D Support ({int(long_pct)}% {long_sym} / {int(cash_pct)}% {cash_sym})",
+            "headline_zh": f"250日年线破位警戒：回踩50日线支撑（目标 {int(long_pct)}% {long_sym} / {int(cash_pct)}% {cash_sym}）",
+            "why_plain_en": (
+                f"Nasdaq-100 (${c:,.0f}) just slipped back below its 250-day line (${sma_250:,.0f}) while still holding above "
+                f"the 50-day SMA (${sma_50:,.0f}). This is NOT an early bottom recovery — watch ${sma_50:,.0f} closely; "
+                f"a close below 50D SMA triggers an immediate defensive exit to 0% {long_sym}."
+            ),
+            "why_plain_zh": (
+                f"纳指100 (${c:,.0f}) 刚从年线上方回落跌破 250日均线 (${sma_250:,.0f})，目前仅贴近 50日均线 (${sma_50:,.0f}) 苦撑。"
+                f"这并非底部复苏拐点，切忌追高；若尾盘有效跌破 ${sma_50:,.0f} (50日线)，模型将立即触发零延迟防守清仓至 0% {long_sym}。"
+            ),
+            "analogy_en": "Yellow caution flag on the highway: you just lost the long-term fast lane and are riding the last guardrail (50D SMA). Do not floor the gas; prepare to exit immediately if the guardrail breaks.",
+            "analogy_zh": "高速路上的黄色警戒旗：刚失去长期快车道、正在紧贴最后一道护栏（50日均线）行驶。切勿猛踩油门，护栏一破立刻撤入国债避险区。",
+        }
+
     if regime["regime_code"] == "CAPITULATION_FLUSH_BOUNCE":
         return {
             "verdict_color": "GREEN",
