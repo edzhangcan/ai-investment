@@ -301,10 +301,11 @@ def compute_index_features(
 
     n = len(series)
     curr = float(series[-1])
-    w20, w50, w250 = min(20, n), min(50, n), min(250, n)
+    w20, w50, w200, w250 = min(20, n), min(50, n), min(200, n), min(250, n)
 
     sma_20 = sum(series[-w20:]) / float(w20)
     sma_50 = sum(series[-w50:]) / float(w50)
+    sma_200 = sum(series[-w200:]) / float(w200)
     sma_250 = sum(series[-w250:]) / float(w250)
     ema_10_series = cls._compute_ema_series(series, 10)
     ema_10 = float(ema_10_series[-1]) if ema_10_series else curr
@@ -312,12 +313,15 @@ def compute_index_features(
     rvol_10 = float(rvol_10_series[-1]) if rvol_10_series else 0.0
 
     ext_50_pct = ((curr / sma_50) - 1.0) * 100.0 if sma_50 > 0 else 0.0
+    ext_200_pct = ((curr / sma_200) - 1.0) * 100.0 if sma_200 > 0 else 0.0
     ext_250_pct = ((curr / sma_250) - 1.0) * 100.0 if sma_250 > 0 else 0.0
 
     roc_1 = ((curr / series[-min(2, n)]) - 1.0) * 100.0 if n >= 2 else 0.0
     roc_5 = ((curr / series[-min(6, n)]) - 1.0) * 100.0 if n >= 6 else 0.0
     roc_10 = ((curr / series[-min(11, n)]) - 1.0) * 100.0 if n >= 11 else 0.0
     roc_20 = ((curr / series[-min(21, n)]) - 1.0) * 100.0 if n >= 21 else 0.0
+    roc_63 = ((curr / series[-min(64, n)]) - 1.0) * 100.0 if n >= 64 else 0.0
+    roc_126 = ((curr / series[-min(127, n)]) - 1.0) * 100.0 if n >= 127 else 0.0
     roc_5_prev = ((series[-min(6, n)] / series[-min(11, n)]) - 1.0) * 100.0 if n >= 11 else roc_5
     d_roc_5 = roc_5 - roc_5_prev
 
@@ -364,6 +368,7 @@ def compute_index_features(
         "ema_10": round(ema_10, 2),
         "sma_20": round(sma_20, 2),
         "sma_50": round(sma_50, 2),
+        "sma_200": round(sma_200, 2),
         "sma_250": round(sma_250, 2),
         "sma_50_slope_5d_pct": round(sma_50_slope_5d_pct, 2),
         "high_250d": round(high_250d, 2),
@@ -373,11 +378,14 @@ def compute_index_features(
         "trend_cross_label_en": cross_info["label_en"],
         "trend_cross_label_zh": cross_info["label_zh"],
         "ext_50_pct": round(ext_50_pct, 2),
+        "ext_200_pct": round(ext_200_pct, 2),
         "ext_250_pct": round(ext_250_pct, 2),
         "roc_1_pct": round(roc_1, 2),
         "roc_5_pct": round(roc_5, 2),
         "roc_10_pct": round(roc_10, 2),
         "roc_20_pct": round(roc_20, 2),
+        "roc_63_pct": round(roc_63, 2),
+        "roc_126_pct": round(roc_126, 2),
         "d_roc_5_pct": round(d_roc_5, 2),
         "z_bb_20": round(z_bb_20, 2),
         "rsi_5": cls._compute_wilder_rsi(series, 5),
@@ -386,6 +394,7 @@ def compute_index_features(
         "prev_above_250": prev_above_250,
         "prev_above_50": prev_above_50,
         "is_above_250d": bool(curr > sma_250),
+        "is_above_200d": bool(curr > sma_200),
         "is_above_50d": bool(curr > sma_50),
         "is_above_20d": bool(curr > sma_20),
         "is_above_ema_10": bool(curr > ema_10),

@@ -84,10 +84,70 @@ export interface TooBusyRiskHardeningInfo {
   declining_50d_slope_triggered?: boolean;
   rvol_cap_triggered: boolean;
   vxn_stress_cap_triggered?: boolean;
+  snapback_cap_triggered?: boolean;
+  pre_snapback_long_pct?: number;
+  post_snapback_long_pct?: number;
   rvol_10_pct?: number | null;
   rvol_cap_pct?: number | null;
   pre_hardening_long_pct: number;
   post_hardening_long_pct: number;
+  note_en: string;
+  note_zh: string;
+}
+
+export interface TooBusyRegimeConsensusInfo {
+  state: 'ALIGNED_BULL' | 'SPLIT_CAUTION' | 'ALIGNED_DEFENSIVE' | 'TRANSITION_MIXED' | string;
+  label_en: string;
+  label_zh: string;
+  active_equity_pct: number;
+  multi_asset_equity_pct: number;
+  multi_asset_cash_pct: number;
+  is_above_200d: boolean;
+  negative_medium_momentum: boolean;
+  macro_headwind_active: boolean;
+  source?: string;
+  note_en: string;
+  note_zh: string;
+}
+
+export interface TooBusyContinuousModelState {
+  continuous_long_pct: number;
+  raw_target_long_pct: number;
+  hysteresis_pct: number;
+  divergence_pct: number;
+  is_divergent: boolean;
+  last_trade_date?: string | null;
+  note_en: string;
+  note_zh: string;
+}
+
+export interface TooBusyColdStartPilotInfo {
+  enabled: boolean;
+  is_triggered: boolean;
+  pre_pilot_long_pct: number;
+  post_pilot_long_pct: number;
+  reasons: string[];
+  note_en: string;
+  note_zh: string;
+}
+
+export interface TooBusyPortfolioBetaTelemetry {
+  display_only: boolean;
+  modifies_qqu_sizing: boolean;
+  level: 'BALANCED' | 'ELEVATED_STACKING' | string;
+  holdings_count: number;
+  holdings_total_value: number;
+  holdings_weighted_beta_ndx: number;
+  tactical_sleeve_beta_ndx: number;
+  combined_effective_beta_ndx: number;
+  holdings: Array<{
+    symbol: string;
+    shares_held: number;
+    price?: number | null;
+    market_value: number;
+    beta_60d_ndx?: number | null;
+    corr_60d_ndx?: number | null;
+  }>;
   note_en: string;
   note_zh: string;
 }
@@ -166,12 +226,13 @@ export interface TooBusyOvernightReversalWatch {
 
 export interface TooBusyEventGuardrailInfo {
   enabled: boolean;
-  status: 'CLEAR' | 'UNVERIFIED_CALENDAR' | 'EVENT_WATCH_ADVISORY' | 'BINARY_EVENT_CAP_ACTIVE' | 'EVENT_BRIDGE_DEFERRED' | string;
+  status: 'CLEAR' | 'UNVERIFIED_CALENDAR' | 'INTRADAY_EVENT_PENDING' | 'EVENT_WATCH_ADVISORY' | 'BINARY_EVENT_CAP_ACTIVE' | 'EVENT_BRIDGE_DEFERRED' | string;
   is_triggered: boolean;
   calendar_source?: string;
   calendar_verified?: boolean;
   target_date_et?: string | null;
   events: TooBusyCatalystEvent[];
+  intraday_pending_events?: TooBusyCatalystEvent[];
   advisory_events?: TooBusyCatalystEvent[];
   catalyst_categories?: string[];
   overnight_reversal_watch?: TooBusyOvernightReversalWatch | null;
@@ -506,6 +567,8 @@ export interface TooBusyRegimeResponse {
   daily_risk_warning?: TooBusyDailyRiskWarning;
   mental_reset?: TooBusyMentalResetGuard;
   macro_advisory?: TooBusyMacroAdvisoryInfo;
+  regime_consensus?: TooBusyRegimeConsensusInfo;
+  continuous_model_state?: TooBusyContinuousModelState | null;
   vehicles: {
     long_etf: string;
     secondary_etf?: string;
@@ -523,6 +586,7 @@ export interface TooBusyRegimeResponse {
     ema_10?: number;
     sma_20: number;
     sma_50: number;
+    sma_200?: number;
     sma_250: number;
     sma_50_slope_5d_pct?: number;
     high_250d?: number;
@@ -532,11 +596,14 @@ export interface TooBusyRegimeResponse {
     trend_cross_label_en?: string;
     trend_cross_label_zh?: string;
     ext_50_pct: number;
+    ext_200_pct?: number;
     ext_250_pct: number;
     roc_1_pct: number;
     roc_5_pct: number;
     roc_10_pct: number;
     roc_20_pct: number;
+    roc_63_pct?: number;
+    roc_126_pct?: number;
     d_roc_5_pct: number;
     z_bb_20: number;
     rsi_5: number;
@@ -549,6 +616,7 @@ export interface TooBusyRegimeResponse {
     vix_term_ratio?: number | null;
     prev_above_50?: boolean;
     is_above_250d: boolean;
+    is_above_200d?: boolean;
     is_above_50d: boolean;
     is_above_20d: boolean;
     is_above_ema_10?: boolean;
@@ -619,6 +687,7 @@ export interface TooBusyRebalancePayload {
   current_gold_shares?: number;
   current_cash_etf_shares: number;
   hysteresis_pct: number;
+  cold_start_pilot_enabled?: boolean;
   opened_intraday_today: boolean;
   override_target_long_pct?: number | null;
   override_target_short_pct?: number | null;
@@ -650,6 +719,8 @@ export interface TooBusyRebalanceResponse {
   profit_lock?: TooBusyProfitLockInfo;
   daily_risk_warning?: TooBusyDailyRiskWarning;
   mental_reset?: TooBusyMentalResetGuard;
+  cold_start_pilot?: TooBusyColdStartPilotInfo;
+  portfolio_beta_telemetry?: TooBusyPortfolioBetaTelemetry | null;
   current_allocation: {
     long_etf: string;
     long_shares: number;
@@ -704,6 +775,8 @@ export interface TooBusyBacktestResponse {
   avg_loss_pct?: number;
   payoff_ratio?: number;
   profit_factor?: number;
+  daily_hit_rate_pct?: number;
+  sub_50_month_pct?: number;
   worst_5d_return_pct?: number;
   start_year: string;
   end_year: string;

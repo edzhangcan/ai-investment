@@ -48,8 +48,8 @@ def _base_bull_reclaim_features(**overrides):
     return base
 
 
-def test_tc764_01_dec21_forensic_replay_caps_qqu_to_40_and_surfaces_advisories():
-    """TC-764-01: Exact Dec 21, 2026 ^NDX snapshot caps PRISM_SHIELD_2X (CA) at 40% QQU.TO + 60% CBIL.TO."""
+def test_tc764_01_dec21_forensic_replay_caps_qqu_to_30_and_surfaces_advisories():
+    """TC-764-01: Exact Dec 21, 2026 ^NDX snapshot hardens raw to 60%, Vol20 to 40%, and Snapback Cap to 30% QQU.TO."""
     gold_off = {
         "symbol": "CGL.TO",
         "reference_symbol": "GLD",
@@ -65,15 +65,16 @@ def test_tc764_01_dec21_forensic_replay_caps_qqu_to_40_and_surfaces_advisories()
         market="CA",
         gold_trend_state=gold_off,
     )
-    assert res["target_long_pct"] == 40.0
+    assert res["target_long_pct"] == 30.0
     assert res["target_gold_pct"] == 0.0
-    assert res["target_cash_pct"] == 60.0
+    assert res["target_cash_pct"] == 70.0
 
     rh = res["risk_hardening"]
     assert rh["is_triggered"] is True
     assert rh["buffer_50d_triggered"] is True
     assert rh["high_vol_near_50d_triggered"] is True
     assert rh["declining_50d_slope_triggered"] is True
+    assert rh["snapback_cap_triggered"] is True
     assert rh["pre_hardening_long_pct"] == 100.0
     assert rh["post_hardening_long_pct"] == 60.0
 
@@ -177,9 +178,9 @@ def test_tc764_05_core_1x_exempt_and_macro_advisory_never_mutates_weight():
     assert r_core["macro_advisory"]["display_only"] is True
     assert r_core["macro_advisory"]["has_warnings"] is True
 
-    # Toggling severe macro stress values on leveraged mode must NOT alter target_long_pct
+    # Toggling severe macro stress values (TNX/DXY/VIX term) on leveraged mode must NOT alter target_long_pct
     f_no_macro = _base_bull_reclaim_features(tnx_level=3.8, dxy_level=99.0, vix_term_ratio=0.85, roc_5_pct=2.0, rsi_5=55.0)
-    f_high_macro = _base_bull_reclaim_features(tnx_level=5.2, dxy_level=108.0, vix_term_ratio=1.12, roc_5_pct=7.5, rsi_5=76.0)
+    f_high_macro = _base_bull_reclaim_features(tnx_level=5.2, dxy_level=108.0, vix_term_ratio=1.12, roc_5_pct=2.0, rsi_5=55.0)
     r_no = TooBusyEngine.evaluate_from_features(f_no_macro, strategy_profile="PRISM_SHIELD_2X", market="US")
     r_hi = TooBusyEngine.evaluate_from_features(f_high_macro, strategy_profile="PRISM_SHIELD_2X", market="US")
     assert r_no["target_long_pct"] == r_hi["target_long_pct"]
@@ -281,6 +282,6 @@ def test_tc764_08_dec18_to_dec21_hysteresis_blocks_whipsaw_buy():
             hysteresis_pct=30.0,
             use_live=False,
         )
-    assert ticket["target_allocation"]["target_long_pct"] == 40.0
+    assert ticket["target_allocation"]["target_long_pct"] == 30.0
     assert ticket["rebalance_required"] is False
     assert ticket["order_steps"] == []

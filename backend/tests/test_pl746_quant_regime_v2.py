@@ -332,7 +332,7 @@ def test_tc_746_06_scoring_math_and_early_close_gating(session: Session):
 
 def test_tc_746_07_scorecard_summary_kpis_split_and_calibration(session: Session):
     """TC-746-07: Verifies 1σ/1.5σ hit rates, TQQQ vs Holdings split, and all 4 calibration verdicts."""
-    base_day = date(2026, 12, 2)
+    base_day = date.today()
     now_utc = datetime.now(timezone.utc)
 
     # Start with 2 rows -> INSUFFICIENT_DATA

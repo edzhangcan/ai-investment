@@ -187,6 +187,8 @@ def _simulate_backtest_series(
     worst_5d_ret = 0.0
     port_rets: List[float] = []
     excess_rets: List[float] = []
+    daily_dir_hits = 0
+    monthly_hits: Dict[str, List[int]] = {}
     prev_ym: Optional[str] = None
     monthly_gold_on = False
 
@@ -312,6 +314,11 @@ def _simulate_backtest_series(
 
         port_rets.append(r_port_real)
         excess_rets.append(r_port_real - rf_daily)
+        is_dir_hit = int((w_l > 0.0 and r_ndx > 0.0) or (w_l == 0.0 and w_s == 0.0 and r_ndx <= 0.0) or (w_s > 0.0 and r_ndx < 0.0))
+        daily_dir_hits += is_dir_hit
+        mh = monthly_hits.setdefault(ym_key, [0, 0])
+        mh[0] += is_dir_hit
+        mh[1] += 1
 
         veh_px *= 1.0 + r_long_real
         if in_swing:
@@ -377,6 +384,10 @@ def _simulate_backtest_series(
     gross_win = sum(wins)
     gross_loss = abs(sum(losses))
     profit_factor = round(gross_win / gross_loss, 2) if gross_loss > 0.0 else 0.0
+    daily_hit_rate_pct = round((daily_dir_hits / max(1, len(day_records))) * 100.0, 1)
+    qualifying_months = [v for v in monthly_hits.values() if v[1] >= 10]
+    sub_50_months = sum(1 for h_cnt, tot_cnt in qualifying_months if (h_cnt / float(tot_cnt)) < 0.5)
+    sub_50_month_pct = round((sub_50_months / max(1, len(qualifying_months))) * 100.0, 1)
 
     out: Dict[str, Any] = {
         "yrs": yrs,
@@ -407,6 +418,8 @@ def _simulate_backtest_series(
         "avg_loss_pct": avg_loss,
         "payoff_ratio": payoff,
         "profit_factor": profit_factor,
+        "daily_hit_rate_pct": daily_hit_rate_pct,
+        "sub_50_month_pct": sub_50_month_pct,
         "worst_5d_return_pct": round(worst_5d_ret, 2),
     }
     if include_curve:
@@ -463,6 +476,8 @@ def _simulate_multi_asset_backtest_series(
     worst_5d_ret = 0.0
     port_rets: List[float] = []
     excess_rets: List[float] = []
+    daily_dir_hits = 0
+    monthly_hits: Dict[str, List[int]] = {}
     period_pnls: List[float] = []
     month_ret_accum = 1.0
     prev_ym: Optional[str] = None
@@ -592,6 +607,11 @@ def _simulate_multi_asset_backtest_series(
 
         port_rets.append(r_port_real)
         excess_rets.append(r_port_real - rf_daily)
+        is_dir_hit = int((w_eq > 0.0 and r_qqq_d > 0.0) or (w_eq == 0.0 and r_qqq_d <= 0.0))
+        daily_dir_hits += is_dir_hit
+        mh = monthly_hits.setdefault(ym_key, [0, 0])
+        mh[0] += is_dir_hit
+        mh[1] += 1
         month_ret_accum *= 1.0 + r_port_real
 
         roll5_buf.append(r_port_real)
@@ -653,6 +673,10 @@ def _simulate_multi_asset_backtest_series(
     gross_win = sum(wins)
     gross_loss = abs(sum(losses))
     profit_factor = round(gross_win / gross_loss, 2) if gross_loss > 0.0 else 0.0
+    daily_hit_rate_pct = round((daily_dir_hits / max(1, day_count)) * 100.0, 1)
+    qualifying_months = [v for v in monthly_hits.values() if v[1] >= 10]
+    sub_50_months = sum(1 for h_cnt, tot_cnt in qualifying_months if (h_cnt / float(tot_cnt)) < 0.5)
+    sub_50_month_pct = round((sub_50_months / max(1, len(qualifying_months))) * 100.0, 1)
 
     out: Dict[str, Any] = {
         "yrs": yrs,
@@ -683,6 +707,8 @@ def _simulate_multi_asset_backtest_series(
         "avg_loss_pct": avg_loss,
         "payoff_ratio": payoff,
         "profit_factor": profit_factor,
+        "daily_hit_rate_pct": daily_hit_rate_pct,
+        "sub_50_month_pct": sub_50_month_pct,
         "worst_5d_return_pct": round(worst_5d_ret, 2),
     }
     if include_curve:
@@ -1150,6 +1176,8 @@ def run_backtest(
         "avg_loss_pct": primary["avg_loss_pct"],
         "payoff_ratio": primary["payoff_ratio"],
         "profit_factor": primary["profit_factor"],
+        "daily_hit_rate_pct": primary.get("daily_hit_rate_pct"),
+        "sub_50_month_pct": primary.get("sub_50_month_pct"),
         "worst_5d_return_pct": primary["worst_5d_return_pct"],
         "strategy_comparison": strategy_comparison,
         "strategy_profile_comparison": strategy_profile_comparison,

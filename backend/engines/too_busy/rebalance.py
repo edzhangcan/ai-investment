@@ -25,6 +25,140 @@ def _facade():
     return sys.modules["backend.engines.too_busy_engine"]
 
 
+def compute_portfolio_beta_telemetry(
+    cls,
+    holdings: Optional[List[Dict[str, Any]]] = None,
+    target_long_pct: float = 0.0,
+    target_leverage: float = 2.0,
+    tactical_equity: float = 0.0,
+    long_etf: str = "QQU.TO",
+    use_live: bool = True,
+) -> Optional[Dict[str, Any]]:
+    """
+    Display-only Nasdaq-100 correlation & beta overlap telemetry across user HOLDING stocks
+    and the tactical leveraged ETF sleeve. Strictly informational — NEVER mutates QQU sizing.
+    """
+    if not holdings:
+        return None
+
+    ndx_bars = cls.get_ndx_daily_bars(use_live=use_live, force_refresh=False) if use_live else []
+    ndx_dates = [b[0] for b in ndx_bars[-75:]]
+    ndx_map = {b[0]: float(b[1]) for b in ndx_bars[-75:]}
+
+    rows: List[Dict[str, Any]] = []
+    total_holdings_val = 0.0
+    weighted_beta_sum = 0.0
+
+    # Heuristic fallback betas strictly for offline deterministic tests
+    offline_betas = {"NVDA": (1.85, 0.78), "GOOGL": (0.85, 0.62), "META": (0.95, 0.64), "AAPL": (0.92, 0.72), "MSFT": (0.90, 0.75), "AMZN": (1.05, 0.70), "TSLA": (1.75, 0.60)}
+
+    for h in holdings:
+        sym = str(h.get("symbol") or "").upper().strip()
+        if not sym:
+            continue
+        shares = float(h.get("shares_held") or 0.0)
+        buy_px = float(h.get("buy_in_price") or 0.0)
+        px = buy_px
+        beta_60: Optional[float] = None
+        corr_60: Optional[float] = None
+
+        if use_live:
+            try:
+                s_map = cls.get_vol_daily_map(sym, use_live=True, force_refresh=False)
+                if s_map:
+                    last_d = max(s_map.keys())
+                    px = float(s_map[last_d])
+                    r_s, r_n = [], []
+                    for i in range(1, len(ndx_dates)):
+                        d0, d1 = ndx_dates[i - 1], ndx_dates[i]
+                        if d0 in s_map and d1 in s_map and s_map[d0] > 0 and ndx_map.get(d0, 0) > 0:
+                            r_s.append((s_map[d1] / s_map[d0]) - 1.0)
+                            r_n.append((ndx_map[d1] / ndx_map[d0]) - 1.0)
+                    if len(r_s) >= 20:
+                        ms = sum(r_s) / len(r_s)
+                        mn = sum(r_n) / len(r_n)
+                        cov = sum((a - ms) * (b - mn) for a, b in zip(r_s, r_n)) / len(r_s)
+                        vs = sum((a - ms) ** 2 for a in r_s) / len(r_s)
+                        vn = sum((b - mn) ** 2 for b in r_n) / len(r_n)
+                        if vs > 1e-12 and vn > 1e-12:
+                            corr_60 = round(cov / math.sqrt(vs * vn), 2)
+                            beta_60 = round(cov / vn, 2)
+            except Exception:
+                pass
+        else:
+            b_fb, c_fb = offline_betas.get(sym, (1.0, 0.60))
+            beta_60, corr_60 = b_fb, c_fb
+            if px <= 0:
+                px = 100.0
+
+        mkt_val = round(max(0.0, shares * px), 2) if (shares > 0 and px > 0) else 0.0
+        eff_b = float(beta_60) if beta_60 is not None else 1.0
+        if mkt_val > 0:
+            total_holdings_val += mkt_val
+            weighted_beta_sum += mkt_val * eff_b
+        rows.append({
+            "symbol": sym,
+            "shares_held": round(shares, 4),
+            "price": round(px, 2) if px > 0 else None,
+            "market_value": mkt_val,
+            "beta_60d_ndx": beta_60,
+            "corr_60d_ndx": corr_60,
+        })
+
+    if not rows:
+        return None
+
+    holdings_beta = (
+        round(weighted_beta_sum / total_holdings_val, 2)
+        if total_holdings_val > 0
+        else round(sum(float(r["beta_60d_ndx"] or 1.0) for r in rows) / len(rows), 2)
+    )
+    sleeve_beta = round((max(0.0, float(target_long_pct)) / 100.0) * float(target_leverage or 2.0), 2)
+    tac_eq = max(0.0, float(tactical_equity))
+    tot_combined = total_holdings_val + tac_eq
+    combined_beta = (
+        round((total_holdings_val * holdings_beta + tac_eq * sleeve_beta) / tot_combined, 2)
+        if tot_combined > 0
+        else sleeve_beta
+    )
+
+    high_overlap = bool(combined_beta >= 1.20 or (holdings_beta >= 1.15 and target_long_pct >= 40.0))
+    if high_overlap:
+        level = "ELEVATED_STACKING"
+        note_en = (
+            f"Display-Only Overlap Monitor (does NOT alter {long_etf} sizing): Your {len(rows)} stock holding(s) carry ~{holdings_beta:.2f}x ^NDX beta; "
+            f"combined with {int(target_long_pct)}% {long_etf} ({sleeve_beta:.2f}x), total tracked ^NDX beta is ~{combined_beta:.2f}x."
+        )
+        note_zh = (
+            f"持仓叠加风险透视（仅展示，不改变 {long_etf} 目标仓位）：您的 {len(rows)} 只正股持仓纳指 Beta 约 {holdings_beta:.2f}x；"
+            f"叠加 {int(target_long_pct)}% {long_etf} ({sleeve_beta:.2f}x) 后，合并跟踪纳指敞口 Beta 约 {combined_beta:.2f}x。"
+        )
+    else:
+        level = "BALANCED"
+        note_en = (
+            f"Display-Only Overlap Monitor (does NOT alter {long_etf} sizing): {len(rows)} stock holding(s) (~{holdings_beta:.2f}x ^NDX beta) "
+            f"+ {int(target_long_pct)}% {long_etf} ({sleeve_beta:.2f}x) → combined tracked ^NDX beta ~{combined_beta:.2f}x."
+        )
+        note_zh = (
+            f"持仓叠加风险透视（仅展示，不改变 {long_etf} 目标仓位）：{len(rows)} 只正股持仓（Beta {holdings_beta:.2f}x）"
+            f"+ {int(target_long_pct)}% {long_etf} ({sleeve_beta:.2f}x) → 合并跟踪纳指 Beta 约 {combined_beta:.2f}x。"
+        )
+
+    return {
+        "display_only": True,
+        "modifies_qqu_sizing": False,
+        "level": level,
+        "holdings_count": len(rows),
+        "holdings_total_value": round(total_holdings_val, 2),
+        "holdings_weighted_beta_ndx": holdings_beta,
+        "tactical_sleeve_beta_ndx": sleeve_beta,
+        "combined_effective_beta_ndx": combined_beta,
+        "holdings": rows,
+        "note_en": note_en,
+        "note_zh": note_zh,
+    }
+
+
 def _audit_small_account_frictions(
     opened_intraday_today: bool,
     has_sells: bool,
@@ -99,6 +233,8 @@ def compute_rebalance_ticket(
     custom_secondary_price: Optional[float] = None,
     current_bond_shares: int = 0,
     custom_bond_price: Optional[float] = None,
+    cold_start_pilot_enabled: bool = True,
+    stock_holdings: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """Calculates exact whole-share <$10K EOD orders with 10% hysteresis and SELL-before-BUY sequencing."""
     pl_mode = cls._normalize_profit_lock_mode(profit_lock_mode)
@@ -185,6 +321,64 @@ def compute_rebalance_ticket(
         target_long_pct = post_user_pl
         regime["profit_lock"] = updated_pl
 
+    # Cold-Start Pilot Tranching: prevents fresh 0% -> 50% lump-sum top-chasing in fragile/split regimes.
+    # Strictly driven by market structure (200D SMA, Death Cross, 3M/6M momentum, macro stress, split consensus) —
+    # NEVER adjusted by user's single-stock holdings.
+    pre_pilot_target_long_pct = float(target_long_pct)
+    feat_r = regime.get("features") or {}
+    macro_adv = regime.get("macro_advisory") or {}
+    consensus = regime.get("regime_consensus") or {}
+    pilot_reasons: List[str] = []
+    if feat_r.get("is_above_200d") is False:
+        pilot_reasons.append("BELOW_200D_SMA")
+    if feat_r.get("sma_50") is not None and feat_r.get("sma_250") is not None and float(feat_r["sma_50"]) <= float(feat_r["sma_250"]):
+        pilot_reasons.append("DEATH_CROSS_50_BELOW_250")
+    if macro_adv.get("macro_headwind_triggered"):
+        pilot_reasons.append("MACRO_HEADWIND")
+    if consensus.get("state") == "SPLIT_CAUTION":
+        pilot_reasons.append("SPLIT_REGIME_CONSENSUS")
+    if feat_r.get("roc_63_pct") is not None and feat_r.get("roc_126_pct") is not None and float(feat_r["roc_63_pct"]) < 0.0 and float(feat_r["roc_126_pct"]) < 0.0:
+        pilot_reasons.append("NEGATIVE_3M_6M_MOMENTUM")
+
+    is_cold_start_eligible = bool(
+        cold_start_pilot_enabled
+        and has_capital
+        and not bool(regime.get("rebalance_locked"))
+        and n_long == 0
+        and curr_long_pct == 0.0
+        and pre_pilot_target_long_pct >= 40.0
+        and override_target_long_pct is None
+        and not is_multi_asset
+        and regime["strategy_mode"] != "CORE_1X"
+        and len(pilot_reasons) > 0
+    )
+    cold_start_pilot_triggered = False
+    if is_cold_start_eligible:
+        pilot_cap = max(20.0, round((pre_pilot_target_long_pct * 0.5) / 10.0) * 10.0)
+        if pilot_cap < pre_pilot_target_long_pct:
+            target_long_pct = pilot_cap
+            cold_start_pilot_triggered = True
+
+    cold_start_pilot_info = {
+        "enabled": bool(cold_start_pilot_enabled),
+        "is_triggered": cold_start_pilot_triggered,
+        "pre_pilot_long_pct": pre_pilot_target_long_pct,
+        "post_pilot_long_pct": float(target_long_pct),
+        "reasons": pilot_reasons,
+        "note_en": (
+            f"Cold-Start Pilot Tranche Active ({', '.join(pilot_reasons)}): Capped Day-1 fresh entry from "
+            f"0% → {int(target_long_pct)}% {long_sym} (instead of {int(pre_pilot_target_long_pct)}% lump-sum) to avoid top-chasing in a fragile/split regime."
+            if cold_start_pilot_triggered
+            else "Cold-Start Pilot standby (applies only when entering fresh from 0% equity into a fragile/split regime)."
+        ),
+        "note_zh": (
+            f"冷启动试探分批建仓已生效（触发因子：{', '.join(pilot_reasons)}）：空仓首日建仓已由一次性 "
+            f"{int(pre_pilot_target_long_pct)}% 收紧为 {int(target_long_pct)}% {long_sym} 试探仓，规避分歧/均线弱势区高位一次性满打。"
+            if cold_start_pilot_triggered
+            else "冷启动分批保护待命（仅在空仓 0% 首次进入脆弱或跨模型分歧区间时自动将首笔仓位减半试探）。"
+        ),
+    }
+
     target_primary_long_pct = target_long_pct
     target_sec_pct = 0.0
     target_gold_pct = 0.0
@@ -211,6 +405,7 @@ def compute_rebalance_ticket(
     is_defensive_cut = bool(has_capital and (curr_long_pct - target_long_pct) >= def_step and has_long_holding)
     within_hyst_trigger = bool(
         abs(target_long_pct - curr_long_pct) >= hyst
+        or (cold_start_pilot_triggered and abs(pre_pilot_target_long_pct - curr_long_pct) >= hyst)
         or abs(target_sec_pct - curr_sec_pct) >= hyst
         or abs(target_short_pct - curr_short_pct) >= hyst
         or abs(target_gold_pct - curr_gold_pct) >= hyst
@@ -339,6 +534,21 @@ def compute_rebalance_ticket(
             "message_en": daily_risk_warning["note_en"],
             "message_zh": daily_risk_warning["note_zh"],
         })
+    if cold_start_pilot_triggered:
+        friction_warnings.append({
+            "code": "COLD_START_PILOT_TRANCHE",
+            "severity": "MEDIUM",
+            "message_en": cold_start_pilot_info["note_en"],
+            "message_zh": cold_start_pilot_info["note_zh"],
+        })
+    portfolio_beta_telemetry = cls.compute_portfolio_beta_telemetry(
+        holdings=stock_holdings,
+        target_long_pct=target_long_pct,
+        target_leverage=float(v.get("leverage", 2.0)),
+        tactical_equity=total_equity,
+        long_etf=long_sym,
+        use_live=use_live,
+    )
     mental_reset = regime.get("mental_reset") or cls._compute_mental_reset_guard(regime.get("features") or {})
 
     gold_frag_en = f", {target_gold_pct:.0f}% {gold_sym}" if target_gold_pct > 0 else ""
@@ -407,6 +617,8 @@ def compute_rebalance_ticket(
         "profit_lock": regime.get("profit_lock"),
         "daily_risk_warning": daily_risk_warning,
         "mental_reset": mental_reset,
+        "cold_start_pilot": cold_start_pilot_info,
+        "portfolio_beta_telemetry": portfolio_beta_telemetry,
         "friction_warnings": friction_warnings,
         "action_summary_en": (
             "REBALANCE LOCKED — Live ^NDX historical bars unavailable; order generation paused for capital safety."
@@ -481,6 +693,7 @@ def get_daily_launch_advice(
     current_gold_shares: int = 0,
     current_secondary_shares: int = 0,
     current_bond_shares: int = 0,
+    cold_start_pilot_enabled: bool = True,
 ) -> Dict[str, Any]:
     """Generates the App-Launch Daily Advice Banner banner payload with live clock & beginner verdict."""
     ticket = cls.compute_rebalance_ticket(
@@ -509,6 +722,7 @@ def get_daily_launch_advice(
         current_gold_shares=current_gold_shares,
         current_secondary_shares=current_secondary_shares,
         current_bond_shares=current_bond_shares,
+        cold_start_pilot_enabled=cold_start_pilot_enabled,
     )
     regime = ticket.pop("_regime")
     clock = cls.get_execution_clock_status(now_est=now_est)
