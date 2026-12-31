@@ -121,6 +121,21 @@ export interface TooBusyContinuousModelState {
   note_zh: string;
 }
 
+export interface TooBusyKnifeEdgeZoneInfo {
+  is_active: boolean;
+  near_50d: boolean;
+  near_250d: boolean;
+  ext_50_pct: number;
+  ext_250_pct: number;
+  band_pct: number;
+  hard_exit_line_50d?: number | null;
+  taper_triggered: boolean;
+  pre_taper_long_pct: number;
+  post_taper_long_pct: number;
+  note_en: string;
+  note_zh: string;
+}
+
 export interface TooBusyColdStartPilotInfo {
   enabled: boolean;
   is_triggered: boolean;
@@ -568,6 +583,7 @@ export interface TooBusyRegimeResponse {
   mental_reset?: TooBusyMentalResetGuard;
   macro_advisory?: TooBusyMacroAdvisoryInfo;
   regime_consensus?: TooBusyRegimeConsensusInfo;
+  knife_edge_zone?: TooBusyKnifeEdgeZoneInfo;
   continuous_model_state?: TooBusyContinuousModelState | null;
   vehicles: {
     long_etf: string;
@@ -634,6 +650,7 @@ export interface TooBusyRegimeResponse {
     futures_price: number;
     reference_close: number;
     futures_change_pct: number;
+    nq_basis_unverified?: boolean;
     implied_ndx_open: number;
     implied_tqqq_gap_pct: number;
     implied_sqqq_gap_pct: number;

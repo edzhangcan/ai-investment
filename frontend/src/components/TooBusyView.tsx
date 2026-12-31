@@ -173,6 +173,7 @@ export const TooBusyView: React.FC<TooBusyViewProps> = ({
         setPlainTalkOn={setPlainTalkOn}
         refreshingLive={refreshingLive}
         onRefreshLive={() => loadAll(true)}
+        flickerSuppressedNotice={ws.flickerSuppressedNotice}
         isZh={isZh}
       />
 

@@ -28,6 +28,7 @@ export interface TooBusyHeaderAndControlsProps {
   setPlainTalkOn: React.Dispatch<React.SetStateAction<boolean>>;
   refreshingLive: boolean;
   onRefreshLive: () => void;
+  flickerSuppressedNotice?: { pendingTargetPct: number; pendingRegime: string } | null;
   isZh: boolean;
 }
 
@@ -49,6 +50,7 @@ export const TooBusyHeaderAndControls: React.FC<TooBusyHeaderAndControlsProps> =
   setPlainTalkOn,
   refreshingLive,
   onRefreshLive,
+  flickerSuppressedNotice,
   isZh,
 }) => {
   const { vehicles, data_freshness } = regimeData;
@@ -369,6 +371,42 @@ export const TooBusyHeaderAndControls: React.FC<TooBusyHeaderAndControlsProps> =
                 <span>{isZh ? regimeData.risk_hardening.note_zh : regimeData.risk_hardening.note_en}</span>
               </div>
             )}
+            {regimeData.knife_edge_zone?.is_active && (
+              <div className="w-full px-3.5 py-2.5 rounded-[4px] border border-warning-border bg-warning-bg/35 text-xs flex flex-col gap-1.5 text-content-primary">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="prism-badge-warning font-mono">
+                      {regimeData.knife_edge_zone.taper_triggered
+                        ? (isZh
+                            ? `50D 刀锋软着陆缓冲 (${regimeData.knife_edge_zone.pre_taper_long_pct}% → ${regimeData.knife_edge_zone.post_taper_long_pct}%)`
+                            : `50D KNIFE-EDGE TAPER (${regimeData.knife_edge_zone.pre_taper_long_pct}% → ${regimeData.knife_edge_zone.post_taper_long_pct}%)`)
+                        : (isZh ? '均线刀锋震荡预警 (±0.35%)' : 'KNIFE-EDGE RAIL PROXIMITY (±0.35%)')}
+                    </span>
+                    {regimeData.knife_edge_zone.hard_exit_line_50d != null && (
+                      <span className="font-mono font-semibold text-content-primary">
+                        {isZh
+                          ? `有效清仓确认线: $${regimeData.knife_edge_zone.hard_exit_line_50d.toLocaleString()} (-0.35%)`
+                          : `Confirmed 0% Exit Line: $${regimeData.knife_edge_zone.hard_exit_line_50d.toLocaleString()} (-0.35%)`}
+                      </span>
+                    )}
+                  </div>
+                  {flickerSuppressedNotice && (
+                    <button
+                      type="button"
+                      onClick={() => loadAll(true)}
+                      className="px-2.5 py-1 rounded-[4px] border border-brand bg-brand text-white font-mono text-xs cursor-pointer hover:opacity-90"
+                    >
+                      {isZh
+                        ? `尾盘防抖拦截 (${flickerSuppressedNotice.pendingTargetPct}%) · 点击立即复核`
+                        : `MOC Flicker Held (${flickerSuppressedNotice.pendingTargetPct}%) · Confirm Now`}
+                    </button>
+                  )}
+                </div>
+                <p className="leading-relaxed text-content-secondary font-editorial">
+                  {isZh ? regimeData.knife_edge_zone.note_zh : regimeData.knife_edge_zone.note_en}
+                </p>
+              </div>
+            )}
             {regimeData.regime_consensus && (() => {
               const rc = regimeData.regime_consensus!;
               const isSplit = rc.state === 'SPLIT_CAUTION';
@@ -560,6 +598,11 @@ export const TooBusyHeaderAndControls: React.FC<TooBusyHeaderAndControlsProps> =
                     {(ah.posture_badge_zh || ah.posture_badge_en) && (
                       <span className={`${badgeCls} font-mono`}>
                         {isZh ? ah.posture_badge_zh : ah.posture_badge_en}
+                      </span>
+                    )}
+                    {ah.nq_basis_unverified && (
+                      <span className="prism-badge-neutral font-mono">
+                        {isZh ? 'TQQQ 盘后直读' : 'TQQQ EXT ANCHORED'}
                       </span>
                     )}
                     <span className="leading-relaxed">

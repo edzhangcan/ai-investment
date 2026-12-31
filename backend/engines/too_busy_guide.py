@@ -928,6 +928,26 @@ def _build_action_verdict(regime: Dict[str, Any]) -> Dict[str, str]:
             "analogy_zh": "风浪平息后的右侧匝道：当 10日波动率回落至 52% 安全线下且短均线转强，先按 30%–40% 分步登车接力反弹。",
         }
 
+    if regime["regime_code"] == "KNIFE_EDGE_50D_TAPER":
+        ke = regime.get("knife_edge_zone") or {}
+        hard_exit = float(ke.get("hard_exit_line_50d") or round(sma_50 * 0.9965, 2))
+        return {
+            "verdict_color": "AMBER",
+            "headline_en": f"50D KNIFE-EDGE BUFFER: Hold {int(long_pct)}% {long_sym} + {int(cash_pct)}% {cash_sym} (Exit < ${hard_exit:,.0f})",
+            "headline_zh": f"50日线刀锋缓冲带：保持 {int(long_pct)}% {long_sym} + {int(cash_pct)}% {cash_sym}（跌破 ${hard_exit:,.0f} 再清仓）",
+            "why_plain_en": (
+                f"Nasdaq-100 (${c:,.0f}) is hovering within ±0.35% of its 50-day SMA (${sma_50:,.0f}) while below the 250-day line (${sma_250:,.0f}). "
+                f"Soft-landing taper holds a calm {int(long_pct)}% {long_sym} pilot instead of flipping 50% ↔ 0% on closing-bell noise. "
+                f"Full 0% exit triggers cleanly below ${hard_exit:,.0f} (-0.35%)."
+            ),
+            "why_plain_zh": (
+                f"纳指100 (${c:,.0f}) 正在 50日均线 (${sma_50:,.0f}) 上下 ±0.35% 窄幅震荡（仍位于 250日均线 ${sma_250:,.0f} 下方）。"
+                f"软着陆缓冲机制自动维持 {int(long_pct)}% {long_sym} 试探仓，消除尾盘几点的 50% ↔ 0% 反复跳变；仅当有效跌破 ${hard_exit:,.0f} (-0.35%) 时才执行全面清仓。"
+            ),
+            "analogy_en": "Shock absorbers on a gravel shoulder: instead of slamming the emergency brake at 50% -> 0% on every tiny pebble, ease down to 20% and exit completely only if you truly cross the -0.35% rumble strip.",
+            "analogy_zh": "碎石路肩上的缓冲减震器：不在压到 1 点碎石时就把 50% 一脚刹死到 0%，而是先降至 20% 平稳过渡，真跌破 -0.35% 警戒带再彻底撤离。",
+        }
+
     if regime["regime_code"] == "POST_250D_ROLLOVER_WATCH":
         return {
             "verdict_color": "AMBER",

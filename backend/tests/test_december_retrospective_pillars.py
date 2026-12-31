@@ -136,7 +136,7 @@ def test_p1_cold_start_pilot_tranche_and_p2_display_only_beta_never_alters_qqu()
     """
     gold_off = {"symbol": "CGL.TO", "trend_on": False, "price": 26.4, "source": "OFFLINE_TEST"}
     mocked_regime = TooBusyEngine.evaluate_from_features(
-        _dec30_rollover_features(),
+        _dec30_rollover_features(current_close=27670.7, ext_50_pct=0.45),
         strategy_profile="PRISM_SHIELD_2X",
         market="CA",
         gold_trend_state=gold_off,
@@ -195,7 +195,7 @@ def test_p1_cold_start_pilot_tranche_and_p2_display_only_beta_never_alters_qqu()
 def test_p2_regime_consensus_and_p3_honest_rollover_label():
     """Pillar 2 & 3: Dec 30 rollover classifies as POST_250D_ROLLOVER_WATCH (not RECOVERY_PIVOT) and SPLIT_CAUTION."""
     reg = TooBusyEngine.evaluate_from_features(
-        _dec30_rollover_features(),
+        _dec30_rollover_features(current_close=27670.7, ext_50_pct=0.45),
         strategy_profile="PRISM_SHIELD_2X",
         market="CA",
     )
@@ -208,8 +208,8 @@ def test_p2_regime_consensus_and_p3_honest_rollover_label():
     assert guide["action_verdict"]["verdict_color"] == "AMBER"
     assert "50D" in guide["action_verdict"]["headline_en"]
 
-    # True upward recovery (came from below 250D, positive 5D momentum & non-negative d_roc_5) stays RECOVERY_PIVOT
-    rec_feat = _dec30_rollover_features(prev_above_250=False, roc_5_pct=2.8, d_roc_5_pct=1.4)
+    # True upward recovery (came from below 250D, outside ±0.35% knife-edge, positive 5D momentum & non-negative d_roc_5) stays RECOVERY_PIVOT
+    rec_feat = _dec30_rollover_features(current_close=27670.7, ext_50_pct=0.45, prev_above_250=False, roc_5_pct=2.8, d_roc_5_pct=1.4)
     reg_rec = TooBusyEngine.evaluate_from_features(rec_feat, strategy_profile="PRISM_SHIELD_2X", market="CA")
     assert reg_rec["regime_code"] == "RECOVERY_PIVOT"
 

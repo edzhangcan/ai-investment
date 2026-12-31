@@ -341,6 +341,28 @@ def _score_sub_strategies(
         snapback_cap_triggered = True
     post_snapback_long_pct = float(target_long_pct)
 
+    # Soft-Landing 50D SMA Knife-Edge Taper (±0.35% around 50D SMA when <= 250D SMA & roc_10 > 0)
+    # Eliminates 1-point closing-auction cliffs (50% <-> 0%) while preserving immediate 0% crash exits below -0.35%.
+    pre_taper_long_pct = float(target_long_pct)
+    knife_edge_taper_triggered = False
+    if (
+        mode != "CORE_1X"
+        and not is_panic_flush
+        and c <= sma_250
+        and abs(ext_50) <= eng_cls.KNIFE_EDGE_50D_BAND_PCT
+        and roc_10 > 0.0
+    ):
+        taper_lvl = float(eng_cls.KNIFE_EDGE_50D_TAPER_PCT)
+        if target_long_pct > taper_lvl:
+            target_long_pct = taper_lvl
+            knife_edge_taper_triggered = True
+        elif target_long_pct == 0.0 and c > sma_20:
+            target_long_pct = taper_lvl
+            knife_edge_taper_triggered = True
+        if knife_edge_taper_triggered:
+            target_cash_pct = max(0.0, round(100.0 - target_long_pct - target_short_pct, 1))
+    post_taper_long_pct = float(target_long_pct)
+
     # Opt-in ^VXN / ^VIX Volatility-Regime Sizing Throttle (strictly OFF by default; leveraged tracks only)
     vol_mode = _facade().TooBusyEngine._normalize_vol_throttle_mode(vol_throttle_mode)
     cap_pct: Optional[float] = 60.0 if vol_mode == "CAP_60" else (50.0 if vol_mode == "CAP_50" else None)
@@ -438,6 +460,9 @@ def _score_sub_strategies(
         "snapback_cap_triggered": snapback_cap_triggered,
         "pre_snapback_long_pct": pre_snapback_long_pct,
         "post_snapback_long_pct": post_snapback_long_pct,
+        "knife_edge_taper_triggered": knife_edge_taper_triggered,
+        "pre_taper_long_pct": pre_taper_long_pct,
+        "post_taper_long_pct": post_taper_long_pct,
         "event_guardrail_enabled": bool(event_guardrail_enabled),
         "event_status": event_status,
         "event_triggered": event_triggered,
@@ -587,12 +612,16 @@ def _build_decision_waterfall(
     vt_active = bool(vol_throttle_info.get("is_triggered"))
     pl_active = bool(profit_lock_info.get("is_triggered"))
     sb_active = bool(scores.get("snapback_cap_triggered"))
-    guard_active = bool(ev_active or vt_active or pl_active or sb_active)
+    ke_active = bool(scores.get("knife_edge_taper_triggered"))
+    guard_active = bool(ev_active or vt_active or pl_active or sb_active or ke_active)
     guard_tags_en: List[str] = []
     guard_tags_zh: List[str] = []
     if sb_active:
         guard_tags_en.append("5D Snapback Cap (<=30%)")
         guard_tags_zh.append("5日急弹封顶 (<=30%)")
+    if ke_active:
+        guard_tags_en.append("Knife-Edge ±0.35% Taper (→20%)")
+        guard_tags_zh.append("50D刀锋缓冲 (→20%)")
     if vt_active:
         guard_tags_en.append(f"Vol Throttle ({vol_throttle_info.get('mode')})")
         guard_tags_zh.append(f"高波限仓 ({vol_throttle_info.get('mode')})")
@@ -1046,6 +1075,12 @@ def _classify_market_regime(features: Dict[str, Any], scores: Dict[str, Any]) ->
     """Returns (regime_code, regime_label_en, regime_label_zh) from trend averages & S4/S5 states."""
     c, sma_50, sma_250 = float(features["current_close"]), float(features["sma_50"]), float(features["sma_250"])
 
+    if scores.get("knife_edge_taper_triggered"):
+        return (
+            "KNIFE_EDGE_50D_TAPER",
+            "50D SMA Knife-Edge Zone (±0.35% — Soft-Landing 20% Buffer)",
+            "50日均线刀锋震荡带（±0.35% 缓冲软着陆至 20%）",
+        )
     if c > sma_250 and c > sma_50:
         if scores["s5_state"] == "ACTIVE_TRIM":
             return ("BULL_OVEREXTENDED_TRIM", "Bull Overextended (Velocity Trim to 30%–60%)", "牛市超涨减速（速率衰减降仓锁利至 30%–60%）")
@@ -1522,6 +1557,53 @@ def evaluate_from_features(
         cash_etf=vehicles["cash_etf"],
     )
 
+    eng_cls = _facade().TooBusyEngine
+    ext_50_v = float(features.get("ext_50_pct") or 0.0)
+    ext_250_v = float(features.get("ext_250_pct") or 0.0)
+    sma_50_v = float(features.get("sma_50") or 0.0)
+    band_v = float(eng_cls.KNIFE_EDGE_50D_BAND_PCT)
+    hard_exit_50d = round(sma_50_v * (1.0 - band_v / 100.0), 2) if sma_50_v > 0 else None
+    ke_near_50d = abs(ext_50_v) <= band_v
+    ke_near_250d = abs(ext_250_v) <= band_v
+    ke_taper_trig = bool(scores.get("knife_edge_taper_triggered"))
+    ke_pre = float(scores.get("pre_taper_long_pct", scores["target_long_pct"]))
+    ke_post = float(scores.get("post_taper_long_pct", scores["target_long_pct"]))
+    if ke_taper_trig:
+        ke_note_en = (
+            f"^NDX sits inside the ±{band_v:.2f}% 50D SMA Knife-Edge Zone ({ext_50_v:+.2f}%, 50D ${sma_50_v:,.2f}). "
+            f"Soft-landing taper holds {int(ke_post)}% {vehicles['long_etf']} (instead of flipping {int(ke_pre)}% ↔ 0% on closing-bell noise); "
+            f"confirmed 0% exit triggers cleanly below ${hard_exit_50d:,.2f} (-{band_v:.2f}%)."
+        )
+        ke_note_zh = (
+            f"^NDX 正处于 50日均线 ±{band_v:.2f}% 刀锋震荡带内（偏离 {ext_50_v:+.2f}%，50日线 ${sma_50_v:,.2f}）。"
+            f"软着陆缓冲机制已锁定为 {int(ke_post)}% {vehicles['long_etf']}（消除尾盘微小抖动引发的 {int(ke_pre)}% ↔ 0% 剧烈跳变）；"
+            f"仅当有效跌破 ${hard_exit_50d:,.2f} (-{band_v:.2f}%) 时才触发 0% 全面清仓。"
+        )
+    elif ke_near_50d or ke_near_250d:
+        ke_note_en = (
+            f"^NDX is within ±{band_v:.2f}% of a major trend rail (50D {ext_50_v:+.2f}% / 250D {ext_250_v:+.2f}%) — watch for closing-auction whipsaw."
+        )
+        ke_note_zh = (
+            f"^NDX 紧贴关键均线（50日 {ext_50_v:+.2f}% / 250日 {ext_250_v:+.2f}%），尾盘撮合时段谨防均线上下反复拉锯。"
+        )
+    else:
+        ke_note_en = "Price is cleanly away from 50D/250D SMA knife-edge bands."
+        ke_note_zh = "当前指数远离 50日/250日均线刀锋震荡带，信号稳定。"
+    knife_edge_zone_info = {
+        "is_active": bool(ke_near_50d or ke_near_250d),
+        "near_50d": ke_near_50d,
+        "near_250d": ke_near_250d,
+        "ext_50_pct": round(ext_50_v, 2),
+        "ext_250_pct": round(ext_250_v, 2),
+        "band_pct": band_v,
+        "hard_exit_line_50d": hard_exit_50d,
+        "taper_triggered": ke_taper_trig,
+        "pre_taper_long_pct": ke_pre,
+        "post_taper_long_pct": ke_post,
+        "note_en": ke_note_en,
+        "note_zh": ke_note_zh,
+    }
+
     return {
         "strategy_profile": profile_cfg["id"] if profile_cfg is not None else None,
         "strategy_profile_label_en": profile_cfg["label_en"] if profile_cfg is not None else None,
@@ -1552,6 +1634,7 @@ def evaluate_from_features(
         "mental_reset": mental_reset_info,
         "macro_advisory": macro_advisory_info,
         "regime_consensus": regime_consensus_info,
+        "knife_edge_zone": knife_edge_zone_info,
         "continuous_model_state": None,
         "vehicles": vehicles,
         "features": features,
@@ -1621,6 +1704,7 @@ def fetch_live_futures_gap(
             "futures_price": round(last_ndx_close, 2),
             "reference_close": round(last_ndx_close, 2),
             "futures_change_pct": 0.0,
+            "nq_basis_unverified": False,
             "implied_ndx_open": round(last_ndx_close, 2),
             "implied_tqqq_gap_pct": 0.0,
             "implied_sqqq_gap_pct": 0.0,
@@ -1648,8 +1732,9 @@ def fetch_live_futures_gap(
     chart = cls._fetch_yahoo_chart_json(
         "NQ=F", "range=5d&interval=5m&includePrePost=true", timeout=4.0, force_refresh=force_refresh
     )
-    nq_live = last_ndx_close
-    nq_ref = last_ndx_close
+    nq_live: Optional[float] = None
+    nq_ref: Optional[float] = None
+    nq_basis_unverified = False
     nq_last_dt: Optional[datetime.datetime] = None
     ny_tz = _facade()._get_ny_tz()
     now_et = _facade().datetime.datetime.now(ny_tz)
@@ -1674,9 +1759,9 @@ def fetch_live_futures_gap(
         elif valid_bars:
             nq_live = valid_bars[-1][1]
 
-        if is_cash_open:
+        if is_cash_open and nq_live is not None:
             nq_ref = nq_live
-        elif valid_bars:
+        elif valid_bars and nq_live is not None:
             # Yahoo CME NQ=F bars are delayed; the bar stamped at the cash close (16:00 / 13:00 ET) best matches
             # the settled ^NDX close + futures basis, so include it (<=) when anchoring the after-hours reference.
             reg_close_bars: List[Tuple[datetime.datetime, float]] = []
@@ -1690,7 +1775,17 @@ def fetch_live_futures_gap(
             if reg_close_bars:
                 nq_ref = reg_close_bars[-1][1]
             else:
+                # Never divide NQ=F futures by cash ^NDX close (basis mismatch fabricates fake gaps)
                 nq_ref = nq_live
+                nq_basis_unverified = True
+        elif nq_live is not None:
+            nq_ref = nq_live
+            nq_basis_unverified = True
+
+    if nq_live is None or nq_ref is None:
+        nq_live = last_ndx_close
+        nq_ref = last_ndx_close
+        nq_basis_unverified = True
 
     # Real-time NASDAQ Extended-Hours TQQQ quote (zero CME 10m lag during 16:00-20:00 & 04:00-09:30 ET)
     tqqq_reg_close: Optional[float] = None
@@ -1736,7 +1831,7 @@ def fetch_live_futures_gap(
     except Exception:
         pass
 
-    nq_chg_pct = round(((nq_live / nq_ref) - 1.0) * 100.0, 2) if nq_ref > 0 else 0.0
+    nq_chg_pct = 0.0 if nq_basis_unverified else (round(((nq_live / nq_ref) - 1.0) * 100.0, 2) if nq_ref > 0 else 0.0)
     # Only let TQQQ extended-hours override NQ=F when TQQQ extended-hours is fresh (within 15m of NQ=F).
     # Once NASDAQ extended-hours closes at 20:00 ET, overnight Asia/Europe NQ=F becomes authoritative.
     tqqq_ext_is_fresh = bool(
@@ -1745,7 +1840,7 @@ def fetch_live_futures_gap(
         and (nq_last_dt is None or tqqq_last_dt >= nq_last_dt - datetime.timedelta(minutes=15))
     )
     effective_ndx_gap_pct = nq_chg_pct
-    if tqqq_ext_is_fresh and tqqq_ext_chg_pct is not None and abs(tqqq_ext_chg_pct / 3.0) > abs(nq_chg_pct):
+    if tqqq_ext_is_fresh and tqqq_ext_chg_pct is not None and (nq_basis_unverified or abs(tqqq_ext_chg_pct / 3.0) > abs(nq_chg_pct)):
         effective_ndx_gap_pct = round(tqqq_ext_chg_pct / 3.0, 2)
 
     implied_ndx = round(last_ndx_close * (1.0 + effective_ndx_gap_pct / 100.0), 2)
@@ -1839,12 +1934,24 @@ def fetch_live_futures_gap(
         else ""
     )
 
+    nq_desc_en = (
+        f"NQ=F {nq_live:,.2f} (awaiting 16:00 futures close bar — TQQQ Ext authoritative)"
+        if nq_basis_unverified
+        else f"NQ=F {nq_live:,.2f} ({nq_chg_pct:+.2f}% vs 16:00 bell {nq_ref:,.2f})"
+    )
+    nq_desc_zh = (
+        f"NQ=F {nq_live:,.2f}（等待期货16:00基准柱，当前以 TQQQ 盘后实时为准）"
+        if nq_basis_unverified
+        else f"NQ=F {nq_live:,.2f}（较 16:00 收盘瞬间 {nq_ref:,.2f} 变动 {nq_chg_pct:+.2f}%）"
+    )
+
     gap_payload = {
         "symbol": "NQ=F",
         "extended_session_phase": extended_session_phase,
         "futures_price": round(nq_live, 2),
         "reference_close": round(nq_ref, 2),
         "futures_change_pct": nq_chg_pct,
+        "nq_basis_unverified": nq_basis_unverified,
         "implied_ndx_open": implied_ndx,
         "implied_tqqq_gap_pct": imp_tqqq,
         "implied_sqqq_gap_pct": imp_sqqq,
@@ -1860,10 +1967,10 @@ def fetch_live_futures_gap(
         "rail_status_zh": rail_zh,
         "squeeze_warning_active": squeeze_warn,
         "warning_en": (
-            f"{tqqq_str_en}NQ=F {nq_live:,.2f} ({nq_chg_pct:+.2f}% vs 16:00 bell {nq_ref:,.2f}){vix_str}. {rail_en}{overnight_caution_en}"
+            f"{tqqq_str_en}{nq_desc_en}{vix_str}. {rail_en}{overnight_caution_en}"
         ),
         "warning_zh": (
-            f"{tqqq_str_zh}NQ=F {nq_live:,.2f}（较 16:00 收盘瞬间 {nq_ref:,.2f} 变动 {nq_chg_pct:+.2f}%）{vix_str}。{rail_zh}{overnight_caution_zh}"
+            f"{tqqq_str_zh}{nq_desc_zh}{vix_str}。{rail_zh}{overnight_caution_zh}"
         ),
     }
     _facade()._FUTURES_GAP_CACHE.set(gap_cache_key, gap_payload, ttl=_facade()._LIVE_PRICE_TTL_SECONDS)

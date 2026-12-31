@@ -77,6 +77,10 @@ export function useTooBusyWorkspace(
 
   const [selectedSubId, setSelectedSubId] = useState<string | null>(null);
   const [simulatedSubId, setSimulatedSubId] = useState<string | null>(null);
+  const [flickerSuppressedNotice, setFlickerSuppressedNotice] = useState<{
+    pendingTargetPct: number;
+    pendingRegime: string;
+  } | null>(null);
 
   const applyStrategyDefaults = useCallback((next: QuantStrategyProfile) => {
     if (next === 'PRISM_SHIELD_2X') {
@@ -154,6 +158,8 @@ export function useTooBusyWorkspace(
 
   const requestSeqRef = useRef(0);
   const regimeAbortRef = useRef<AbortController | null>(null);
+  const regimeDataRef = useRef<TooBusyRegimeResponse | null>(null);
+  const pendingFlipRef = useRef<{ sig: string; count: number } | null>(null);
 
   const loadAll = useCallback(
     async (forceRefresh = false) => {
@@ -163,7 +169,7 @@ export function useTooBusyWorkspace(
       regimeAbortRef.current = ctrl;
       if (forceRefresh) {
         setRefreshingLive(true);
-      } else if (!regimeData) {
+      } else if (!regimeDataRef.current) {
         setLoading(true);
       }
 
@@ -180,6 +186,45 @@ export function useTooBusyWorkspace(
           activeStrategy
         );
         if (reqId !== requestSeqRef.current) return;
+
+        // Closing-Window (15:50-16:00 ET) 2-Poll Anti-Flicker Latch during Knife-Edge sessions:
+        // Always honors manual Refresh (forceRefresh=true) and true breakdowns below -0.35% immediately.
+        const prevReg = regimeDataRef.current;
+        const isBackgroundPoll = !forceRefresh;
+        const inActionWindow = prevReg?.execution_clock?.window_state === 'ACTION_WINDOW_OPEN';
+        const sameContext =
+          prevReg != null &&
+          prevReg.strategy_profile === reg.strategy_profile &&
+          prevReg.strategy_mode === reg.strategy_mode &&
+          prevReg.market === reg.market;
+        const inKnifeEdge = Boolean(prevReg?.knife_edge_zone?.is_active || reg.knife_edge_zone?.is_active);
+        const weightChanged = prevReg != null && prevReg.target_long_pct !== reg.target_long_pct;
+        const isTrueBreakdown = reg.target_long_pct === 0 && (reg.features.ext_50_pct ?? 0) < -0.35;
+
+        let shouldHoldFlip = false;
+        if (isBackgroundPoll && sameContext && inActionWindow && inKnifeEdge && weightChanged && !isTrueBreakdown) {
+          const flipSig = `${reg.regime_code}:${reg.target_long_pct}`;
+          const prevPending = pendingFlipRef.current;
+          if (prevPending && prevPending.sig === flipSig) {
+            pendingFlipRef.current = null;
+          } else {
+            pendingFlipRef.current = { sig: flipSig, count: 1 };
+            shouldHoldFlip = true;
+          }
+        } else {
+          pendingFlipRef.current = null;
+        }
+
+        if (shouldHoldFlip) {
+          setFlickerSuppressedNotice({
+            pendingTargetPct: reg.target_long_pct,
+            pendingRegime: isZh ? reg.regime_label_zh : reg.regime_label_en,
+          });
+          return;
+        }
+
+        setFlickerSuppressedNotice(null);
+        regimeDataRef.current = reg;
         setRegimeData(reg);
         setSimulatedSubId(null);
 
@@ -308,6 +353,7 @@ export function useTooBusyWorkspace(
     selectedSubId,
     setSelectedSubId,
     simulatedSubId,
+    flickerSuppressedNotice,
     loadAll,
     handleSimulateSubStrategy,
     handleResetSimulation,
